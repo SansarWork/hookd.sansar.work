@@ -1,0 +1,961 @@
+/// Deploy and operate guides: Quadlets, reverse proxy deployment, operations, and the complete example.
+namespace hookd.docs
+
+pub fn guide_pages_b() -> Vec<PageSpec> {
+    [
+        page(
+            "quadlets",
+            "Deploy with Podman Quadlets",
+            "Use hookd Quadlet commands to write Podman units, reload systemd, and start or restart the storefront service on webhook events.",
+            "Guides",
+            r###"## Why Quadlets
+
+Podman Quadlets let you describe a container as a plain unit file such as `storefront.container`. systemd's Quadlet generator turns it into a service. hookd can own that loop: write the unit file, run `daemon-reload`, then `start` or `restart` the generated service.
+
+The storefront uses this for container rollouts. A `package.published` or `registry_package.published` event for a container image writes `storefront.container` and restarts `storefront.service`, under the same `storefront-deploy` lock as pushes to `main`.
+
+> **Host requirement:** Quadlet commands run only on Linux with a healthy systemd manager and the Podman Quadlet generator. hookd checks every configured Quadlet target before `check`, `list`, `serve`, and `test` proceed, even if the Quadlet command would not match the delivery being tested.
+
+## The storefront unit
+
+Keep the unit file in the repository at `quadlets/storefront.container`:
+
+```ini
+[Unit]
+Description=Acme storefront web container
+
+[Container]
+ContainerName=storefront
+Image=ghcr.io/acme/storefront:latest
+PublishPort=8080:8080
+Environment=NODE_ENV=production
+
+[Service]
+Restart=on-failure
+
+[Install]
+WantedBy=default.target
+```
+
+The file name stem `storefront` gives the unit type `container` and the generated service `storefront.service`. Keeping the unit in version control lets deployments update it with the application.
+
+## Wire it to a webhook
+
+The rollout command names the file and optionally overrides the unit or service name:
+
+```yaml
+acme/storefront:
+  - name: roll-out-container
+    events: [package.published, registry_package.published]
+    when:
+      - package.package_type: [container, docker]
+      - registry_package.package_type: [container, docker]
+    concurrency: storefront-deploy
+    quadlet:
+      file: ./quadlets/storefront.container
+      service: storefront
+      action: restart
+```
+
+`file: ./quadlets/storefront.container` resolves relative to the command's effective `cwd` (the command's own `cwd`, otherwise `server.cwd`). In the production setup `server.cwd` is `/srv/storefront`, so hookd reads `/srv/storefront/quadlets/storefront.container`. `service: storefront` is optional; it makes the `systemctl` target explicit. `action: restart` is the default and may be omitted.
+
+On a matching delivery hookd:
+
+1. validates the unit source and target name;
+2. writes the unit file into the systemd Quadlet directory for the selected manager;
+3. runs `systemctl [--user] daemon-reload`;
+4. runs `systemctl [--user] restart storefront.service` (or `start` with `action: start`).
+
+Both `systemctl` calls use the command's or server's timeout and appear in logs, results, and traces like any other command. If `daemon-reload` fails, hookd stops there and does not attempt the service action.
+
+## Inline units and file units
+
+A `quadlet` mapping chooses **either** `file:` **or** one inline type key. Setting both, or two type keys, is `HOOKD-CFG006`.
+
+Inline content must set `name:`:
+
+```yaml
+- name: deploy-inline
+  event: push
+  when:
+    ref: refs/heads/main
+  quadlet:
+    container: |
+      [Container]
+      Image=ghcr.io/acme/storefront:latest
+      PublishPort=8080:8080
+    name: storefront
+    action: restart
+```
+
+File form works for any Quadlet type; the extension gives the type and the file stem gives the name unless `name:` overrides it:
+
+| Quadlet type | File extension | Generated service for name `demo` |
+| --- | --- | --- |
+| `container`, `kube` | `.container`, `.kube` | `demo.service` |
+| `pod` | `.pod` | `demo-pod.service` |
+| `volume` | `.volume` | `demo-volume.service` |
+| `network` | `.network` | `demo-network.service` |
+| `image` | `.image` | `demo-image.service` |
+| `build` | `.build` | `demo-build.service` |
+| `artifact` | `.artifact` | `demo-artifact.service` |
+
+The extension list is closed: `.container`, `.pod`, `.volume`, `.network`, `.image`, `.build`, `.kube`, and `.artifact`. Unknown extensions are rejected. Names allow letters, digits, `_`, `-`, `.`, and `@`.
+
+## Quadlet fields
+
+| Field | Required | Meaning |
+| --- | --- | --- |
+| `file` or a type key | yes, exactly one | Path to any supported Quadlet file, or one inline key: `container`, `pod`, `volume`, `network`, `image`, `build`, `kube`, `artifact`. |
+| `name` | Inline: yes. File: optional. | Base unit name without extension; written as `<name>.<type>`. Defaults to the file stem. |
+| `service` | no | Generated service base name override. `.service` is appended if omitted. Useful when the Quadlet sets `ServiceName=`. |
+| `dir` | no | Target directory override. A leading `~/` expands to the current user's home directory. |
+| `user` | no | `true` forces `systemctl --user`; `false` forces the system manager. When omitted, effective uid `0` uses the system manager and every other user uses `--user`. |
+| `action` | no | `restart` (default) or `start`. |
+
+## Where units go and which systemctl runs
+
+Without `dir:`, the target directory and manager follow each other:
+
+| Caller / setting | systemctl | Default target directory |
+| --- | --- | --- |
+| Root, `user` omitted or `false` | system manager | `/etc/containers/systemd` |
+| Non-root, `user` omitted or `true` | `systemctl --user` | `$XDG_CONFIG_HOME/containers/systemd`, falling back to `~/.config/containers/systemd` |
+| `dir: ~/...` | manager chosen by `user` or uid | `~` expands with the current user's home directory |
+
+Pick the right manager for the service account. A non-root user needs a running **user systemd manager** to use `systemctl --user`; in a system service that runs without a user session, either use a system-level unit with `user: false` and the required privileges, or run hookd itself as a user service with lingering enabled, as shown in [Deploy behind a reverse proxy](/docs/deployment/). Do not assume a non-root system service can control a user manager it does not have.
+
+If the home directory cannot be determined for a user Quadlet, validation fails with `HOOKD-CFG010`; set `XDG_CONFIG_HOME`, `HOME`, or `quadlet.dir`.
+
+## Host validation and failures
+
+Before loading any config that contains a Quadlet command, hookd validates the host:
+
+- On Windows, macOS, or Wasm, the command is rejected with `HOOKD-CFG011` at its YAML location.
+- On Linux, hookd probes the manager each Quadlet targets with `systemctl is-system-running` or `systemctl --user is-system-running`.
+- Missing `systemctl`, a non-systemd init, a stopped user manager, or a degraded/maintenance manager is rejected with `HOOKD-CFG012`, including the command's file, line, column, and `...quadlet` key path.
+- A timeout during the probe is also rejected.
+
+Configs without Quadlet commands never run `systemctl` during validation. At runtime, a failed write, reload, or service action is recorded as a failed command result; later commands in the delivery still run. A rollout that fails halfway (file written, reload failed) is visible in logs and capture status; fix the unit and trigger the delivery again or use `hookd replay`.
+
+## Complete storefront rollout
+
+Together with the deploy command from [Configuration](/docs/configuration/), the storefront config serializes shell deploys and container rollouts on one lock:
+
+```yaml
+server:
+  cwd: /srv/storefront
+
+acme/storefront:
+  - name: deploy-main
+    event: push
+    when:
+      ref: refs/heads/main
+    concurrency: storefront-deploy
+    timeout_secs: 600
+    sh: ./scripts/deploy.sh
+
+  - name: roll-out-container
+    events: [package.published, registry_package.published]
+    when:
+      - package.package_type: [container, docker]
+      - registry_package.package_type: [container, docker]
+    concurrency: storefront-deploy
+    timeout_secs: 600
+    quadlet:
+      file: ./quadlets/storefront.container
+      service: storefront
+      action: restart
+```
+
+The service user is `deploy`, hookd runs as a systemd user service, and both commands use `systemctl --user` against `deploy`'s user manager. The [complete example](/docs/recipes/) bundles this with scripts, environment, and test fixtures.
+"###,
+        ),
+        page(
+            "deployment",
+            "Deploy behind a reverse proxy",
+            "Run hookd as an unprivileged systemd user service, terminate TLS with Caddy or nginx, point GitHub at it, and verify the full path.",
+            "Guides",
+            r###"## What runs where
+
+hookd intentionally listens on plain HTTP. A reverse proxy owns the public TLS endpoint and forwards to hookd on loopback:
+
+```text
+GitHub (or another provider)
+        │  HTTPS  POST https://hooks.acme.example/
+        ▼
+Caddy or nginx  ── TLS termination, public :443 ──┐
+        │  HTTP  127.0.0.1:8787                   │
+        ▼                                         │
+hookd (user service "deploy")                     │
+  ├─ verifies the signature, dedupes, spools      │
+  ├─ replies 202                                  │
+  └─ runs scripts and systemctl --user Quadlets ──┘
+        │
+        ▼
+/srv/storefront  ·  ~/.config/containers/systemd  ·  systemd --user
+```
+
+The example assumes:
+
+- Host `storefront-1`, Linux with systemd and rootless Podman.
+- Dedicated user `deploy`, with a home directory `/home/deploy`.
+- Application checkout, scripts, and `quadlets/` under `/srv/storefront`.
+- hookd installed at `/usr/local/bin/hookd`.
+- Public webhook hostname `hooks.acme.example`.
+- No firewall exposure for port `8787`: only the proxy connects to it.
+
+Running hookd as a **user service** keeps the Quadlet path coherent: a non-root hookd invokes `systemctl --user`, and that manager exists for `deploy`. If you prefer a root system service, set `quadlet.user: false` on Quadlet commands and make sure the service account has the privileges to drive the system manager; a non-root system service cannot use a user manager it has no session with.
+
+## Prepare the host
+
+As a user with sudo access:
+
+```sh
+sudo useradd --create-home --shell /bin/bash deploy
+sudo install -d -o deploy -g deploy -m 0755 /srv/storefront
+sudo install -m 0755 ./hookd /usr/local/bin/hookd
+sudo loginctl enable-linger deploy
+```
+
+`enable-linger` lets `deploy`'s user systemd manager start at boot and stay running without an interactive login, which the user service and Quadlet commands need. Confirm rootless Podman and the user manager work as `deploy`:
+
+```sh
+sudo -iu deploy
+podman info --format '{{.Host.Security.Rootless}}'
+systemctl --user is-system-running
+```
+
+`systemctl --user is-system-running` should report `running`; hookd's Quadlet validation rejects degraded or maintenance managers (`HOOKD-CFG012`), so investigate any degraded units before relying on Quadlets. The `install -d` command above creates `/srv/storefront` owned by `deploy` with mode `0755`.
+
+Populate the application directory with the storefront checkout, `scripts/`, and `quadlets/storefront.container` as user `deploy`.
+
+## Install the config and the secret
+
+Create the config directory and two files as `deploy`:
+
+```sh
+install -d -m 0700 ~/.config/hookd
+```
+
+`~/.config/hookd/hookd.env`, mode `0600` (systemd reads it before starting hookd):
+
+```sh
+GITHUB_WEBHOOK_SECRET=replace-with-a-long-random-secret
+```
+
+Generate the value with a password manager or `openssl rand -hex 32`, and enter the exact same value in GitHub's webhook form. Do not put the secret directly in `hookd.yaml` when using an environment file.
+
+`~/.config/hookd/hookd.yaml`:
+
+```yaml
+server:
+  host: 127.0.0.1
+  port: 8787
+  provider: auto
+  log_format: json
+  secret_env: GITHUB_WEBHOOK_SECRET
+  cwd: /srv/storefront
+  timeout_secs: 300
+  workers: 4
+  queue_depth: 64
+  drain_secs: 30
+  pending_strategy: skip
+  health:
+    enabled: true
+    liveness: /healthz
+    readiness: /readyz
+  metrics:
+    enabled: true
+    endpoint: /metrics
+  capture:
+    enabled: true
+    retention: P2W
+
+acme/storefront:
+  - name: deploy-main
+    event: push
+    when:
+      ref: refs/heads/main
+    concurrency: storefront-deploy
+    timeout_secs: 600
+    sh: ./scripts/deploy.sh
+
+  - name: triage-issue
+    events: [issues.opened, issues.reopened]
+    timeout_secs: 60
+    sh: ./scripts/triage-issue.sh "$HOOKD_PAYLOAD_PATH"
+
+  - name: release-stable
+    event: release.published
+    when:
+      release.draft: false
+      release.prerelease: false
+    timeout_secs: 60
+    sh: ./scripts/notify-release.sh "$HOOKD_PAYLOAD_PATH"
+
+  - name: roll-out-container
+    events: [package.published, registry_package.published]
+    when:
+      - package.package_type: [container, docker]
+      - registry_package.package_type: [container, docker]
+    concurrency: storefront-deploy
+    timeout_secs: 600
+    quadlet:
+      file: ./quadlets/storefront.container
+      service: storefront
+      action: restart
+```
+
+The delivery database is created beside the config at `~/.config/hookd.deliveries.sqlite3`. The `metrics` endpoint is enabled here but should be blocked or restricted at the proxy; see below.
+
+Validate using the exact same environment and directory the service uses:
+
+```sh
+cd /srv/storefront
+set -a; . ~/.config/hookd.env; set +a
+HOOKD_CONFIG=~/.config/hookd/hookd.yaml /usr/local/bin/hookd check
+```
+
+## Run hookd as a user service
+
+Create `~/.config/systemd/user/hookd.service`:
+
+```ini
+[Unit]
+Description=hookd webhook runner
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/srv/storefront
+Environment=HOOKD_CONFIG=%h/.config/hookd/hookd.yaml
+EnvironmentFile=%h/.config/hookd.env
+ExecStart=/usr/local/bin/hookd serve
+ExecReload=/bin/kill -HUP $MAINPID
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=default.target
+```
+
+`HOOKD_CONFIG` matches config discovery, but stating it explicitly removes any ambiguity with `./hookd.yaml` in the working directory. `ExecReload` is what makes `systemctl --user reload hookd` send `SIGHUP`.
+
+Enable and start it as `deploy`:
+
+```sh
+systemctl --user daemon-reload
+systemctl --user enable --now hookd
+systemctl --user status hookd --no-pager
+journalctl --user -u hookd -f
+```
+
+With JSON logs enabled, a line per event is easy to forward to your log pipeline. Before involving the proxy, verify locally on the host:
+
+```sh
+curl -sS http://127.0.0.1:8787/healthz
+# {"ok":true,"status":"ok"}
+curl -sS http://127.0.0.1:8787/readyz
+# {"ok":true,"status":"ready"}
+```
+
+## Terminate TLS with Caddy
+
+Caddy is the shortest path: point a hostname at the host, allow ports 80 and 443, and let Caddy obtain certificates. Minimal `/etc/caddy/Caddyfile`:
+
+```caddyfile
+hooks.acme.example {
+    encode zstd gzip
+
+    # Keep Prometheus metrics off the public internet.
+    @metrics path /metrics
+    respond @metrics 404
+
+    reverse_proxy 127.0.0.1:8787
+}
+```
+
+Reload Caddy and check the public probes:
+
+```sh
+sudo systemctl reload caddy
+curl -sS https://hooks.acme.example/healthz
+curl -sS https://hooks.acme.example/readyz
+```
+
+`/healthz`, `/readyz`, `/metrics`, and the root `/` all live on the same hookd listener, so the proxy decides what the public can see. Blocking `/metrics` is a safe default; a public probe path is fine because the health replies contain no sensitive data.
+
+## Or terminate TLS with nginx
+
+With certificates already issued (for example by certbot), an nginx server block looks like this:
+
+```nginx
+server {
+    listen 443 ssl;
+    http2 on;
+    server_name hooks.acme.example;
+
+    ssl_certificate     /etc/letsencrypt/live/hooks.acme.example/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/hooks.acme.example/privkey.pem;
+
+    client_max_body_size 10m;
+
+    location = /metrics {
+        return 404;
+    }
+
+    location / {
+        proxy_pass http://127.0.0.1:8787;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+}
+```
+
+On nginx versions before 1.25, use `listen 443 ssl http2;` instead of `http2 on;`. `client_max_body_size 10m` matches hookd's default `server.max_body_bytes`; if you change one, keep the other aligned. Reload with `sudo systemctl reload nginx` and test the public health endpoints as above.
+
+## Point GitHub at the proxy
+
+In `acme/storefront` on GitHub, open **Settings → Webhooks → Add webhook**:
+
+- **Payload URL:** `https://hooks.acme.example/`
+- **Content type:** `application/json`
+- **Secret:** the value stored in `GITHUB_WEBHOOK_SECRET`
+- **SSL verification:** enabled (the proxy presents a valid certificate)
+- **Events:** at least pushes, issues, releases, and packages, or "Send me everything".
+
+GitHub immediately sends a `ping`, which gets `202 Accepted` and matches nothing in the config above. Use GitHub's **Recent Deliveries** view to inspect the response body (`"accepted": true`) and status code. Then push to `main` or open an issue and follow `journalctl --user -u hookd -f`. A run inside a delivery should show a `command_result` line; capture status in the database moves from `pending` to `running` to `success` or `failed`.
+
+If the public health probes work but GitHub receives `401`, the secret values differ or the provider profile is wrong. If the proxy returns `404`, check `server.path` and whether the proxy rewrites the path. More symptom-based help is in [Diagnostics and troubleshooting](/docs/diagnostics/).
+
+## Upgrades, backups, and rollback
+
+To upgrade hookd, replace the binary and restart the user service:
+
+```sh
+sudo install -m 0755 ./hookd-new /usr/local/bin/hookd
+sudo -iu deploy systemctl --user restart hookd
+```
+
+To change `hookd.yaml`, edit it and run `systemctl --user reload hookd` (as `deploy`). Invalid reloads log the diagnostic and keep the previous config; listener and worker-limit changes need a restart.
+
+Back up three things: `hookd.yaml`, `hookd.env` (in your secret store), and the delivery log when you care about deduplication IDs or captures. SQLite can be backed up online:
+
+```sh
+sqlite3 ~/.config/hookd.deliveries.sqlite3 ".backup 'hookd-deliveries-$(date +%F).sqlite3'"
+```
+
+Restoring an old database while hookd is stopped is supported; remember that delivery IDs older than 30 days are pruned, so a restored database only prevents repeats for IDs it still contains. Captured rows also expire according to `capture.retention`.
+
+## Security checklist
+
+- hookd binds `127.0.0.1`; the proxy is the only public listener.
+- TLS is terminated at the proxy with a valid certificate.
+- `GITHUB_WEBHOOK_SECRET` is a long random value, kept out of YAML and logs, mode `0600` on the env file.
+- `/metrics` is blocked or restricted at the proxy unless you intend to expose it.
+- Commands run as `deploy` with only the permissions the scripts and rootless Podman need.
+- Scripts treat `$HOOKD_PAYLOAD_PATH` and environment variables as untrusted data.
+- Capture and logs have a retention plan; captures contain full payloads.
+- You know which commands are safe to repeat under `pending_strategy: run`.
+"###,
+        ),
+        page(
+            "operations",
+            "Operate and recover hookd",
+            "Read logs, probe health, reload and drain safely, use deduplication and capture/replay, and export Prometheus or OpenTelemetry telemetry.",
+            "Guides",
+            r###"## Accepted, pending, and done
+
+Operational debugging gets easier when you separate three states:
+
+1. **HTTP result:** `202` means verified, deduplicated, and durably spooled; `200` with `duplicate: true` means already seen; `400`, `401`, `413`, `500`, and `503` mean the delivery was not accepted.
+2. **Pending row:** the spool in SQLite holds accepted deliveries whose commands have not finished. Rows survive shutdown and crash.
+3. **Command result:** each matched command logs success or failure with exit status, duration, timeout flag, and trimmed stdout/stderr. Capture status summarizes the delivery as `success`, `failed`, or `skipped`.
+
+Commands are asynchronous by design. A provider sees `202` even if a deploy fails a minute later, so alerts belong on logs/metrics/capture status, not on the webhook response alone.
+
+## Read the logs
+
+Logs go to stderr. The default `log_format: text` emits human-readable lines. Set `server.log_format: json` (or top-level `log_format: json`, or pass `--log-format json` to `serve`) to emit one JSON object per line:
+
+```yaml
+server:
+  log_format: json
+```
+
+`--log-format` overrides the config and survives `SIGHUP` reloads. Configured webhook secret values are replaced with `[REDACTED]` in text and JSON fields, stdout, stderr, and error messages.
+
+Record types you can filter on:
+
+- **`delivery`** — status `accepted`, `duplicate`, `rejected`, `error`, `pending`, or `skipped`, with `event`, `event_name`, `action`, `delivery`, `repository`, `sender`, `ref`, `provider`, `message`, `level`, and where applicable `http_status`, `pending_id`, and `capture_id`.
+- **`command_result`** — `name` (also `command`), `ok`, `status`, `timed_out`, `elapsed_ms`, trimmed `stdout` and `stderr`, `error`, `message`, `level`, and the event metadata.
+- **Lifecycle records** — types such as `server_start`, `command_loaded`, `pending`, `reload`, `shutdown`, `server_stop`, and `error`, each with `level`, `message`, and structured context.
+
+For example, show only failed command results from a journald unit:
+
+```sh
+journalctl --user -u hookd -o cat | jq -c 'select(.type == "command_result" and (.ok | not))'
+```
+
+In text mode, startup logs list every loaded command with its repository scope and patterns, accepted deliveries log id/event/repository, and each command logs status, duration, and trimmed output. Representative lines include `hookd: duplicate delivery ignored event=... delivery=...`, `hookd: reloaded configuration from '...' (...)`, and `hookd: stopped`.
+
+## Health endpoints
+
+Health endpoints are enabled by default on the webhook listener, outside `server.path`, and require no secret or event header.
+
+| Request | Response while healthy | During shutdown |
+| --- | --- | --- |
+| `GET /healthz` (liveness) | `200` `{"ok":true,"status":"ok"}` | `200` (process is alive) |
+| `GET /readyz` (readiness) | `200` `{"ok":true,"status":"ready"}` | `503` `{"ok":false,"status":"draining"}` |
+
+Rename them or opt out under `server.health`:
+
+```yaml
+server:
+  health:
+    enabled: true
+    liveness: /healthz
+    readiness: /readyz
+```
+
+With `enabled: false`, no health routes are registered and they return `404`. Custom paths must be valid routes, distinct from each other, the webhook route, and any metrics endpoint. Health requests bypass worker slots, the delivery log, and commands. Other methods on health paths return `405`. Health responses are safe to expose to a loopback probe or a proxy allowlist; they carry no secrets.
+
+## Reload configuration with SIGHUP
+
+Send `SIGHUP` (or run `systemctl --user reload hookd` with the unit from the deployment guide). hookd re-reads the same config path using the same CLI overrides, validates YAML, host support, secrets, and route compilation, then atomically swaps the active snapshot.
+
+Applied live to new requests and jobs:
+
+- repository scopes and commands, event patterns, filters, scripts, Quadlets;
+- provider, `server.path`, health endpoints, metrics endpoint and enablement;
+- `cwd`, timeouts, `pending_strategy`, capture settings, `log_format`;
+- `server.secret`/`secret_env`, concurrency groups.
+
+Applied only by restart (a warning is logged when changed):
+
+- `server.host`, `server.port`, `server.workers`, `server.queue_depth`, `server.retry_after_secs`, `server.drain_secs`, `server.max_body_bytes`.
+
+On failure, the standard diagnostic is printed to stderr, followed by `hookd: config reload failed; keeping the previous configuration`. The listener, routes, and active config stay unchanged. Running deliveries keep the snapshot they started with; deliveries queued but not started use the new snapshot. `SIGHUP` never drains or exits the server.
+
+## Shut down gracefully
+
+`SIGINT` and `SIGTERM` start a graceful drain:
+
+- The listener stops accepting new connections and connections close with `Connection: close` within `server.drain_secs` (default `30`; `0` closes immediately). Accepted deliveries already received their `202`, so this is normally quick.
+- Commands and Quadlets that are already running are **not** cancelled or killed; hookd waits for them to finish. Each is still bounded by its own `timeout_secs`.
+- Queued deliveries whose commands have not started stay in the pending spool for the next start.
+- The shutdown log reports drained and left-pending counts, followed by `hookd: stopped`; exit status is `0`. Extra signals during the drain are logged and ignored.
+
+Because running work is allowed to finish, pick a systemd `TimeoutStopSec` longer than your longest normal command plus `drain_secs`.
+
+## Deduplication and the SQLite log
+
+The SQLite database beside the config file stores delivery claims, pending rows, and optional captures. Deduplication uses the provider delivery id (`X-GitHub-Delivery`, `X-Gitea-Delivery`, GitLab `X-Gitlab-Webhook-UUID` / `X-Gitlab-Event-UUID`, Bitbucket `X-Request-UUID`, or generic delivery headers).
+
+- A fresh verified delivery is claimed and spooled in one transaction, then answered `202` with `{"ok":true,"accepted":true,"event":"...","delivery":"...","duplicate":false}`.
+- A repeated delivery id is answered `200` with `{"ok":true,"accepted":false,"event":"...","delivery":"...","duplicate":true}`. No command is queued.
+- A delivery with no delivery id (or an empty one) is still spooled and run, but never deduplicated.
+- Claimed ids are pruned after **30 days**, at startup and on each claim. Pending rows are not expired by id retention; they remain until executed or skipped at startup.
+- Deduplication is at-most-once even if the first attempt's command failed. Use `hookd replay` (below) to run a captured delivery again.
+- If the database is unreadable or corrupt, startup fails with `HOOKD-IO001` naming the file. If claiming or spooling fails while handling a request, the server answers `500` and runs no commands.
+
+To intentionally let a provider's redelivery of the **same id** run again through HTTP, stop hookd and remove the claim and any pending row, or remove the database file if you do not need any history:
+
+```sh
+systemctl --user stop hookd
+sqlite3 ~/.config/hookd.deliveries.sqlite3 \
+  "DELETE FROM deliveries WHERE delivery = 'THE-ID'; DELETE FROM pending_deliveries WHERE delivery = 'THE-ID';"
+systemctl --user start hookd
+```
+
+Table names may change between versions; `hookd replay --delivery ID` is the supported path for re-running a captured delivery and does not require manual SQL. Check the current schema with `.schema` before deleting rows manually.
+
+## Recover pending deliveries on start
+
+On startup, hookd logs every pending accepted delivery, re-matches it against the current config, and resolves a policy per matching command:
+
+- a command-level `pending_strategy` of `skip` or `run` wins;
+- otherwise `server.pending_strategy` applies (`skip` by default).
+
+`skip` logs the command as ignored; if no command is selected to run, the pending row is removed. `run` logs and queues the selected commands; mixed strategies execute only the commands resolved to `run`, then remove the row after they finish. New deliveries accepted after startup always run every matching command.
+
+Use `run` for idempotent work such as refreshing a deployment source or sending an at-least-once notification. Prefer `skip` for non-repeatable side effects. If hookd crashed in the middle of a delivery, `run` may execute commands that already completed before the crash.
+
+## Capture and replay deliveries
+
+Capture is opt-in:
+
+```yaml
+server:
+  capture:
+    enabled: true
+    retention: P2W
+```
+
+When enabled, each verified real delivery — including duplicates, stored with status `duplicate` — is saved in the `captures` table with its raw JSON payload and provider metadata. `retention` is an ISO 8601 duration such as `P2W` (the default, two weeks), `P30D`, or `PT12H`; years use 365 days and months use 30 days, fractions are not accepted, and a trailing empty `T` is tolerated. Expired captures are deleted at startup and on each accepted delivery.
+
+Capture status values:
+
+| Status | Meaning |
+| --- | --- |
+| `pending` | Accepted and spooled, waiting for execution. |
+| `running` | A worker started executing the delivery. |
+| `success` | All matched commands succeeded. |
+| `failed` | At least one matched command failed or timed out. |
+| `skipped` | No commands matched, or startup recovery skipped the delivery. |
+| `duplicate` | The delivery id was already seen; nothing was queued. |
+
+Inspect and replay:
+
+```sh
+hookd deliveries
+hookd deliveries --status failed
+hookd replay --delivery d-4f2a --dry-run
+hookd replay --delivery d-4f2a
+```
+
+`deliveries` prints numeric capture id, status, event, provider delivery id, repository, timestamps, and status detail, newest first. Filter with `-t`/`--status` (`all`, `pending`, `running`, `success`, `failed`, `skipped`, `duplicate`).
+
+`replay` looks up `-d`/`--delivery ID` by provider delivery id (preferring non-duplicate captures) or by numeric capture id, recomputes projections from the stored raw payload, prints a summary, and runs matching commands synchronously with the **current** config. `--dry-run` only prints matching commands. Replay exits `0` when all matched commands succeed or nothing matches, `1` when a command fails, and `2` on usage, config, or lookup errors. It bypasses HTTP signature checks and deduplication, requires no server to be running, and leaves the original capture's recorded status unchanged. Captures keep full payloads up to the capture retention window; treat the database with the same care as your provider payloads. Pending spool rows keep a reference to their capture so status is updated on normal completion and startup recovery; capture expiry does not delete pending rows.
+
+## Expose Prometheus metrics
+
+Prometheus exposition is opt-in and disabled when `metrics` is omitted or `enabled: false`:
+
+```yaml
+server:
+  metrics:
+    enabled: true
+    endpoint: /metrics
+```
+
+`GET /metrics` returns Prometheus text (`text/plain; version=0.0.4; charset=utf-8`). Other methods on the registered endpoint return `405`. The route sits on the same listener as webhooks and health checks, so block or firewall it if hookd is reachable beyond loopback. A minimal scrape config:
+
+```yaml
+scrape_configs:
+  - job_name: hookd
+    static_configs:
+      - targets: ["127.0.0.1:8787"]
+```
+
+Metrics exported (both locally and over OTLP):
+
+| Metric | Type | Meaning |
+| --- | --- | --- |
+| `hookd_deliveries_total` | counter | Webhook deliveries received, including rejected and duplicate requests. |
+| `hookd_commands_matched_total` | counter | Configured commands matched to deliveries. |
+| `hookd_commands_succeeded_total` | counter | Commands that succeeded. |
+| `hookd_commands_failed_total` | counter | Commands that failed or timed out. |
+| `hookd_delivery_duration_seconds` | histogram | Webhook acceptance duration. |
+| `hookd_command_duration_seconds` | histogram | Command execution duration, including failures and timeouts. |
+
+## Export OpenTelemetry traces and metrics
+
+OTLP/HTTP export turns on automatically when standard `OTEL_*` variables are configured; with none set, there is no OTLP network traffic. Export uses the system `curl` program as its HTTP/TLS transport, so `curl` must be on `PATH` when telemetry is enabled.
+
+```sh
+export OTEL_EXPORTER_OTLP_ENDPOINT="http://localhost:4318"
+export OTEL_EXPORTER_OTLP_PROTOCOL="http/protobuf"
+export OTEL_SERVICE_NAME="hookd-storefront"
+export OTEL_RESOURCE_ATTRIBUTES="deployment.environment.name=production"
+hookd serve
+```
+
+Add these variables to `~/.config/hookd.env` for the systemd user service. The complete environment variable list, including signal-specific endpoints, headers, compression, timeouts, and samplers, is in the [configuration reference](/docs/configuration-reference/#opentelemetry-environment-variables).
+
+What gets exported:
+
+- One `Server` span per webhook HTTP delivery, named `POST <server.path>`. It continues incoming W3C trace context (`traceparent`/`tracestate`) and carries HTTP method/route/status plus `hookd.event`, `hookd.event.name`, `hookd.action`, `hookd.delivery`, `hookd.repository`, `hookd.sender`, and `hookd.ref`. Acceptance spans finish at `202`/`200` or with error status on rejection.
+- One `Internal` span per matching command, named `hookd.command <name>`, with command name, `ok`, `status`, `timed_out`, and `elapsed_ms`. Failed commands set error status and record a `CommandFailed` exception event. Command spans are independent of the short acceptance span and flush after execution.
+- The six hookd metrics listed above when a metrics exporter is configured. Invalid OTLP settings log a warning and disable the affected signal without stopping the server. Export errors are logged to stderr and never fail webhook acceptance. Logs are not exported over OTLP; use stderr/journald.
+
+## Backup and restore
+
+Back up `~/.config/hookd/hookd.yaml`, keep `hookd.env` in your secret manager, and back up `~/.config/hookd.deliveries.sqlite3` when dedupe IDs or captures matter. Use SQLite's online backup while hookd runs, or copy the file while hookd is stopped. To restore, stop hookd, put the database and config in place, validate with `hookd check`, and start again. A restored database only deduplicates IDs it still holds (claims expire after 30 days).
+"###,
+        ),
+        page(
+            "recipes",
+            "Complete storefront example",
+            "The finished acme/storefront setup in one place: production hookd.yaml, a Quadlet unit, three scripts, JSON fixtures, and local test commands.",
+            "Guides",
+            r###"## The finished picture
+
+This page collects every piece of the running example. It assumes the production layout from [Deploy behind a reverse proxy](/docs/deployment/):
+
+- config: `/home/deploy/.config/hookd/hookd.yaml`
+- secret env file: `/home/deploy/.config/hookd.env` (`GITHUB_WEBHOOK_SECRET`)
+- application directory and command working directory: `/srv/storefront`
+- hookd running as the `deploy` systemd user service
+- public webhook URL: `https://hooks.acme.example/`
+
+The four commands are the same ones introduced across the guides:
+
+| Event | Command | Result |
+| --- | --- | --- |
+| push to `main` | `deploy-main` | Runs the deploy script under `storefront-deploy`. |
+| issue opened or reopened | `triage-issue` | Prints an issue summary from the raw payload. |
+| stable release published | `release-stable` | Prints a release notice. |
+| container package published | `roll-out-container` | Writes the storefront Quadlet and restarts the user service. |
+
+## The full `hookd.yaml`
+
+```yaml
+server:
+  host: 127.0.0.1
+  port: 8787
+  path: /
+  provider: auto
+  log_format: json
+  secret_env: GITHUB_WEBHOOK_SECRET
+  cwd: /srv/storefront
+  timeout_secs: 300
+  workers: 4
+  queue_depth: 64
+  retry_after_secs: 2
+  drain_secs: 30
+  pending_strategy: skip
+  max_body_bytes: 10485760
+  health:
+    enabled: true
+    liveness: /healthz
+    readiness: /readyz
+  metrics:
+    enabled: true
+    endpoint: /metrics
+  capture:
+    enabled: true
+    retention: P2W
+
+acme/storefront:
+  - name: deploy-main
+    event: push
+    when:
+      ref: refs/heads/main
+    concurrency: storefront-deploy
+    timeout_secs: 600
+    sh: ./scripts/deploy.sh
+
+  - name: triage-issue
+    events: [issues.opened, issues.reopened]
+    timeout_secs: 60
+    sh: ./scripts/triage-issue.sh "$HOOKD_PAYLOAD_PATH"
+
+  - name: release-stable
+    event: release.published
+    when:
+      release.draft: false
+      release.prerelease: false
+    timeout_secs: 60
+    sh: ./scripts/notify-release.sh "$HOOKD_PAYLOAD_PATH"
+
+  - name: roll-out-container
+    events: [package.published, registry_package.published]
+    when:
+      - package.package_type: [container, docker]
+      - registry_package.package_type: [container, docker]
+    concurrency: storefront-deploy
+    timeout_secs: 600
+    quadlet:
+      file: ./quadlets/storefront.container
+      service: storefront
+      action: restart
+```
+
+If Prometheus is scraped only over loopback, keep `metrics.enabled: true` and block `/metrics` at the reverse proxy, as in the deployment guide. If you do not scrape metrics, omit the `metrics` block entirely; it is disabled when omitted.
+
+## The Quadlet unit
+
+`/srv/storefront/quadlets/storefront.container`:
+
+```ini
+[Unit]
+Description=Acme storefront web container
+
+[Container]
+ContainerName=storefront
+Image=ghcr.io/acme/storefront:latest
+PublishPort=8080:8080
+Environment=NODE_ENV=production
+
+[Service]
+Restart=on-failure
+
+[Install]
+WantedBy=default.target
+```
+
+Because hookd runs as the non-root user `deploy`, the rollout invokes `systemctl --user`, writes to `~/.config/containers/systemd/storefront.container` (or `$XDG_CONFIG_HOME/containers/systemd` when set), runs `systemctl --user daemon-reload`, and restarts `storefront.service`.
+
+## The scripts
+
+All three live under `/srv/storefront/scripts/` and must be executable (`chmod 0755`). They are intentionally small and idempotent; replace the `printf` lines with real build, chat, or deployment steps.
+
+`scripts/deploy.sh`:
+
+```sh
+#!/bin/sh
+set -eu
+cd /srv/storefront
+git fetch --prune origin
+git checkout --detach origin/main
+# Add your build or migration steps here. If this script is also responsible
+# for restarting the app, keep it serialized with Quadlet rollouts through the
+# storefront-deploy concurrency group.
+printf 'deployed %s for %s (%s)\n' \
+  "$(git rev-parse --short HEAD)" "${HOOKD_REPOSITORY:-acme/storefront}" "${HOOKD_EVENT:-push}"
+```
+
+`scripts/triage-issue.sh`:
+
+```sh
+#!/bin/sh
+set -eu
+payload="$1"
+event="${HOOKD_EVENT:?missing HOOKD_EVENT}"
+number=$(jq -r '.issue.number // empty' "$payload")
+title=$(jq -r '.issue.title // "(untitled)"' "$payload")
+url=$(jq -r '.issue.html_url // empty' "$payload")
+printf 'triage %s: #%s %s %s\n' "$event" "$number" "$title" "$url"
+```
+
+`scripts/notify-release.sh`:
+
+```sh
+#!/bin/sh
+set -eu
+payload="$1"
+tag=$(jq -r '.release.tag_name // empty' "$payload")
+name=$(jq -r '.release.name // .release.tag_name // empty' "$payload")
+url=$(jq -r '.release.html_url // empty' "$payload")
+printf 'stable release %s (%s) %s\n' "$tag" "$name" "$url"
+```
+
+## Test fixtures
+
+Create `fixtures/` inside the checkout with payloads that resemble real provider deliveries. The fields not used by the config can be omitted to keep fixtures readable.
+
+`fixtures/push-main.json`:
+
+```json
+{
+  "ref": "refs/heads/main",
+  "repository": { "full_name": "acme/storefront" },
+  "sender": { "login": "mira" }
+}
+```
+
+`fixtures/issue-opened.json`:
+
+```json
+{
+  "action": "opened",
+  "issue": {
+    "number": 412,
+    "title": "Checkout button overlaps total on mobile",
+    "html_url": "https://github.com/acme/storefront/issues/412"
+  },
+  "repository": { "full_name": "acme/storefront" },
+  "sender": { "login": "mira" }
+}
+```
+
+`fixtures/release-stable.json`:
+
+```json
+{
+  "action": "published",
+  "release": {
+    "draft": false,
+    "prerelease": false,
+    "tag_name": "v1.4.0",
+    "name": "Spring restock",
+    "html_url": "https://github.com/acme/storefront/releases/tag/v1.4.0"
+  },
+  "repository": { "full_name": "acme/storefront" },
+  "sender": { "login": "mira" }
+}
+```
+
+`fixtures/release-draft.json`:
+
+```json
+{
+  "action": "published",
+  "release": {
+    "draft": true,
+    "prerelease": false,
+    "tag_name": "v1.5.0-rc.1",
+    "name": "Draft restock"
+  },
+  "repository": { "full_name": "acme/storefront" },
+  "sender": { "login": "mira" }
+}
+```
+
+`fixtures/package-container.json`:
+
+```json
+{
+  "action": "published",
+  "package": {
+    "package_type": "container",
+    "name": "storefront"
+  },
+  "repository": { "full_name": "acme/storefront" },
+  "sender": { "login": "mira" }
+}
+```
+
+## Exercise the config locally
+
+The Quadlet rule makes host validation part of every command, even `--dry-run`. Run these on a Linux host with a healthy systemd manager and Podman, or replace the `roll-out-container` rule with a shell command while testing on another OS.
+
+```sh
+cd /srv/storefront
+set -a; . ~/.config/hookd.env; set +a
+export HOOKD_CONFIG=~/.config/hookd/hookd.yaml
+
+hookd check
+hookd list
+
+hookd test --event push --payload fixtures/push-main.json --dry-run
+hookd test --event push --payload fixtures/push-main.json
+
+hookd test --event issues --payload fixtures/issue-opened.json --dry-run
+hookd test --event release --payload fixtures/release-stable.json --dry-run
+hookd test --event release --payload fixtures/release-draft.json --dry-run
+hookd test --event package --payload fixtures/package-container.json --dry-run
+
+# From inside the deploy user's session, with systemd healthy:
+hookd test --event package --payload fixtures/package-container.json --dry-run
+```
+
+Expected matches:
+
+- `push-main.json` → `deploy-main`.
+- `issue-opened.json` → `triage-issue` (the action comes from the payload, so the qualified event is `issues.opened`).
+- `release-stable.json` → `release-stable`.
+- `release-draft.json` → **no match**: the command requires `release.draft: false`, and here it is `true`.
+- `package-container.json` → `roll-out-container`.
+
+You can also send the fixtures through a local server by signing requests the way GitHub does. For a quick end-to-end check without computing an HMAC, temporarily unset `GITHUB_WEBHOOK_SECRET`? Do not do that on a public listener. Instead use GitHub's **Redeliver** on a real delivery or exercise the real webhook from the repository.
+
+## Adapting it to your repository
+
+1. Replace `acme/storefront` in every scope and fixture with your `owner/repo` (or provider-prefixed `"[gitlab]:group/project"` if needed).
+2. Set `server.cwd` to the directory containing your scripts; make paths in `sh:`/`quadlet.file` relative to it or absolute.
+3. Update the event patterns and `when` fields to your provider's payloads; confirm with `--dry-run` and saved real payloads.
+4. Choose a concurrency group name that is unique per independently deployable project if this host runs more than one.
+5. Store your webhook secret in the environment variable named by `secret_env`; never commit it.
+6. If you do not use Quadlets, delete `roll-out-container` (or replace it with a shell command) and the host no longer needs systemd/Podman validation for it.
+7. Decide `pending_strategy` per command based on whether repeating a command is safe.
+8. Review [Providers and security](/docs/providers/) and the security checklist in [Deploy behind a reverse proxy](/docs/deployment/#security-checklist) before exposing the listener.
+"###,
+        ),
+    ]
+}

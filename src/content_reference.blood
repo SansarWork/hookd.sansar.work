@@ -1,0 +1,265 @@
+/// Lookup references: configuration, HTTP/telemetry details, and provider behavior.
+namespace hookd.docs
+
+pub fn reference_config_pages() -> Vec<PageSpec> {
+    [
+        page(
+            "configuration-reference",
+            "Configuration reference",
+            "Field-by-field lookup for hookd.yaml, command and Quadlet fields, environment variables, HTTP responses, and OpenTelemetry settings.",
+            "Reference",
+            r###"## Config file resolution
+
+`hookd` reads one UTF-8 YAML file containing a single document. Resolution order is `--config` / `-c`, then `$HOOKD_CONFIG`, then the first existing of `./hookd.yaml`, `$HOME/.config/hookd.yaml`, `/etc/hookd/hookd.yaml`, falling back to `./hookd.yaml`. The SQLite delivery log lives beside the selected config as `hookd.deliveries.sqlite3`.
+
+Unknown keys, wrong types, duplicate YAML keys, multiple documents, invalid repository keys, empty required values, duplicate command names within one repository scope, and invalid patterns or filter paths are rejected. Legacy top-level `commands:` and command `run:` keys fail with `HOOKD-CFG007`.
+
+## Top-level structure
+
+| Key | Value |
+| --- | --- |
+| `server` | Mapping of server settings. Optional; defaults apply. |
+| Any other key | Repository scope mapping to a list of commands. At least two `/`-separated segments; optional `[provider]:` prefix; ASCII case-insensitive; `*` wildcards allowed; quote keys starting with `[`. |
+
+A top-level `log_format: text|json` is accepted as an alias for `server.log_format`. Commands are validated for the host when the config loads.
+
+## `server` fields
+
+| Field | Default | Meaning |
+| --- | --- | --- |
+| `host` | `127.0.0.1` | IPv4 address or `localhost` to bind. |
+| `port` | `8787` | TCP port, `1..65535`. |
+| `path` | `/` | HTTP route accepting `POST` deliveries. `/hooks` and `/hooks/` are the same; root `/` accepts with or without trailing slash. |
+| `provider` | `auto` | `auto`, `github`, `gitea`, `gitlab`, `bitbucket`, or `generic`. Selects headers, signature check, and payload extraction. `auto` detects from request headers and falls back to GitHub. |
+| `log_format` | `text` | `text` for human lines or `json` for one JSON object per stderr line. `--log-format` overrides. |
+| `health.enabled` | `true` | Enable liveness/readiness routes. `false` registers none (`404`). |
+| `health.liveness` | `/healthz` | Liveness `GET` path. |
+| `health.readiness` | `/readyz` | Readiness `GET` path. |
+| `metrics.enabled` | `false` (when omitted) | Enable the Prometheus scrape endpoint. OTLP metrics are controlled separately by `OTEL_*`. |
+| `metrics.endpoint` | `/metrics` | Scrape `GET` path when metrics are enabled. |
+| `secret` | empty | Literal webhook secret. Empty disables signature/token checks. |
+| `secret_env` | empty | Environment variable holding the secret. Mutually exclusive with `secret`. Missing or empty at startup fails (`HOOKD-CFG009`). CLI `-s`/`--secret` and `-S`/`--secret-env` override. |
+| `cwd` | empty | Default working directory for commands. Empty stays in the process start directory. Relative paths resolve against the start directory. |
+| `timeout_secs` | `0` | Default per-command wall timeout; `0` means no limit. |
+| `max_body_bytes` | `10485760` | Largest accepted request body; the HTTP layer answers `413` above it. |
+| `workers` | automatic | Positive number of concurrent background executions and HTTP acceptance workers. Omitted uses up to 8, capped by host limit. Above host limit stops startup/serve with an error naming the limit. |
+| `queue_depth` | `64` | Extra concurrent HTTP acceptance requests allowed while all workers are busy. Beyond `workers + queue_depth`, requests get `503` with `Retry-After`. |
+| `retry_after_secs` | `1` | Seconds in the `Retry-After` header on `503` (`0` allowed). |
+| `drain_secs` | `30` | Window for draining open HTTP connections on `SIGINT`/`SIGTERM`. Running commands always finish. `0` closes connections immediately. |
+| `pending_strategy` | `skip` | Startup policy for accepted deliveries whose commands never started: `skip` logs and ignores, `run` executes. Command-level setting overrides. |
+| `capture.enabled` | `false` | Store each accepted and duplicate delivery with full raw payload in SQLite for `deliveries` and `replay`. |
+| `capture.retention` | `P2W` | ISO 8601 duration; older captures are pruned at startup and on each accepted delivery. Years use 365 days and months 30 days; no fractions; trailing empty `T` tolerated. |
+
+Health and metrics paths must be valid and distinct from each other and from `server.path`. Route changes via reload are compiled and applied without re-binding. Listener and process-limit fields (`host`, `port`, `workers`, `queue_depth`, `retry_after_secs`, `drain_secs`, `max_body_bytes`) are startup-only.
+
+## Command fields
+
+| Field | Required | Meaning |
+| --- | --- | --- |
+| `name` | no | Label in logs/results. Defaults to `command-1`, `command-2`, …; unique within one repository scope. |
+| `event` or `events` | yes, exactly one | One pattern (`event: push`), a list of patterns (`events: [issues.opened, push]`), or a mapping of patterns to optional per-event conditions. |
+| `sh`, `cmd`, `ps`, or `quadlet` | yes, exactly one | Action. `sh` runs POSIX shell (Git Bash on Windows); `cmd` Windows CMD; `ps` Windows PowerShell; `quadlet` writes/starts a Podman Quadlet on Linux systemd. `run:` is removed. |
+| `cwd` | no | Working directory for this command; overrides `server.cwd`. Base for relative `quadlet.file`. |
+| `timeout_secs` | no | Wall timeout for this command; overrides `server.timeout_secs`. `0` = unlimited. |
+| `when` | no | Payload condition tree (`and`, `or`, `xor`, `not`, field comparisons). Command-level applies to every event. |
+| `concurrency` | no | Global named lock; commands sharing a value serialize across deliveries and scopes. |
+| `pending_strategy` | no | Startup recovery for this command: `inherit` (default), `skip`, or `run`. |
+
+### Event pattern grammar
+
+Patterns are lowercase ASCII letters, digits, `_`, `.`, and `*`. Valid shapes: `*`, `name`, `name.action`, `name.*`, `*.action`. See [Events and filters](/docs/events/).
+
+### `when` syntax
+
+- A mapping of dotted JSON paths to values is ANDed.
+- A top-level `when` list of mappings is OR shorthand.
+- Values may be scalars, lists (OR for that field), or strings with `*` wildcards. String comparisons are ASCII case-insensitive. Missing/non-scalar fields make the leaf false.
+- `and`, `or`, `xor` accept a mapping or list of condition mappings. `not` accepts a mapping or list. Sibling keys in one mapping are ANDed.
+- Under an `events` mapping, each event key's value may be empty/`null`, a `when:` mapping, or a condition mapping directly. Any matching entry with a true condition makes the command match; command-level `when` is ANDed with the entry's condition.
+
+## Quadlet fields
+
+| Field | Required | Meaning |
+| --- | --- | --- |
+| `file` or one type key | yes, exactly one | `file:` any supported Quadlet file; or inline `container:`, `pod:`, `volume:`, `network:`, `image:`, `build:`, `kube:`, or `artifact:` content. |
+| `name` | inline only | Base unit name; letters, digits, `_`, `-`, `.`, `@`. Written `<name>.<type>`. File form defaults to the file stem. |
+| `service` | no | Generated service base name override; `.service` appended if omitted. |
+| `dir` | no | Target directory override; leading `~/` expands to the current user's home. |
+| `user` | no | `true` forces `systemctl --user`; `false` forces the system manager. Omitted: uid 0 uses system, others use `--user`. |
+| `action` | no | `restart` (default) or `start`. |
+
+Generated services: `.container`/`.kube` → `<name>.service`; `.pod` → `<name>-pod.service`; `.volume` → `<name>-volume.service`; `.network` → `<name>-network.service`; `.image` → `<name>-image.service`; `.build` → `<name>-build.service`; `.artifact` → `<name>-artifact.service`. Default directories: `/etc/containers/systemd` for the system manager; `$XDG_CONFIG_HOME/containers/systemd` (else `~/.config/containers/systemd`) for `--user`. See [Deploy with Podman Quadlets](/docs/quadlets/).
+
+## Environment passed to commands
+
+| Variable | Example | Meaning |
+| --- | --- | --- |
+| `HOOKD_EVENT` | `issues.opened` | Qualified event (`push` when no action). |
+| `HOOKD_EVENT_NAME` | `issues` | Provider event name. |
+| `HOOKD_ACTION` | `opened` | Action or empty. |
+| `HOOKD_DELIVERY` | `72d3162e-...` | Provider delivery id or empty. |
+| `HOOKD_REPOSITORY` | `acme/storefront` | Extracted repository or empty. |
+| `HOOKD_SENDER` | `mira` | Extracted sender or empty. |
+| `HOOKD_REF` | `refs/heads/main` | Payload ref or empty. |
+| `HOOKD_PAYLOAD_PATH` | `/tmp/hookd-payload-...` | Owner-only temp file with raw JSON body (`0600` on POSIX); removed after all matching commands finish. |
+
+## HTTP behavior
+
+| Request | Response |
+| --- | --- |
+| Valid `POST` on `server.path` | `202` JSON `{"ok":true,"accepted":true,"event":"...","delivery":"...","duplicate":false}`. Commands run asynchronously afterward. |
+| Repeated provider delivery id | `200` JSON with `"accepted":false,"duplicate":true`; no commands queued. |
+| Missing provider event header/name | `400` JSON `{"ok":false,"error":"missing <header> header"}`. |
+| Invalid or missing signature/token when a secret is set | `401` JSON error. The body is not parsed and nothing runs. |
+| Body not valid UTF-8 | `400` JSON error. |
+| Body over `max_body_bytes` | `413` from the HTTP layer. |
+| Store/dedupe failure while accepting | `500` JSON error; no commands run. |
+| More than `workers + queue_depth` concurrent acceptance requests | `503 Service Unavailable` with `Retry-After: <retry_after_secs>`. |
+| Non-`POST` on `server.path` | `405` with `Allow: POST`. |
+| Any other unregistered path | `404`. |
+| `GET <health.liveness>` | `200` `{"ok":true,"status":"ok"}`; `404` when health disabled. |
+| `GET <health.readiness>` | `200` `{"ok":true,"status":"ready"}`; `503` `{"ok":false,"status":"draining"}` during drain; `404` when disabled. |
+| `GET <metrics.endpoint>` when enabled | `200` Prometheus text (`text/plain; version=0.0.4; charset=utf-8`); other methods on that path return `405`. Disabled routes are `404`. |
+| Health/metrics paths with non-`GET` methods | `405`. |
+
+Only commands whose repository scope matches `repository.full_name` (or provider equivalent) run. Matching commands run in configuration order; a failure is logged and recorded in telemetry/capture but does not change the HTTP response. The HTTP reactor is single-threaded; HTTP acceptance work can be offloaded to a worker pool, and command execution always runs asynchronously on background workers.
+
+## Capture statuses
+
+| Status | Meaning |
+| --- | --- |
+| `pending` | Accepted/spooled, waiting to execute. |
+| `running` | A worker started the delivery. |
+| `success` | All matched commands succeeded. |
+| `failed` | At least one matched command failed or timed out. |
+| `skipped` | No commands matched, or startup recovery skipped the delivery. |
+| `duplicate` | Delivery id already seen; nothing queued. |
+
+## OpenTelemetry environment variables
+
+| Variable | Meaning |
+| --- | --- |
+| `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` | Full OTLP/HTTP traces URL; takes precedence over the base endpoint. |
+| `OTEL_EXPORTER_OTLP_ENDPOINT` | Base collector URL; `/v1/traces` and `/v1/metrics` are appended when missing. |
+| `OTEL_EXPORTER_OTLP_METRICS_ENDPOINT` | Full OTLP/HTTP metrics URL; takes precedence over the base endpoint. |
+| `OTEL_EXPORTER_OTLP_TRACES_PROTOCOL`, `OTEL_EXPORTER_OTLP_METRICS_PROTOCOL`, `OTEL_EXPORTER_OTLP_PROTOCOL` | `http/protobuf` (default) or `http/json`. `http/json` is accepted for traces only; metrics require `http/protobuf`. |
+| `OTEL_EXPORTER_OTLP_TRACES_COMPRESSION`, `OTEL_EXPORTER_OTLP_METRICS_COMPRESSION`, `OTEL_EXPORTER_OTLP_COMPRESSION` | `gzip` or `none`. |
+| `OTEL_EXPORTER_OTLP_TRACES_HEADERS`, `OTEL_EXPORTER_OTLP_METRICS_HEADERS`, `OTEL_EXPORTER_OTLP_HEADERS` | Comma-separated `key=value` request headers; values may be percent-encoded. |
+| `OTEL_EXPORTER_OTLP_TRACES_TIMEOUT`, `OTEL_EXPORTER_OTLP_METRICS_TIMEOUT`, `OTEL_EXPORTER_OTLP_TIMEOUT` | Per-export timeout in milliseconds. |
+| `OTEL_SERVICE_NAME` | `service.name` resource attribute; defaults to `hookd`. |
+| `OTEL_RESOURCE_ATTRIBUTES` | Extra resource attributes (`key=value,key=value`). |
+| `OTEL_TRACES_SAMPLER` | `always_on`, `always_off`, `traceidratio`, `parentbased_always_on` (default), `parentbased_always_off`, `parentbased_traceidratio`. |
+| `OTEL_TRACES_SAMPLER_ARG` | Ratio `0..1` for ratio samplers; default `1.0`. |
+| `OTEL_TRACES_EXPORTER` | `otlp` (default when configured) or `none` to disable tracing. |
+| `OTEL_METRICS_EXPORTER` | `otlp` (default when configured) or `none` to disable metrics export. |
+| `OTEL_METRIC_EXPORT_INTERVAL` | Metrics export interval in milliseconds; default `60000`. |
+| `OTEL_SDK_DISABLED` | `true` disables all telemetry even when other variables are set. |
+
+Setting any exporter, sampler, or resource variable enables OTLP telemetry. Default endpoints are `http://127.0.0.1:4318/v1/traces` and `http://127.0.0.1:4318/v1/metrics`. Invalid values print a warning and disable only the affected signal, without stopping the server. Export uses the system `curl` program over OTLP/HTTP. Logs are not exported.
+
+### Metrics and spans
+
+| Metric | Type | Meaning |
+| --- | --- | --- |
+| `hookd_deliveries_total` | counter | Deliveries received, including rejected and duplicate requests. |
+| `hookd_commands_matched_total` | counter | Configured commands matched to deliveries. |
+| `hookd_commands_succeeded_total` | counter | Commands that succeeded. |
+| `hookd_commands_failed_total` | counter | Commands that failed or timed out. |
+| `hookd_delivery_duration_seconds` | histogram | Webhook acceptance duration. |
+| `hookd_command_duration_seconds` | histogram | Command execution duration, including failures and timeouts. |
+
+| Span | Kind | Attributes / events |
+| --- | --- | --- |
+| `POST <server.path>` | Server | Continues incoming W3C trace context. Attributes: `http.request.method`, `http.route`, `url.path`, `http.response.status_code`, `hookd.event`, `hookd.event.name`, `hookd.action`, `hookd.delivery`, `hookd.repository`, `hookd.sender`, `hookd.ref`. Ends at acceptance (`202`/`200`) or with error on rejection. |
+| `hookd.command <name>` | Internal | Attributes: `hookd.command.name`, `.ok`, `.status`, `.timed_out`, `.elapsed_ms`. Failed commands set error status and add a `CommandFailed` exception event. Spans are exported after the delivery's commands finish or when a `test` run ends. |
+"###,
+        ),
+        page(
+            "providers",
+            "Providers and security",
+            "See exactly how hookd detects, authenticates, and normalizes GitHub, Gitea, GitLab, Bitbucket, and generic HMAC webhook deliveries.",
+            "Reference",
+            r###"## Choosing a provider profile
+
+`server.provider: auto` is the default. For each request, hookd detects the provider from distinctive headers in this order and falls back to GitHub when none match:
+
+1. **Gitea** — `X-Gitea-Event`, `X-Gitea-Delivery`, `X-Gitea-Signature`, `X-Forgejo-Event`, `X-Gogs-Event`, or `X-Gogs-Delivery`.
+2. **GitLab** — `X-Gitlab-Event`, `X-Gitlab-Token`, `X-Gitlab-Webhook-UUID`, or `X-Gitlab-Event-UUID`.
+3. **Bitbucket** — `X-Event-Key` or `X-Request-UUID`.
+4. **GitHub** — `X-GitHub-Event` or `X-GitHub-Delivery`.
+5. **Generic** — `X-Webhook-Event`, `X-Hook-Event`, `X-Hub-Event`, `X-Webhook-Signature`, `X-Hook-Signature`, `X-Webhook-Delivery`, or `X-Hook-Delivery`.
+
+Setting `server.provider` (or `serve --provider`) to `github`, `gitea`, `gitlab`, `bitbucket`, or `generic` skips auto-detection and forces that profile. Use a forced profile when a proxy or provider sends overlapping headers, or for a custom sender. A missing event name returns `400` except where the profile can read it from the payload.
+
+## Provider matrix
+
+| Provider | Event header(s) and name | Delivery id header(s), in preference order | Signature / token check | Payload projections |
+| --- | --- | --- | --- | --- |
+| **GitHub** | `X-GitHub-Event` required. Event name is the header value; action is payload `action`. | `X-GitHub-Delivery` | `X-Hub-Signature-256: sha256=<hex>`; HMAC-SHA256 of the raw body, constant-time verify. Legacy SHA-1 headers are not accepted. | Action `action`; repository `repository.full_name`; sender `sender.login`; ref `ref`. |
+| **Gitea** | `X-Gitea-Event` (fallbacks: `X-Forgejo-Event`, `X-Gogs-Event`, `X-GitHub-Event`, `X-Gitea-Event-Type`). | `X-Gitea-Delivery`, `X-Gogs-Delivery`, `X-GitHub-Delivery` | `X-Gitea-Signature` (bare hex; optional `sha256=` prefix). Fallback headers: `X-Forgejo-Signature`, `X-Gogs-Signature`, `X-Hub-Signature-256`. HMAC-SHA256 raw body, constant-time. | `action`; repository `repository.full_name` (fallback `owner` + `name`); sender `sender.login` / `sender.username` / `sender.name`; ref `ref`. |
+| **GitLab** | `X-Gitlab-Event` (fallback when payload lacks kind). Event name prefers payload `object_kind` or `event_name`, normalized lowercase with underscores; header names normalize too (`Merge Request Hook` → `merge_request`). Action `action` or `object_attributes.action`. | `X-Gitlab-Webhook-UUID`, `X-Gitlab-Event-UUID`, `Idempotency-Key` | If `webhook-signature` present: Standard Webhooks with `webhook-id` and `webhook-timestamp` over `id.timestamp.raw-body`, `v1,<base64>` entries; secret may be `whsec_`-prefixed base64 or the raw key. Else `X-Gitlab-Token` equal to the secret in constant time. Else legacy `X-Gitlab-Signature` / `X-Hub-Signature-256` HMAC. | Repository `project.path_with_namespace` (fallbacks `path_with_namespace`, `repository.full_name`, `project.name_with_namespace`); sender `user.username` / `user.login` / `user_username` / `user_name` / `user.name`; ref `ref` or `object_attributes.ref`; action as above. |
+| **Bitbucket** | `X-Event-Key` required, shaped `resource:action`, for example `repo:push`. Normalized event `repo.push`; action is the right side (`push`) and takes precedence over payload action. | `X-Request-UUID`, `X-Request-Id`, `X-Hook-UUID` | `X-Hub-Signature` (fallback `X-Hub-Signature-256`). HMAC-SHA256 of the raw body as hex (optional `sha256=` / `hmac-sha256=` prefix) or base64. | Action from event key; repository `repository.full_name` / `fullName` (fallback project key/workspace/owner + `repository.slug`); sender `actor.username` / `actor.nickname` / `actor.display_name` / `actor.displayName` / `actor.name` / `actor.slug` / `user.*` / `sender.login`; ref from `ref` or push change `new.name` / `changes[0].ref*`. |
+| **Generic** | `X-Webhook-Event` (fallbacks `X-Hook-Event`, `X-Hub-Event`, `X-Event-Name`, `X-Webhook-Event-Name`, `X-Event`, `X-GitHub-Event`, `X-Gitea-Event`). If none is present, payload `event` / `event_name` / `type` / `object_kind` is used. | `X-Webhook-Delivery`, `X-Hook-Delivery`, `X-Hub-Delivery`, `X-Webhook-ID`, `X-Event-ID`, `X-Delivery`, `Idempotency-Key`, `X-Request-Id`, `X-GitHub-Delivery`, `X-Gitea-Delivery`, `X-Gitlab-Webhook-UUID`, `X-Gitlab-Event-UUID` | Any of `X-Webhook-Signature`, `X-Hook-Signature`, `X-Hub-Signature-256`, `X-Signature-256`, `X-Signature`, `X-Hub-Signature`, `X-Gitea-Signature`, `webhook-signature`. HMAC-SHA256 raw body: 64-char hex (optional `sha256=` or `hmac-sha256=` prefix) or base64 of the 32-byte digest. | Action `action` / `event.action` / `object_attributes.action`; repository `repository.full_name` / `repository.path_with_namespace` / `project.path_with_namespace` / `repository` / `repo` (or owner+name); sender `sender.login` / `sender.username` / `sender` / `user.username` / `user.login` / `user_username` / `actor.login` / `actor`; ref `ref`. |
+
+## Secrets and verification
+
+Configure the secret in one of two ways:
+
+```yaml
+server:
+  secret_env: GITHUB_WEBHOOK_SECRET
+```
+
+```yaml
+server:
+  secret: "a-long-random-development-secret"
+```
+
+- `secret` and `secret_env` are mutually exclusive (`HOOKD-CFG006`). `--secret` / `--secret-env` on `serve` override both.
+- When `secret_env` is used, the variable must exist and be non-empty at startup, otherwise hookd fails with `HOOKD-CFG009`. This check also applies to `check`, `list`, `test`, and `replay` when loading that config.
+- An empty secret disables signature and token checks. Never expose a listener with an empty secret except on an isolated local network.
+- Verification uses the **raw request body bytes**. Configured secrets are never logged; if a configured secret value appears in command output, error text, or test/replay reports, it is replaced with `[REDACTED]`.
+- With a secret set, a missing or invalid signature/token responds `401` before payload JSON is parsed, before deduplication, and before any command.
+- Generic/Bitbucket/Gitea hex checks decode exactly 32 HMAC bytes and compare in constant time. GitLab token comparison is constant-time. GitHub only accepts `X-Hub-Signature-256` in `sha256=<hex>` form.
+
+Use a unique, high-entropy secret per webhook, generate it with a password manager or `openssl rand -hex 32`, and store it in the service's environment file (mode `0600`) or secret manager.
+
+## Delivery identifiers and replay protection
+
+The delivery id header listed for each provider is stored in SQLite for **30 days**. Within that window, a second verified delivery with the same id returns `200` with `duplicate: true` and runs nothing. Deliveries with no id are still accepted and spooled, but are not deduplicated. GitLab's `Idempotency-Key` and generic fallback headers participate, so review which header your sender actually sets.
+
+If you need to re-run a delivery internally, enable capture and use `hookd replay --delivery ID`; it bypasses HTTP auth and deduplication by design and executes with the current config. To let a provider redeliver the same id through HTTP, remove the stored claim while hookd is stopped (see [Operations](/docs/operations/#deduplication-and-the-sqlite-log)).
+
+## Repository scopes across providers
+
+Scope keys are matched case-insensitively against the normalized repository. Use a provider prefix when two providers host repositories with the same path:
+
+```yaml
+"[github]:acme/storefront":
+  - name: deploy-github
+    event: push
+    sh: ./scripts/deploy.sh
+
+"[gitlab]:acme/storefront":
+  - name: deploy-gitlab
+    event: push
+    sh: ./scripts/deploy-gitlab.sh
+```
+
+Supported prefixes are `github`, `gitea`, `gitlab`, `bitbucket`, and `generic`. Without a prefix, the scope matches any provider. Wildcards work in the repository part (`acme/*`), and all matching sections run in file order. Quote keys starting with `[`, and quote patterns starting with `*`.
+
+## Payload handling and log hygiene
+
+- The raw body is kept as the source of truth. `HOOKD_PAYLOAD_PATH` points to an owner-only temporary file (`0600` on POSIX, unpredictable name) containing those exact bytes. The file is removed after all matching commands for the delivery finish. Commands can read and transform it; they should not assume it persists.
+- Payload JSON is not evaluated as shell code. Pass the path as a quoted argument, read fields with `jq` or a JSON parser, and validate before using them in shell logic.
+- Provider projections use only the paths listed in the matrix. If your provider version differs, inspect `$HOOKD_PAYLOAD_PATH` and use a forced `generic` profile or a different provider profile as appropriate.
+- Capture stores full raw payloads only when `server.capture.enabled: true`; retention defaults to two weeks. Treat the SQLite file as sensitive data.
+- `log_format: json` produces structured records designed for log processors. Configured secret values are redacted from string fields in both text and JSON modes.
+
+## TLS and network exposure
+
+hookd is HTTP-only by design. Run it on loopback (`127.0.0.1`), terminate TLS at a reverse proxy, and do not publish port `8787` directly unless an isolated network requires it. The [deployment guide](/docs/deployment/) includes Caddy and nginx configurations, a systemd user unit, proxy path notes, and a security checklist.
+"###,
+        ),
+    ]
+}

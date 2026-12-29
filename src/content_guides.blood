@@ -1,0 +1,590 @@
+/// Core guides: configuration, events and filters, shell commands and payloads.
+namespace hookd.docs
+
+pub fn guide_pages_a() -> Vec<PageSpec> {
+    [
+        page(
+            "configuration",
+            "Configure hookd",
+            "Learn the shape of hookd.yaml, how repository scopes and commands fit together, and how validation catches mistakes before startup.",
+            "Guides",
+            r###"## A config file has two jobs
+
+`hookd.yaml` tells hookd **where and how to listen** and **what to run when a delivery arrives**. Those jobs map to two kinds of top-level keys:
+
+- `server:` is one mapping of listener, secret, execution, and observability settings.
+- Every other top-level key is a **repository scope** whose value is a list of commands.
+
+That is the whole shape. Unknown keys are rejected with `HOOKD-CFG002`, and typo hints suggest the nearest valid key.
+
+The smallest useful storefront config starts like the [Quick start](/docs/quickstart/):
+
+```yaml
+server:
+  host: 127.0.0.1
+  port: 8787
+  path: /
+  secret_env: GITHUB_WEBHOOK_SECRET
+  cwd: .
+  timeout_secs: 300
+
+acme/storefront:
+  - name: deploy-main
+    event: push
+    when:
+      ref: refs/heads/main
+    concurrency: storefront-deploy
+    sh: ./scripts/deploy.sh
+```
+
+## The `server` block
+
+Server settings have sensible defaults, so write only what you want to change. The full field table lives in the [configuration reference](/docs/configuration-reference/#server-fields); these are the groups you will reach for first.
+
+**Listener.** `host` defaults to `127.0.0.1` and `port` to `8787`. Keep the host on loopback unless a proxy on the same host forwards to it. `path` defaults to `/`; `/hooks` and `/hooks/` are the same route, and a trailing slash on the root is optional.
+
+**Provider and secret.** `provider: auto` (the default) detects the provider from headers. Set `github`, `gitea`, `gitlab`, `bitbucket`, or `generic` to force one profile. Put the shared secret in `secret_env: GITHUB_WEBHOOK_SECRET` (or `secret: "literal"` for testing only). The two keys are mutually exclusive, and a missing or empty secret variable stops startup with `HOOKD-CFG009`.
+
+**Execution defaults.** `cwd` is the working directory for commands that do not set their own; an empty `cwd` keeps the directory from which `hookd` was started. `cwd: .` is relative to that same process directory. `timeout_secs` defaults to `0` (no timeout) globally; the quick start sets `300` so a hung deploy cannot run forever. Both can be overridden per command.
+
+**Capacity and shutdown.** `workers` defaults to up to 8 background workers (capped by the host limit). `queue_depth` (64) adds HTTP admission slots beyond workers; excess requests get `503` with `Retry-After: <retry_after_secs>` (default `1`). `drain_secs` (30) bounds open HTTP connection draining on shutdown. `max_body_bytes` defaults to 10 MiB.
+
+**Recovery and capture.** `pending_strategy` defaults to `skip` for accepted deliveries that had not started before a restart. `capture.enabled` is off by default; enable it to save full payloads for `hookd deliveries` and `hookd replay`, with retention set by `capture.retention` (ISO 8601, default `P2W`).
+
+**Probes and metrics.** `health` is enabled by default at `/healthz` and `/readyz`; set `health.enabled: false` to register no health routes. `metrics` is opt-in: set `metrics: { enabled: true, endpoint: /metrics }` to add a Prometheus scrape endpoint.
+
+A more production-shaped server block for the storefront host looks like this:
+
+```yaml
+server:
+  host: 127.0.0.1
+  port: 8787
+  provider: auto
+  log_format: json
+  secret_env: GITHUB_WEBHOOK_SECRET
+  cwd: /srv/storefront
+  timeout_secs: 300
+  workers: 4
+  queue_depth: 64
+  retry_after_secs: 2
+  drain_secs: 30
+  pending_strategy: skip
+  max_body_bytes: 10485760
+  health:
+    enabled: true
+    liveness: /healthz
+    readiness: /readyz
+  metrics:
+    enabled: true
+    endpoint: /metrics
+  capture:
+    enabled: true
+    retention: P2W
+```
+
+## Repository scopes
+
+Each repository key selects deliveries by repository. Use the fully qualified name: `owner/repo` for GitHub, Gitea, and Bitbucket, or a group path such as `group/sub/repo` for GitLab.
+
+- A scope must contain at least two `/`-separated segments. `storefront:` alone is invalid; write `acme/storefront:`.
+- Matching is ASCII case-insensitive. `Acme/Storefront:` and `acme/storefront:` describe the same scope, and duplicate scopes in one file are rejected (`HOOKD-CFG004`).
+- `*` wildcards work in keys: `acme/*` matches every repository under `acme`, and `acme/team-*` matches a prefix.
+- Prefix a key with a provider to separate same-named repositories on different providers: `"[gitlab]:acme/storefront":`. Quote keys that start with `[`. An unprefixed scope matches any provider.
+- All matching sections run, in file order. If both `acme/*` and `acme/storefront` exist, deliveries for `acme/storefront` hit both sections.
+- A delivery without a repository value matches no section and runs no repository-scoped command. In `hookd test`, pass `--repository acme/storefront` when the payload has no repository field.
+
+The old top-level `commands:` key is rejected with `HOOKD-CFG007`; move commands under repository scopes.
+
+## Commands
+
+Each list item under a repository is a command with three kinds of fields:
+
+- **Identity:** `name` (optional; defaults to `command-1`, `command-2`, …) must be unique within its repository scope.
+- **Triggers:** exactly one of `event` (one pattern) or `events` (a list, or a mapping with optional per-event `when` blocks).
+- **Action:** exactly one of `sh`, `cmd`, `ps`, or `quadlet`.
+
+Optional fields refine execution: `when` filters the payload, `cwd` and `timeout_secs` override server defaults, `concurrency` names a global lock, and `pending_strategy` chooses `inherit`, `skip`, or `run` for startup recovery.
+
+Here is the growing storefront section after the first three guides. The container rollout arrives in [Podman Quadlets](/docs/quadlets/).
+
+```yaml
+acme/storefront:
+  - name: deploy-main
+    event: push
+    when:
+      ref: refs/heads/main
+    concurrency: storefront-deploy
+    timeout_secs: 600
+    sh: ./scripts/deploy.sh
+
+  - name: triage-issue
+    events: [issues.opened, issues.reopened]
+    sh: ./scripts/triage-issue.sh "$HOOKD_PAYLOAD_PATH"
+
+  - name: release-stable
+    event: release.published
+    when:
+      release.draft: false
+      release.prerelease: false
+    sh: ./scripts/notify-release.sh "$HOOKD_PAYLOAD_PATH"
+```
+
+Commands in one delivery execute sequentially in this order. A failing command does not stop the commands after it; each result is logged and recorded separately.
+
+## Validate, inspect, and test
+
+Every command that loads the config shares the same validation pipeline, including `check`, `list`, `serve`, `test`, `deliveries`, and `replay`. Use all three feedback loops:
+
+```sh
+hookd check
+hookd list
+hookd test --event release --payload fixtures/release-stable.json --dry-run
+```
+
+`check` answers whether the file and host are valid. `list` shows what hookd understood, including each command's events and concurrency group. `test --dry-run` shows which commands a specific payload matches without running them. Omit `--dry-run` to execute synchronously.
+
+Errors carry a code, a YAML location (`file:line:column` and key path), the problem, and usually a hint. For example:
+
+```text
+hookd: error [HOOKD-CFG002] hookd.yaml:2:3 (server.prot)
+  unknown key 'prot' in server
+  hint: did you mean 'port'? valid keys: host, port, path, provider, metrics, health, secret, secret_env, cwd, timeout_secs, max_body_bytes, workers, queue_depth, retry_after_secs, drain_secs, pending_strategy, capture
+```
+
+The full list of codes lives in [Diagnostics and troubleshooting](/docs/diagnostics/).
+
+## Five mistakes to avoid
+
+- **Missing repository prefix.** `acme/storefront` is right; `storefront` fails validation.
+- **Mixing trigger keys.** A command cannot set both `event` and `events`.
+- **Mixing action keys.** A command cannot set both `sh` and `quadlet`, or two shell keys. The legacy `run:` key is rejected with `HOOKD-CFG007`; choose `sh`, `cmd`, `ps`, or `quadlet`.
+- **Unquoted wildcard patterns.** YAML treats a leading `*` as an alias. Write `event: "*"` or `events: ["*.opened"]`.
+- **Mismatched booleans in `when`.** `release.draft: false` requires the field to exist and equal `false`; a missing field does not satisfy it.
+
+## Reloading
+
+`SIGHUP` re-reads the config path with the same CLI overrides, validates it, and atomically swaps it without closing the listener. Most settings, including commands, secrets, timeouts, capture settings, log format, and routes, apply to new requests and queued jobs. Listener and process-limit settings (`host`, `port`, `workers`, `queue_depth`, `retry_after_secs`, `drain_secs`, `max_body_bytes`) keep their startup values and log a warning when changed. A failed reload keeps the previous configuration. See [Reload configuration with SIGHUP](/docs/operations/#reload-configuration-with-sighup).
+"###,
+        ),
+        page(
+            "events",
+            "Events and filters",
+            "Match provider events by name, action, wildcard, and payload fields, with practical recipes for pushes, tags, releases, and packages.",
+            "Guides",
+            r###"## From headers and payload to an event
+
+For each delivery, hookd combines an **event name** from the provider with an optional top-level **action** from the JSON payload. When an action exists, the qualified event is `name.action`; otherwise it is just `name`.
+
+- A GitHub push has no action, so its qualified event is `push`.
+- A GitHub issue payload with `"action": "opened"` becomes `issues.opened`.
+- Bitbucket sends an `X-Event-Key` such as `repo:push`; hookd normalizes it into event `repo` plus action `push`, giving `repo.push`.
+- GitLab uses the payload's `object_kind` (or `event_name`) when present, normalized to lowercase with underscores; header names such as `Merge Request Hook` normalize as well.
+
+Event patterns are lowercase ASCII and use letters, digits, `_`, `.`, and `*`. The supported wildcard forms are the whole event (`*`), the whole name (`issues`), an exact action (`issues.opened`), any action of a name (`issues.*`), or any event with an action (`*.opened`).
+
+| Pattern | Matches |
+| --- | --- |
+| `*` | Every delivery, including `ping`. |
+| `issues` | Every `issues` delivery, whatever the action. |
+| `issues.opened` | Only `issues` with action `opened`. |
+| `issues.*` | Every `issues` delivery, whatever the action. |
+| `*.opened` | Any event whose payload action is `opened`. |
+
+Quote patterns that start with `*` so YAML does not read them as aliases: `event: "*"`, `events: ["*.opened"]`.
+
+The storefront's issue triage uses a list of exact patterns:
+
+```yaml
+- name: triage-issue
+  events: [issues.opened, issues.reopened]
+  sh: ./scripts/triage-issue.sh "$HOOKD_PAYLOAD_PATH"
+```
+
+A command may set either `event` (one pattern) or `events` (one or more patterns), never both. An invalid pattern fails validation with `HOOKD-CFG005`.
+
+## Filter payload fields with `when`
+
+Event names and actions cannot see most of the payload. Push branches live in `ref`; draft state lives in `release.draft`; package kinds live in `package.package_type`. The `when` mapping filters on those fields.
+
+```yaml
+- name: deploy-main
+  event: push
+  when:
+    ref: refs/heads/main
+  sh: ./scripts/deploy.sh
+```
+
+A `when` mapping has dotted JSON field paths as keys. All keys in one mapping are combined with **AND**. Each value can be:
+
+- a scalar: string, number, or boolean;
+- a list of alternatives, which is **OR** for that one field;
+- a string containing `*`, which matches any run of characters.
+
+Field names and string values compare ASCII case-insensitively. Booleans and numbers compare using their JSON text (`true`, `false`, `42`, `1.5`). A missing field or a non-scalar value (object, array, `null`) makes that leaf false. In particular, `release.prerelease: false` means "the field exists and is `false`", not "is not true".
+
+A top-level `when` may also be a list of mappings; it is shorthand for `or:` over those mappings:
+
+```yaml
+- name: container-published
+  events: [package.published, registry_package.published]
+  when:
+    - package.package_type: [container, docker]
+    - registry_package.package_type: [container, docker]
+  sh: ./scripts/on-image.sh "$HOOKD_PAYLOAD_PATH"
+```
+
+Here a GitHub `package.published` delivery satisfies the first mapping when `package.package_type` is `container` or `docker`; a `registry_package.published` delivery satisfies the second. The `when` list acts as OR.
+
+## Combine conditions with `and`, `or`, `xor`, and `not`
+
+The reserved mapping keys `and`, `or`, `xor`, and `not` build nested condition trees. Ordinary field keys in the same mapping are still ANDed with those combinator keys.
+
+```yaml
+- name: release-triage
+  event: release.published
+  when:
+    or:
+      release.draft: false
+      release.prerelease: false
+    and:
+      release.draft: false
+    not:
+      repository.full_name: acme/experimental
+  sh: ./scripts/triage-release.sh "$HOOKD_PAYLOAD_PATH"
+```
+
+- `or:` is true when at least one operand is true.
+- `and:` is true when every operand is true.
+- `xor:` is true when exactly one operand is true.
+- `not:` negates its nested condition.
+
+`and`, `or`, and `xor` accept either a mapping (each key/value pair is one operand) or a list of condition mappings. Use the list form when one branch needs several field checks grouped together:
+
+```yaml
+when:
+  xor:
+    - release.draft: false
+      release.prerelease: false
+    - release.tag_name: "v*"
+  not:
+    release.body: "*wip*"
+```
+
+This holds when exactly one of the two grouped branches is true and the release body does not contain `wip`. `not:` accepts a nested mapping or a list; a list inside `not:` is an OR of its entries before negation.
+
+## Different conditions per event
+
+`events` can be a mapping instead of a list. Each key is an event pattern; its value is either empty, a `when:` wrapper with conditions, or a condition mapping directly without the wrapper.
+
+```yaml
+- name: stable-release
+  events:
+    release.created:
+      when:
+        release.draft: false
+        release.prerelease: false
+    release.published:
+    release.released:
+      when:
+        and:
+          release.draft: false
+          release.prerelease: false
+        or:
+          - release.tag_name: "v*"
+          - release.tag_name: "v1.*"
+  sh: ./scripts/notify-release.sh "$HOOKD_PAYLOAD_PATH"
+```
+
+The rules for `events` mappings are:
+
+- If several keys match the same delivery (for example `release.*` and `release.published`), **any** matching entry whose condition holds makes the command match.
+- A command-level `when` outside `events` is ANDed with the matching event entry's `when`. Use it for conditions shared by every event.
+- Per-event conditions that are not simple `when:` mappings are best written as explicit `when:` blocks; mixing siblings next to `when:` is rejected.
+
+If you only need one event with conditions, prefer the clearer `event:` plus top-level `when:` form. The mapping form is for cases where one command genuinely listens to several events with different filters.
+
+## Recipes for tags, releases, packages, and containers
+
+hookd has no fixed event allowlist: any provider event name and payload `action` can be matched, and `when` narrows further.
+
+| Goal | Event pattern | `when` filter |
+| --- | --- | --- |
+| Tag created | `create` | `ref_type: tag` |
+| Tag deleted | `delete` | `ref_type: tag` |
+| Tag pushed (for example `v1.2.3`) | `push` | `ref: "refs/tags/*"` |
+| Branch created or deleted | `create` / `delete` | `ref_type: branch` |
+| Draft release saved | `release.created` | `release.draft: true` |
+| Draft release edited or deleted | `release.edited` / `release.deleted` | `release.draft: true` |
+| Stable release published | `release.published` or `release.released` | `release.draft: false`, `release.prerelease: false` |
+| Pre-release published | `release.published` or `release.prereleased` | `release.prerelease: true` |
+| Any package published | `package.published` or `registry_package.published` | none |
+| Container image pushed | `package.published` / `registry_package.published` | `package.package_type: container` or list `[container, docker]` |
+| npm package published | `package.published` | `package.package_type: npm` |
+
+Some provider details worth knowing:
+
+- **Tags:** GitHub has no `tag` event. A tag creation or deletion arrives as `create` or `delete` with `ref_type: tag`; for those events `HOOKD_REF` is the tag or branch name. Pushing an existing tag is a `push` whose `ref` starts with `refs/tags/`; `HOOKD_REF` then contains the full ref.
+- **Releases and drafts:** release actions are `created`, `edited`, `deleted`, `prereleased`, `published`, `unpublished`, and `released`. A draft is saved as `release.created` with `draft: true`. `release.published` fires for stable releases, pre-releases, and drafts being published, so filter `release.prerelease` when the difference matters. Useful fields include `release.tag_name`, `release.name`, `release.body`, `release.html_url`, and `release.assets`.
+- **Packages and containers:** GitHub Packages arrives as `package` (actions such as `published` and `updated`); older integrations and GitHub Actions use `registry_package`. The type is at `package.package_type` or `registry_package.package_type`. GHCR container images report `container` (or `CONTAINER`, which matches case-insensitively); `[container, docker]` also covers the older Docker registry type. The storefront uses a `when` list to accept either payload shape:
+
+```yaml
+- name: roll-out-container
+  events: [package.published, registry_package.published]
+  when:
+    - package.package_type: [container, docker]
+    - registry_package.package_type: [container, docker]
+  concurrency: storefront-deploy
+  quadlet:
+    file: ./quadlets/storefront.container
+    service: storefront
+    action: restart
+```
+
+- **Everything else:** the same mechanism covers `workflow_run.completed`, `check_run`, `issue_comment.created`, `discussion`, and any other event. Read the fields you need from `$HOOKD_PAYLOAD_PATH` with `jq`.
+
+## Test filters with real payloads
+
+Write small JSON fixtures for each case you care about and run `hookd test` with `--dry-run` first. For the stable-release command, a draft fixture should not match; a published non-prerelease fixture should match. Remember that `--action` overrides the payload's `action`, and `--event` takes a concrete event name, optionally with an action (`release.published`); `*` is rejected by `test`.
+
+```sh
+hookd test --event release --action published --repository acme/storefront \
+  --payload fixtures/release-stable.json --dry-run
+
+hookd test --event release --action published --repository acme/storefront \
+  --payload fixtures/release-draft.json --dry-run
+```
+
+To discover the exact payload shape, open a real delivery in the provider's webhook settings (GitHub keeps a "Recent Deliveries" tab with request and response bodies), save the JSON, and inspect it:
+
+```sh
+jq '{action, draft: .release.draft, prerelease: .release.prerelease, tag: .release.tag_name}' delivery.json
+```
+
+> **Tip:** a leaf using `*` matches only within scalar values. `release.body: "*wip*"` checks a string field; it does not search nested objects. Dotted paths address nested objects directly.
+"###,
+        ),
+        page(
+            "commands",
+            "Commands and payloads",
+            "Run shell scripts safely from hookd, read the raw payload, control concurrency and timeouts, and decide how pending work recovers after a restart.",
+            "Guides",
+            r###"## Choose how a command runs
+
+Every command picks exactly one action key. Setting two action keys is a conflict (`HOOKD-CFG006`); the removed `run:` key is rejected with `HOOKD-CFG007`.
+
+| Key | Interpreter | Supported on |
+| --- | --- | --- |
+| `sh` | `/bin/sh -c -- <script>` on POSIX; Git Bash `sh.exe -c --` or `bash.exe -c --` on Windows | Linux, macOS; Windows with Git Bash |
+| `cmd` | `cmd.exe /d /s /c <script>` | Windows only |
+| `ps` | `powershell.exe` (or `pwsh.exe`) with `-NoLogo -NoProfile -NonInteractive -Command <script>` | Windows only |
+| `quadlet` | Writes a Podman Quadlet and invokes `systemctl` | Linux with a healthy systemd manager |
+
+All shell keys accept single-line scalars and multi-line YAML block scalars (`|`). Shell and host support is checked whenever the config loads, even for commands that might never match:
+
+- `cmd:` or `ps:` on Linux, macOS, or Wasm fails with `HOOKD-CFG011` at the YAML location.
+- `sh:` on Windows without Git Bash fails with `HOOKD-CFG013`.
+- Quadlet commands on non-Linux or without a healthy systemd manager fail with `HOOKD-CFG011` or `HOOKD-CFG012`.
+
+The storefront deploy command uses `sh`:
+
+```yaml
+- name: deploy-main
+  event: push
+  when:
+    ref: refs/heads/main
+  sh: |
+    echo "deploying $HOOKD_REPOSITORY at $HOOKD_REF for $HOOKD_SENDER"
+    ./scripts/deploy.sh
+```
+
+Windows deployments can use the same repository scope with `ps:`:
+
+```yaml
+- name: deploy-windows
+  event: push
+  when:
+    ref: refs/heads/main
+  ps: |
+    Write-Host "deploying $env:HOOKD_REPOSITORY"
+    ./scripts/deploy.ps1
+```
+
+## Environment passed to commands
+
+Commands inherit hookd's environment plus these variables, set for each matched command:
+
+| Variable | Example | Meaning |
+| --- | --- | --- |
+| `HOOKD_EVENT` | `issues.opened` | Qualified event name (`push` when there is no action). |
+| `HOOKD_EVENT_NAME` | `issues` | Provider event name, normalized for GitLab and Bitbucket. |
+| `HOOKD_ACTION` | `opened` | Action, or empty when there is none. |
+| `HOOKD_DELIVERY` | `72d3162e-...` | Provider delivery id, or empty. |
+| `HOOKD_REPOSITORY` | `acme/storefront` | Extracted repository name, or empty. |
+| `HOOKD_SENDER` | `mira` | Extracted sender login/username, or empty. |
+| `HOOKD_REF` | `refs/heads/main` | Top-level payload `ref`, or empty. |
+| `HOOKD_PAYLOAD_PATH` | `/tmp/hookd-payload-...` | Owner-only temporary file containing the raw JSON body. |
+
+Never interpolate payload fields into a shell command yourself. Do not write a script that expands event data into unquoted shell syntax. Pass data through these environment variables or read the JSON file, and quote variables in scripts.
+
+## Read the raw payload
+
+For every matched delivery, hookd writes the raw request body to a new temporary file and names it in `HOOKD_PAYLOAD_PATH`. On POSIX the file is created exclusively with mode `0600` under an unpredictable name; on Windows it uses the host temp directory with equivalent owner-only protection. The file is removed after all matching commands for that delivery finish.
+
+The storefront triage command hands the path to a script:
+
+```yaml
+- name: triage-issue
+  events: [issues.opened, issues.reopened]
+  sh: ./scripts/triage-issue.sh "$HOOKD_PAYLOAD_PATH"
+```
+
+Inside `scripts/triage-issue.sh`:
+
+```sh
+#!/bin/sh
+set -eu
+payload="$1"
+event="${HOOKD_EVENT:?missing HOOKD_EVENT}"
+number=$(jq -r '.issue.number // empty' "$payload")
+title=$(jq -r '.issue.title // "(untitled)"' "$payload")
+url=$(jq -r '.issue.html_url // empty' "$payload")
+printf '%s #%s: %s %s\n' "$event" "$number" "$title" "$url"
+```
+
+For a quick inline inspection, run `jq` directly:
+
+```yaml
+- name: log-issue
+  event: issues
+  sh: jq -r '.issue.title, .issue.html_url' "$HOOKD_PAYLOAD_PATH"
+```
+
+The payload is the raw provider JSON. `when` filters never rewrite it. If a provider sends a large payload, the whole body is available up to `server.max_body_bytes`.
+
+## Working directory and timeouts
+
+`server.cwd` sets the default working directory for every command. A command's own `cwd` overrides it. Paths passed to `cwd` are handed to the child process as given, so relative paths resolve against the directory where `hookd` was started — not against the config file's directory. In production, prefer absolute paths such as `/srv/storefront`, or start hookd with a known working directory.
+
+```yaml
+server:
+  cwd: /srv/storefront
+
+acme/storefront:
+  - name: triage-issue
+    events: [issues.opened, issues.reopened]
+    cwd: ./scripts
+    timeout_secs: 60
+    sh: ./triage-issue.sh "$HOOKD_PAYLOAD_PATH"
+```
+
+A command's `timeout_secs` overrides `server.timeout_secs`. `0` means no limit. The timeout bounds the command's own execution, including the `systemctl` calls of a Quadlet command. It does **not** include time spent waiting for a `concurrency` lock. A timed-out command is reported as failed with `timed_out: true`; commands after it in the same delivery still run, and the capture status becomes `failed`.
+
+`hookd test` and `hookd replay` use the same timeout rules. Use a generous timeout for image pulls and container restarts (for example `600` for `deploy-main`), and tight timeouts for notification scripts so a stuck HTTP client does not hold a worker forever.
+
+## Control concurrency
+
+By default, up to `server.workers` deliveries run in parallel, while commands inside one delivery run sequentially. Add `concurrency: <group>` to serialize commands that must not overlap:
+
+```yaml
+acme/storefront:
+  - name: deploy-main
+    event: push
+    when:
+      ref: refs/heads/main
+    concurrency: storefront-deploy
+    timeout_secs: 600
+    sh: ./scripts/deploy.sh
+
+  - name: roll-out-container
+    events: [package.published, registry_package.published]
+    when:
+      - package.package_type: [container, docker]
+      - registry_package.package_type: [container, docker]
+    concurrency: storefront-deploy
+    quadlet:
+      file: ./quadlets/storefront.container
+      service: storefront
+```
+
+- Locks are exclusive and **server-wide**. Commands sharing a group never run at the same time, even across deliveries or repository scopes, regardless of whether they are shell or Quadlet commands.
+- Commands with different groups, or no group, still run concurrently up to `server.workers`.
+- A delivery waits for its group to become free before starting the command. The lock releases when the command finishes, fails, or times out. Waiting does not count toward `timeout_secs`, but it does occupy a background worker.
+- Commands within one delivery remain sequential. If two consecutive commands in the same delivery share a group, the lock is acquired and released around each one.
+- Group names are global. When two repositories should deploy independently, include the repository in the group name, such as `storefront-deploy` and `api-deploy`.
+
+`hookd list` and `hookd test --dry-run` show each command's group so you can confirm sharing.
+
+## Decide what happens after a restart
+
+Every accepted delivery is stored in the pending spool before the `202` response. If `hookd` stops before a command starts, or crashes mid-delivery, the pending row survives. On the next start, hookd logs each pending delivery, re-matches it against the current config, and resolves a recovery policy for every matching command:
+
+- `pending_strategy: skip` or `run` on the command is a local override;
+- `pending_strategy: inherit` (the default on commands) uses `server.pending_strategy`, which defaults to `skip`.
+
+```yaml
+server:
+  pending_strategy: skip
+
+acme/storefront:
+  - name: triage-issue
+    events: [issues.opened, issues.reopened]
+    pending_strategy: run
+    timeout_secs: 60
+    sh: ./scripts/triage-issue.sh "$HOOKD_PAYLOAD_PATH"
+```
+
+With the config above, a pending `triage-issue` runs on startup, while other commands that were pending are logged and skipped. When one delivery has mixed strategies, only the commands resolved to `run` execute; the pending row is removed after those commands finish.
+
+> **Recovery is at-least-once for `run`.** If hookd crashed after a command succeeded but before the pending row was cleared, the command runs again on restart. Keep scripts idempotent (safe to run twice) and prefer the default `skip` for side effects that cannot be repeated. `pending_strategy` applies only to startup recovery; new deliveries accepted after startup always run all matching commands.
+
+## Order, failure, and exit codes
+
+Within a delivery, matching commands run one after another on a background worker. Each command gets its own log record, span, timeout, and result. A failure (non-zero exit, timeout, or spawn error) is recorded and logged, and does not cancel later commands. Because matching commands run sequentially, a slow command delays the ones after it; use separate deliveries or remove ordering dependencies between commands to keep them independent.
+
+For local runs:
+
+| Exit code | `hookd test` and `hookd replay` |
+| --- | --- |
+| `0` | Every matched command succeeded, or nothing matched. |
+| `1` | At least one matched command failed. |
+| `2` | Usage, config, payload, or lookup error; diagnostics go to stderr. |
+
+`hookd serve` does not encode command outcomes in the webhook response: verified accepted deliveries get `202`, duplicates get `200`, and command results appear in logs and capture status.
+
+## Write scripts that behave well
+
+Scripts are where storefront-specific logic belongs. Three habits make them dependable with hookd:
+
+1. **Fail loudly.** Start with `set -eu` (or your language's equivalent) so hookd sees a non-zero exit and records `failed`.
+2. **Read data, do not source it.** Use `jq -r` or a JSON parser on `$HOOKD_PAYLOAD_PATH`; never `eval` payload content or build shell commands from unquoted fields.
+3. **Make successful re-runs harmless.** Pulls, image updates, unit writes, and notifications should tolerate being repeated once, since `pending_strategy: run` and manual replays can repeat a delivery.
+
+A minimal storefront deploy script:
+
+```sh
+#!/bin/sh
+# /srv/storefront/scripts/deploy.sh
+set -eu
+cd /srv/storefront
+printf 'deploying %s at %s (delivery %s)\n' \
+  "${HOOKD_REPOSITORY:-unknown}" "${HOOKD_REF:-unknown}" "${HOOKD_DELIVERY:-none}"
+# Replace this line with the real build, migration, or restart steps.
+```
+
+A minimal release notifier:
+
+```sh
+#!/bin/sh
+# /srv/storefront/scripts/notify-release.sh
+set -eu
+payload="$1"
+tag=$(jq -r '.release.tag_name // empty' "$payload")
+name=$(jq -r '.release.name // .release.tag_name // empty' "$payload")
+printf 'stable release %s (%s) is live\n' "$tag" "$name"
+```
+
+More complete versions appear in the [complete storefront example](/docs/recipes/#the-scripts).
+"###,
+        ),
+    ]
+}

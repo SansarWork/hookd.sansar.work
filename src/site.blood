@@ -1,0 +1,644 @@
+/// Builds the documentation site in memory, searches it, and serves it over HTTP.
+namespace hookd.docs
+
+pub struct Site {
+    pub specs: Vec<PageSpec>
+    pub pages: Vec<BuiltPage>
+    pub groups: Vec<NavGroup>
+    pub records: Vec<SearchRecord>
+    pub urls: AssetUrls
+    pub home: Encoded
+    pub home_csp: str
+    pub docs_index: Encoded
+    pub docs_index_csp: str
+    pub not_found: Encoded
+    pub not_found_csp: str
+    pub search_csp: str
+    pub llms_txt: Encoded
+    pub llms_full: Encoded
+    pub sitemap: Encoded
+    pub robots: Encoded
+    pub manifest: Encoded
+    pub favicon: Encoded
+    pub css: Encoded
+    pub js: Encoded
+    pub font_anton: Vec<u8>
+    pub font_plex_400: Vec<u8>
+    pub font_plex_500: Vec<u8>
+    pub og_png: Vec<u8>
+    pub icon_180: Vec<u8>
+    pub icon_512: Vec<u8>
+}
+
+pub fn short_hash_bytes(raw: [u8]) -> str {
+    let digest: [u8; 32] = std.crypto.sha256(raw)
+    let hex: str = std.enc.hex_str(digest)
+    hex[0..10].clone()
+}
+
+pub fn short_hash_text(text: str) -> str {
+    let raw: [u8] = text
+    short_hash_bytes(raw)
+}
+
+pub fn encode_text(text: str) -> Encoded {
+    let raw: [u8] = text
+    let digest: [u8; 32] = std.crypto.sha256(raw)
+    let hex: str = std.enc.hex_str(digest)
+    let etag: str = "\"${hex[0..16]}\""
+    let gz: Vec<u8> = std.compress.gzip.compress_level(raw, 9u8)
+    Encoded { text: text.clone(), gz, etag }
+}
+
+pub fn csp_hash(script: str) -> str {
+    let raw: [u8] = script
+    let digest: [u8; 32] = std.crypto.sha256(raw)
+    let b64: str = std.enc.base64_str(digest, std.enc.Base64.Standard)
+    "sha256-$b64"
+}
+
+pub fn csp_for_json_ld(json_ld: str) -> str {
+    let script: str = if json_ld.is_empty() {
+        "script-src 'self'"
+    } else {
+        "script-src 'self' '${csp_hash(json_ld)}'"
+    }
+    "default-src 'self'; $script; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; object-src 'none'"
+}
+
+fn build_search_records(pages: Vec<BuiltPage>) -> Vec<SearchRecord> {
+    let records: Vec<SearchRecord> = []
+    for pi in 0..pages.len() {
+        let p = pages[pi]
+        let plain: str = markdown_to_plain(p.markdown)
+        let heading_words: Vec<str> = []
+        for h in p.headings {
+            heading_words.push(h.text.clone())
+        }
+        let heads: str = std.text.join(heading_words, " ")
+        let hay: str = "${p.title} ${p.kicker} ${p.description} ${p.slug} $heads $plain"
+        records.push(SearchRecord {
+            page_slug: p.slug.clone(),
+            page_title: p.title.clone(),
+            section: "",
+            anchor: "",
+            url: "/docs/${p.slug}/",
+            snippet: p.description.clone(),
+            haystack: hay,
+            kind: p.kicker.clone(),
+        })
+        let sections: Vec<SectionText> = extract_h2_sections(p.markdown)
+        for si in 0..sections.len() {
+            let sec = sections[si]
+            let sec_plain: str = markdown_to_plain(sec.body)
+            let anchor: str = if si < p.headings.len() { p.headings[si].id.clone() } else { "" }
+            let url: str = if anchor.is_empty() {
+                "/docs/${p.slug}/"
+            } else {
+                "/docs/${p.slug}/#$anchor"
+            }
+            let snippet: str = snippet_of(sec_plain, 176u64)
+            let hay: str = "${p.title} ${p.kicker} ${sec.heading} $sec_plain"
+            records.push(SearchRecord {
+                page_slug: p.slug.clone(),
+                page_title: p.title.clone(),
+                section: sec.heading.clone(),
+                anchor,
+                url,
+                snippet,
+                haystack: hay,
+                kind: p.kicker.clone(),
+            })
+        }
+    }
+    records
+}
+
+priv struct ScoredHit {
+    score: i64
+    order: u64
+    hit: SearchHit
+}
+
+fn non_negative(score: Option<i64>) -> Option<i64> {
+    match score {
+        .Some(v) if v >= 0i64 => .Some(v),
+        _ => .None,
+    }
+}
+
+pub fn search_records(records: Vec<SearchRecord>, query: str, limit: u64) -> Vec<SearchHit> {
+    let q: str = std.text.trim(query)
+    if q.is_empty() {
+        return []
+    }
+    let terms: Vec<str> = std.text.split_whitespace(q)
+    if terms.is_empty() {
+        return []
+    }
+    let matcher = fuzzy.Matcher.new(.Smart)
+    let scored: Vec<ScoredHit> = []
+    for i in 0..records.len() {
+        let rec = records[i]
+        let title_text: str = if rec.section.is_empty() { rec.page_title.clone() } else { rec.section.clone() }
+        let context_text: str = if rec.section.is_empty() { "${rec.kind} overview" } else { rec.page_title.clone() }
+        let total: i64 = 0
+        let all_match: bool = true
+        for term in terms {
+            let s_title: Option<i64> = non_negative(matcher.score_only(term, title_text))
+            let s_context: Option<i64> = non_negative(matcher.score_only(term, context_text))
+            let s_hay: Option<i64> = non_negative(matcher.score_only(term, rec.haystack))
+            if s_title is .None && s_context is .None && s_hay is .None {
+                all_match = false
+                break
+            }
+            let term_score: i64 = s_hay ?? 0i64
+            if s_context is .Some(v) {
+                let weighted = v * 3i64
+                if weighted > term_score { term_score = weighted }
+            }
+            if s_title is .Some(v) {
+                let weighted = v * 6i64
+                if weighted > term_score { term_score = weighted }
+            }
+            total += term_score
+        }
+        if all_match {
+            let hit: SearchHit = SearchHit {
+                title: title_text,
+                section: context_text,
+                url: rec.url.clone(),
+                snippet: rec.snippet.clone(),
+            }
+            scored.push(ScoredHit { score: total, order: i, hit })
+        }
+    }
+    scored.sort_by({ a: ScoredHit, b: ScoredHit => b.score.cmp(a.score).then(a.order.cmp(b.order)) })
+    let hits: Vec<SearchHit> = []
+    let cap: u64 = std.num.min(limit, 50u64)
+    for j in 0..scored.len() {
+        if j >= cap { break }
+        hits.push(scored[j].hit.clone())
+    }
+    hits
+}
+
+pub fn build_site() -> Site {
+    let specs: Vec<PageSpec> = all_pages()
+    let groups: Vec<NavGroup> = nav_groups()
+
+    let font_anton: Vec<u8> = font_anton_bytes()
+    let font_plex_400: Vec<u8> = font_plex_400_bytes()
+    let font_plex_500: Vec<u8> = font_plex_500_bytes()
+    let og_png: Vec<u8> = og_png_bytes()
+    let icon_180: Vec<u8> = icon_180_bytes()
+    let icon_512: Vec<u8> = icon_512_bytes()
+
+    let font_anton_ver: str = short_hash_bytes(font_anton.view_of())
+    let font_plex_400_ver: str = short_hash_bytes(font_plex_400.view_of())
+    let font_plex_500_ver: str = short_hash_bytes(font_plex_500.view_of())
+    let og_ver: str = short_hash_bytes(og_png.view_of())
+    let icon_180_ver: str = short_hash_bytes(icon_180.view_of())
+    let icon_512_ver: str = short_hash_bytes(icon_512.view_of())
+    let favicon_ver: str = short_hash_text(FAVICON_SVG)
+
+    let css_text: str = SITE_CSS
+        .replace("__FONT_ANTON__", font_anton_ver)
+        .replace("__FONT_400__", font_plex_400_ver)
+        .replace("__FONT_500__", font_plex_500_ver)
+    let js_text: str = SITE_JS
+    let css_ver: str = short_hash_text(css_text)
+    let js_ver: str = short_hash_text(js_text)
+
+    let urls: AssetUrls = AssetUrls {
+        css: "/assets/site.css?v=$css_ver",
+        js: "/assets/site.js?v=$js_ver",
+        font_anton: "/assets/fonts/anton.woff2?v=$font_anton_ver",
+        font_plex_400: "/assets/fonts/ibm-plex-mono-400.woff2?v=$font_plex_400_ver",
+        font_plex_500: "/assets/fonts/ibm-plex-mono-500.woff2?v=$font_plex_500_ver",
+        og: "/assets/og.png?v=$og_ver",
+        icon_180: "/assets/icon-180.png?v=$icon_180_ver",
+        icon_512: "/assets/icon-512.png?v=$icon_512_ver",
+        favicon: "/favicon.svg?v=$favicon_ver",
+    }
+
+    let pages: Vec<BuiltPage> = []
+    for i in 0..specs.len() {
+        let spec = specs[i]
+        let rendered: Rendered = render_markdown(spec.body)
+        let plain: str = markdown_to_plain(spec.body)
+        let words: u64 = word_count(plain)
+        let minutes: u64 = read_minutes(words)
+        let prev_slug: str = if i > 0u64 { specs[i - 1u64].slug.clone() } else { "" }
+        let prev_title: str = if i > 0u64 { specs[i - 1u64].title.clone() } else { "" }
+        let next_slug: str = if i + 1u64 < specs.len() { specs[i + 1u64].slug.clone() } else { "" }
+        let next_title: str = if i + 1u64 < specs.len() { specs[i + 1u64].title.clone() } else { "" }
+        let html: str = render_doc_page(
+            spec,
+            rendered.html,
+            rendered.headings,
+            minutes,
+            prev_slug,
+            prev_title,
+            next_slug,
+            next_title,
+            specs,
+            groups,
+            urls,
+        )
+        let canonical: str = absolute("/docs/${spec.slug}/")
+        let csp: str = csp_for_json_ld(doc_json_ld(spec, canonical))
+        pages.push(BuiltPage {
+            slug: spec.slug.clone(),
+            title: spec.title.clone(),
+            description: spec.description.clone(),
+            kicker: spec.kicker.clone(),
+            body_html: rendered.html,
+            markdown: spec.body.clone(),
+            headings: rendered.headings,
+            read_minutes: minutes,
+            words,
+            prev_slug,
+            prev_title,
+            next_slug,
+            next_title,
+            encoded: encode_text(html),
+            csp,
+        })
+    }
+
+    let records: Vec<SearchRecord> = build_search_records(pages)
+
+    let home_ld: str = home_json_ld()
+    let home_html: str = render_home(specs, pages, groups, urls)
+    let docs_html: str = render_docs_index(specs, pages, groups, urls)
+    let nf_html: str = render_not_found(urls)
+    let docs_ld: str = docs_index_json_ld()
+
+    let llms_txt_text: str = build_llms_txt(pages, groups)
+    let llms_full_text: str = build_llms_full(pages)
+    let sitemap_text: str = build_sitemap(pages)
+    let robots_text: str = build_robots_txt()
+    let manifest_text: str = build_manifest(urls)
+
+    Site {
+        specs,
+        pages,
+        groups,
+        records,
+        urls,
+        home: encode_text(home_html),
+        home_csp: csp_for_json_ld(home_ld),
+        docs_index: encode_text(docs_html),
+        docs_index_csp: csp_for_json_ld(docs_ld),
+        not_found: encode_text(nf_html),
+        not_found_csp: csp_for_json_ld(""),
+        search_csp: csp_for_json_ld(""),
+        llms_txt: encode_text(llms_txt_text),
+        llms_full: encode_text(llms_full_text),
+        sitemap: encode_text(sitemap_text),
+        robots: encode_text(robots_text),
+        manifest: encode_text(manifest_text),
+        favicon: encode_text(FAVICON_SVG),
+        css: encode_text(css_text),
+        js: encode_text(js_text),
+        font_anton,
+        font_plex_400,
+        font_plex_500,
+        og_png,
+        icon_180,
+        icon_512,
+    }
+}
+
+pub fn find_page_index(site: Site, slug: str) -> Option<u64> {
+    for i in 0..site.pages.len() {
+        if site.pages[i].slug == slug {
+            return .Some(i)
+        }
+    }
+    .None
+}
+
+pub fn find_spec_index(specs: Vec<PageSpec>, slug: str) -> Option<u64> {
+    for i in 0..specs.len() {
+        if specs[i].slug == slug {
+            return .Some(i)
+        }
+    }
+    .None
+}
+
+fn accepts_gzip(req: http.Request) -> bool {
+    match req.header("Accept-Encoding") {
+        .Some(value) => {
+            let lower: str = std.text.lower(value)
+            lower.contains("gzip") && !lower.contains("gzip;q=0")
+        },
+        .None => false,
+    }
+}
+
+fn etag_matches(req: http.Request, etag: str) -> bool {
+    match req.header("If-None-Match") {
+        .Some(value) => {
+            let v: str = std.text.trim(value)
+            v == etag || v == "W/$etag"
+        },
+        .None => false,
+    }
+}
+
+fn apply_security_headers(move r: http.Response, csp: str, html: bool) -> http.Response {
+    let a = r
+        .with_header("X-Content-Type-Options", "nosniff")
+        .with_header("Referrer-Policy", "strict-origin-when-cross-origin")
+        .with_header("X-Frame-Options", "DENY")
+        .with_header("Permissions-Policy", "camera=(), microphone=(), geolocation=(), payment=()")
+        .with_header("Cross-Origin-Opener-Policy", "same-origin")
+        .with_header("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
+    if html {
+        a.with_header("Content-Security-Policy", csp)
+    } else {
+        a
+    }
+}
+
+pub fn respond_encoded(
+    req: http.Request,
+    enc: Encoded,
+    content_type: str,
+    cache_control: str,
+    csp: str,
+    html: bool,
+) -> http.Response {
+    if etag_matches(req, enc.etag) {
+        let r: http.Response = http.Response.empty(304)
+            .with_header("ETag", enc.etag)
+            .with_header("Cache-Control", cache_control)
+            .with_header("Vary", "Accept-Encoding")
+        return apply_security_headers(r, csp, false)
+    }
+    let r: http.Response = if accepts_gzip(req) {
+        http.Response.bytes(200u16, enc.gz.clone())
+            .with_content_type(content_type)
+            .with_header("Content-Encoding", "gzip")
+    } else {
+        http.Response.text(200u16, enc.text.clone()).with_content_type(content_type)
+    }
+    let h: http.Response = r
+        .with_header("ETag", enc.etag)
+        .with_header("Cache-Control", cache_control)
+        .with_header("Vary", "Accept-Encoding")
+    apply_security_headers(h, csp, html)
+}
+
+pub fn respond_binary(
+    req: http.Request,
+    body: Vec<u8>,
+    content_type: str,
+    cache_control: str,
+) -> http.Response {
+    let raw: [u8] = body.view_of()
+    let digest: [u8; 32] = std.crypto.sha256(raw)
+    let hex: str = std.enc.hex_str(digest)
+    let etag: str = "\"${hex[0..16]}\""
+    if etag_matches(req, etag) {
+        let r: http.Response = http.Response.empty(304)
+            .with_header("ETag", etag)
+            .with_header("Cache-Control", cache_control)
+        return apply_security_headers(r, "", false)
+    }
+    let r: http.Response = http.Response.bytes(200u16, body.clone())
+        .with_content_type(content_type)
+        .with_header("ETag", etag)
+        .with_header("Cache-Control", cache_control)
+    apply_security_headers(r, "", false)
+}
+
+fn respond_redirect(location: str) -> http.Response {
+    let r: http.Response = http.Response.status(308u16).with_header("Location", location)
+    apply_security_headers(r, "", false)
+}
+
+fn query_value(req: http.Request, name: str) -> Option<str> {
+    let raw: str = std.bytes.to_str(req.query()) ?? ""
+    if raw.is_empty() {
+        return .None
+    }
+    try {
+        .Some(std.url.query_param(raw, name)?)
+    } catch {
+        std.NotFound {} => .None,
+        std.Malformed { .. } => .None,
+    }
+}
+
+fn clamp_query(raw: str, max_len: u64) -> str {
+    let q: str = std.text.trim(raw)
+    if q.len() <= max_len {
+        return q
+    }
+    let cut: u64 = q.floor_char_boundary(max_len)
+    q[0..cut].clone()
+}
+
+fn json_headers(move r: http.Response, cache: str) -> http.Response {
+    let a: http.Response = r
+        .with_content_type("application/json; charset=utf-8")
+        .with_header("Cache-Control", cache)
+    apply_security_headers(a, "", false)
+}
+
+fn health_response(status_text: str) -> http.Response {
+    let body: str = "{\"ok\":true,\"status\":\"$status_text\"}"
+    json_headers(http.Response.text(200u16, body), "no-store")
+}
+
+fn respond_not_found(req: http.Request, site: Site) -> http.Response {
+    let r: http.Response = respond_encoded(req, site.not_found, "text/html; charset=utf-8", "no-store", site.not_found_csp, true)
+    r.status = 404u16
+    r
+}
+
+const R_HOME: u32 = 0u32
+const R_DOCS: u32 = 1u32
+const R_DOCS_REDIRECT: u32 = 2u32
+const R_PAGE: u32 = 3u32
+const R_PAGE_REDIRECT: u32 = 4u32
+const R_MARKDOWN: u32 = 5u32
+const R_SEARCH: u32 = 6u32
+const R_SEARCH_REDIRECT: u32 = 7u32
+const R_API_SEARCH: u32 = 8u32
+const R_LLMS: u32 = 9u32
+const R_LLMS_FULL: u32 = 10u32
+const R_SITEMAP: u32 = 11u32
+const R_ROBOTS: u32 = 12u32
+const R_MANIFEST: u32 = 13u32
+const R_FAVICON: u32 = 14u32
+const R_FAVICON_ICO: u32 = 15u32
+const R_CSS: u32 = 16u32
+const R_JS: u32 = 17u32
+const R_OG: u32 = 18u32
+const R_FONT_ANTON: u32 = 19u32
+const R_FONT_400: u32 = 20u32
+const R_FONT_500: u32 = 21u32
+const R_ICON_180: u32 = 22u32
+const R_ICON_512: u32 = 23u32
+const R_HEALTHZ: u32 = 24u32
+const R_READYZ: u32 = 25u32
+const R_NOT_FOUND: u32 = 26u32
+const R_NOT_FOUND_POST: u32 = 27u32
+const R_NOT_FOUND_PUT: u32 = 28u32
+const R_NOT_FOUND_PATCH: u32 = 29u32
+const R_NOT_FOUND_DELETE: u32 = 30u32
+const R_NOT_FOUND_OPTIONS: u32 = 31u32
+
+priv const CACHE_HTML: str = "public, max-age=0, must-revalidate"
+priv const CACHE_IMMUTABLE: str = "public, max-age=31536000, immutable"
+priv const CACHE_DOC_TEXT: str = "public, max-age=300"
+
+pub layer DocsSite(): http.App {
+    let site: Site = build_site()
+
+    fn routes(mut b: http.RouterBuilder) fails { http.RouteConflict } {
+        b.add(.Get, "/", R_HOME)?
+        b.add(.Get, "/docs/", R_DOCS)?
+        b.add(.Get, "/docs", R_DOCS_REDIRECT)?
+        b.add(.Get, "/docs/{slug}/", R_PAGE)?
+        b.add(.Get, "/docs/{slug}", R_PAGE_REDIRECT)?
+        b.add(.Get, "/docs/{slug}.md", R_MARKDOWN)?
+        b.add(.Get, "/search/", R_SEARCH)?
+        b.add(.Get, "/search", R_SEARCH_REDIRECT)?
+        b.add(.Get, "/api/search", R_API_SEARCH)?
+        b.add(.Get, "/llms.txt", R_LLMS)?
+        b.add(.Get, "/llms-full.txt", R_LLMS_FULL)?
+        b.add(.Get, "/sitemap.xml", R_SITEMAP)?
+        b.add(.Get, "/robots.txt", R_ROBOTS)?
+        b.add(.Get, "/site.webmanifest", R_MANIFEST)?
+        b.add(.Get, "/favicon.svg", R_FAVICON)?
+        b.add(.Get, "/favicon.ico", R_FAVICON_ICO)?
+        b.add(.Get, "/assets/site.css", R_CSS)?
+        b.add(.Get, "/assets/site.js", R_JS)?
+        b.add(.Get, "/assets/og.png", R_OG)?
+        b.add(.Get, "/assets/fonts/anton.woff2", R_FONT_ANTON)?
+        b.add(.Get, "/assets/fonts/ibm-plex-mono-400.woff2", R_FONT_400)?
+        b.add(.Get, "/assets/fonts/ibm-plex-mono-500.woff2", R_FONT_500)?
+        b.add(.Get, "/assets/icon-180.png", R_ICON_180)?
+        b.add(.Get, "/assets/icon-512.png", R_ICON_512)?
+        b.add(.Get, "/healthz", R_HEALTHZ)?
+        b.add(.Get, "/readyz", R_READYZ)?
+        b.add(.Get, "/*path", R_NOT_FOUND)?
+        b.add(.Post, "/*path", R_NOT_FOUND_POST)?
+        b.add(.Put, "/*path", R_NOT_FOUND_PUT)?
+        b.add(.Patch, "/*path", R_NOT_FOUND_PATCH)?
+        b.add(.Delete, "/*path", R_NOT_FOUND_DELETE)?
+        b.add(.Options, "/*path", R_NOT_FOUND_OPTIONS)?
+    }
+
+    fn handle(mut req: http.Request) -> http.Response {
+        if http.unmatched_response(req) is .Some(res) {
+            return apply_security_headers(res, site.not_found_csp, true)
+        }
+        let id: u32 = req.route_id()
+        if id == R_HOME {
+            return respond_encoded(req, site.home, "text/html; charset=utf-8", CACHE_HTML, site.home_csp, true)
+        }
+        if id == R_DOCS {
+            return respond_encoded(req, site.docs_index, "text/html; charset=utf-8", CACHE_HTML, site.docs_index_csp, true)
+        }
+        if id == R_DOCS_REDIRECT {
+            return respond_redirect("/docs/")
+        }
+        if id == R_SEARCH_REDIRECT {
+            return respond_redirect("/search/")
+        }
+        if id == R_FAVICON_ICO {
+            return respond_redirect("/favicon.svg")
+        }
+        if id == R_PAGE || id == R_PAGE_REDIRECT || id == R_MARKDOWN {
+            let slug: str = req.param(0u64) ?? ""
+            match find_page_index(site, slug) {
+                .Some(idx) => {
+                    if id == R_PAGE_REDIRECT {
+                        return respond_redirect("/docs/${slug}/")
+                    }
+                    let page = site.pages[idx]
+                    if id == R_MARKDOWN {
+                        let md_text: str = page_markdown(page)
+                        return respond_encoded(req, encode_text(md_text), "text/markdown; charset=utf-8", CACHE_DOC_TEXT, "", false)
+                    }
+                    return respond_encoded(req, page.encoded, "text/html; charset=utf-8", CACHE_HTML, page.csp, true)
+                },
+                .None => {},
+            }
+            return respond_not_found(req, site)
+        }
+        if id == R_SEARCH {
+            let q: str = clamp_query(query_value(req, "q") ?? "", 120u64)
+            let hits: Vec<SearchHit> = search_records(site.records, q, 20u64)
+            let html: str = render_search_page(q, hits, site.urls)
+            return respond_encoded(req, encode_text(html), "text/html; charset=utf-8", "no-store", site.search_csp, true)
+        }
+        if id == R_API_SEARCH {
+            let q: str = clamp_query(query_value(req, "q") ?? "", 120u64)
+            let hits: Vec<SearchHit> = search_records(site.records, q, 8u64)
+            let results: Vec<ApiResult> = []
+            for h in hits {
+                results.push(ApiResult { title: h.title.clone(), section: h.section.clone(), url: h.url.clone(), snippet: h.snippet.clone() })
+            }
+            let count: u64 = results.len()
+            let reply: ApiResponse = ApiResponse { q, count, results }
+            return json_headers(http.Response.json(200u16, reply), "no-store")
+        }
+        if id == R_LLMS {
+            return respond_encoded(req, site.llms_txt, "text/plain; charset=utf-8", CACHE_DOC_TEXT, "", false)
+        }
+        if id == R_LLMS_FULL {
+            return respond_encoded(req, site.llms_full, "text/plain; charset=utf-8", CACHE_DOC_TEXT, "", false)
+        }
+        if id == R_SITEMAP {
+            return respond_encoded(req, site.sitemap, "application/xml; charset=utf-8", CACHE_DOC_TEXT, "", false)
+        }
+        if id == R_ROBOTS {
+            return respond_encoded(req, site.robots, "text/plain; charset=utf-8", CACHE_DOC_TEXT, "", false)
+        }
+        if id == R_MANIFEST {
+            return respond_encoded(req, site.manifest, "application/manifest+json; charset=utf-8", CACHE_DOC_TEXT, "", false)
+        }
+        if id == R_FAVICON {
+            return respond_encoded(req, site.favicon, "image/svg+xml", CACHE_IMMUTABLE, "", false)
+        }
+        if id == R_CSS {
+            return respond_encoded(req, site.css, "text/css; charset=utf-8", CACHE_IMMUTABLE, "", false)
+        }
+        if id == R_JS {
+            return respond_encoded(req, site.js, "text/javascript; charset=utf-8", CACHE_IMMUTABLE, "", false)
+        }
+        if id == R_OG {
+            return respond_binary(req, site.og_png, "image/png", CACHE_IMMUTABLE)
+        }
+        if id == R_FONT_ANTON {
+            return respond_binary(req, site.font_anton, "font/woff2", CACHE_IMMUTABLE)
+        }
+        if id == R_FONT_400 {
+            return respond_binary(req, site.font_plex_400, "font/woff2", CACHE_IMMUTABLE)
+        }
+        if id == R_FONT_500 {
+            return respond_binary(req, site.font_plex_500, "font/woff2", CACHE_IMMUTABLE)
+        }
+        if id == R_ICON_180 {
+            return respond_binary(req, site.icon_180, "image/png", CACHE_IMMUTABLE)
+        }
+        if id == R_ICON_512 {
+            return respond_binary(req, site.icon_512, "image/png", CACHE_IMMUTABLE)
+        }
+        if id == R_HEALTHZ {
+            return health_response("ok")
+        }
+        if id == R_READYZ {
+            return health_response("ready")
+        }
+        respond_not_found(req, site)
+    }
+}

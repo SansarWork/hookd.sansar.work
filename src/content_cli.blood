@@ -1,0 +1,308 @@
+/// CLI reference and diagnostics.
+namespace hookd.docs
+
+pub fn reference_cli_pages() -> Vec<PageSpec> {
+    [
+        page(
+            "cli",
+            "CLI reference",
+            "Every hookd command, option, default, exit code, and shell completion recipe, with examples using the acme/storefront setup.",
+            "Reference",
+            r###"## Invocation
+
+```text
+hookd <command> [options]
+hookd -h | --help
+hookd -v | --version
+```
+
+Run `hookd --help` for the summary, or `hookd <command> --help` for a command's own help. There are no command aliases and no separate `help` or `version` subcommands.
+
+Global options:
+
+| Option | Meaning |
+| --- | --- |
+| `-c, --config PATH` | Config file. Defaults to `$HOOKD_CONFIG`, then the first existing of `./hookd.yaml`, `$HOME/.config/hookd.yaml`, `/etc/hookd/hookd.yaml`; falls back to `./hookd.yaml`. |
+| `-h, --help` | Show help. |
+| `-v, --version` | Print the version. |
+
+The selected config also determines the SQLite delivery log path: `hookd.deliveries.sqlite3` beside the config file.
+
+## `hookd serve`
+
+Starts the webhook listener, validates config and host support, creates the delivery database, and runs matching commands on background workers.
+
+```text
+hookd serve [options]
+```
+
+| Option | Default | Meaning |
+| --- | --- | --- |
+| `-c, --config PATH` | discovery | Config file. |
+| `-H, --host HOST` | `127.0.0.1` | Bind address: IPv4 or `localhost`. |
+| `-P, --port PORT` | `8787` | TCP port. |
+| `-w, --path PATH` | `/` | Webhook route path. Trailing slash is optional. |
+| `-o, --provider NAME` | `auto` | `auto`, `github`, `gitea`, `gitlab`, `bitbucket`, or `generic`. |
+| `--log-format FORMAT` | from config | `text` or `json`. Overrides config and survives reloads. |
+| `-s, --secret SECRET` | empty | Literal webhook secret; overrides config. |
+| `-S, --secret-env VAR` | empty | Read secret from environment variable `VAR`; conflicts with `--secret`. |
+| `-h, --help` | | Show help. |
+
+CLI overrides are reapplied on `SIGHUP`. Startup logs list loaded commands, effective endpoints, and any pending deliveries. `SIGINT`/`SIGTERM` drain gracefully; `SIGHUP` reloads live-swappable settings. See [Operate and recover hookd](/docs/operations/).
+
+## `hookd test`
+
+Simulates one webhook delivery synchronously. It does not open a socket, check signatures, claim deduplication IDs, write the delivery database, or update captures.
+
+```text
+hookd test [options]
+```
+
+| Option | Required | Meaning |
+| --- | --- | --- |
+| `-c, --config PATH` | no | Config file. |
+| `-e, --event EVENT` | yes | Concrete event name, optionally with an action (`issues` or `issues.opened`). `*` is rejected here. |
+| `-a, --action ACTION` | no | Action override. Without it, the action comes from the payload's `action` field (or provider rules). |
+| `-r, --repository REPO` | no | Repository scope to match; overrides the payload's repository. Needed when there is no payload or it lacks a repository. |
+| `-p, --payload PATH` | no | JSON payload file, or `-` for stdin. Without it the payload is empty. |
+| `-d, --delivery ID` | no | Value of `HOOKD_DELIVERY` (default `local-test`). |
+| `-n, --dry-run` | no | Print matching commands and effective settings without running them. |
+| `-h, --help` | | Show help. |
+
+Examples for the storefront:
+
+```sh
+hookd test --event issues.opened --repository acme/storefront --dry-run
+hookd test --event issues --payload fixtures/issue-opened.json
+hookd test --event push --repository acme/storefront --payload fixtures/push-main.json
+cat fixtures/push-main.json | hookd test --event push --payload -
+```
+
+Exit status: `0` when every matched command succeeded or nothing matched; `1` when at least one matched command failed; `2` for usage, config, payload, or host-validation errors. Diagnostics go to stderr.
+
+## `hookd check`
+
+```text
+hookd check [-c PATH] [-h]
+```
+
+Parses and validates the config file, command structure, event patterns, filters, shell support for the current OS, and systemd health for any configured Quadlet targets. Exits `0` and prints a one-line confirmation on success, or non-zero with `HOOKD-*` diagnostics. It does not write the database.
+
+## `hookd list`
+
+```text
+hookd list [-c PATH] [-h]
+```
+
+Runs the same validation as `check`, then prints:
+
+- resolved config path and delivery log path,
+- server URL, health endpoints, metrics status if enabled, and cwd/timeout defaults,
+- secret source (never the secret value),
+- command count and every repository scope with command names, events, action summary, and concurrency group.
+
+## `hookd init`
+
+```text
+hookd init [PATH] [options]
+```
+
+| Option | Meaning |
+| --- | --- |
+| `-c, --config PATH` | Config path to write when no positional `PATH` is given. |
+| `-f, --force` | Overwrite an existing file. |
+| `-h, --help` | Show help. |
+
+Writes a fully annotated starter config showcasing server tuning, health, metrics, capture/replay, shell keys, filters, event mappings, concurrency, pending strategies, package filtering, and Quadlet examples. Optional parts are comments. Without `--force`, an existing target fails with `HOOKD-IO003`.
+
+```sh
+hookd init
+hookd init deploy.yaml
+hookd init -f
+```
+
+## `hookd deliveries`
+
+```text
+hookd deliveries [-t STATUS] [-c PATH]
+```
+
+Lists captured deliveries newest first. Capture must first be enabled with `server.capture.enabled: true`.
+
+| Option | Meaning |
+| --- | --- |
+| `-t, --status STATUS` | Filter: `all` (default), `pending`, `running`, `success`, `failed`, `skipped`, or `duplicate`. |
+| `-c, --config PATH` | Config file (locates the database). |
+
+Each row shows numeric capture id, status, event, provider delivery id, repository recomputed from the stored payload, timestamps, and status detail.
+
+## `hookd replay`
+
+```text
+hookd replay --delivery ID [options]
+```
+
+| Option | Required | Meaning |
+| --- | --- | --- |
+| `-d, --delivery ID` | yes | Provider delivery id or numeric capture id. Provider id lookup prefers a non-duplicate capture when both exist. |
+| `-n, --dry-run` | no | Print matching commands without running them. |
+| `-c, --config PATH` | no | Config file; replay uses the current config, not the config active when captured. |
+
+Loads the saved raw payload, recomputes event fields and projections, prints a summary, and runs matching commands synchronously. Replay does not require a running server, does not check signatures, does not claim deduplication, and leaves the original capture status unchanged. Exit status matches `test`: `0` all matched commands succeeded or none matched, `1` a command failed, `2` usage/config/lookup error.
+
+```sh
+hookd replay --delivery d-4f2a --dry-run
+hookd replay --delivery d-4f2a
+hookd replay --delivery 17
+```
+
+## `hookd completions`
+
+```text
+hookd completions <bash|zsh|fish>
+```
+
+Prints a completion script to stdout. It completes subcommands, options, file paths, provider and status values, and common event names.
+
+```sh
+source <(hookd completions bash)
+./hookd completions bash > ~/.local/share/bash-completion/completions/hookd
+
+hookd completions zsh > "${fpath[1]}/_hookd"
+
+hookd completions fish | source
+```
+
+An invalid or missing shell prints a `HOOKD-CLI*` diagnostic and exits non-zero.
+
+## Environment variables
+
+| Variable | Used by | Meaning |
+| --- | --- | --- |
+| `HOOKD_CONFIG` | all commands | Config path when `--config` is not given. |
+| `GITHUB_WEBHOOK_SECRET` (or your chosen name) | `serve`, `check`, `list`, `test`, `replay` | Named by `server.secret_env` / `--secret-env`. Missing or empty stops startup (`HOOKD-CFG009`). |
+| `OTEL_*` | `serve`, `test` telemetry | Standard OpenTelemetry exporter settings; see [OpenTelemetry environment variables](/docs/configuration-reference/#opentelemetry-environment-variables). |
+| `HOOKD_EVENT`, `HOOKD_REPOSITORY`, … | commands launched by hookd | Event metadata and `HOOKD_PAYLOAD_PATH` passed to child processes. |
+
+`hookd test` injects a local event snapshot into command environments; variables inherited from your shell are replaced for the `HOOKD_*` names listed in [Commands and payloads](/docs/commands/#environment-passed-to-commands).
+"###,
+        ),
+        page(
+            "diagnostics",
+            "Diagnostics and troubleshooting",
+            "Decode HOOKD diagnostic error codes, read source-located messages, and fix the most common webhook, filter, config, and runtime problems.",
+            "Reference",
+            r###"## How to read a diagnostic
+
+Validation errors go to stderr in a consistent four-part shape: a code, a location, the problem, and an optional hint.
+
+```text
+hookd: error [HOOKD-CFG002] hookd.yaml:2:3 (server.prot)
+  unknown key 'prot' in server
+  hint: did you mean 'port'? valid keys: host, port, path, provider, metrics, health, secret, secret_env, cwd, timeout_secs, max_body_bytes, workers, queue_depth, retry_after_secs, drain_secs, pending_strategy, capture
+
+hookd: error [HOOKD-CLI003] at argument 3 ('abc')
+  invalid --port value 'abc': expected an integer 1..65535
+  hint: use an integer from 1 to 65535, for example --port 8787
+```
+
+- **Code:** a stable `HOOKD-*` identifier such as `HOOKD-CFG005`.
+- **Location:** for YAML, `file:line:column` plus the YAML key path in parentheses, such as `hookd.yaml:42:7 (acme/storefront[0].quadlet)`. For CLI errors, the 1-based argument position after the program name.
+- **Problem:** what is wrong in plain language.
+- **Hint:** a suggested fix when one applies; mistyped keys and options get nearest-match suggestions.
+
+Config diagnostics are shared by `check`, `list`, `serve`, `test`, `deliveries`, and `replay`. `check`, `list`, `serve`, and `test` also run host validation for shells and Quadlet/systemd.
+
+## Configuration and YAML codes
+
+| Code | Meaning |
+| --- | --- |
+| `HOOKD-CFG000` | Generic configuration error fallback; should not normally appear. |
+| `HOOKD-CFG001` | Wrong YAML shape or type: expected a mapping, list, string, boolean, or integer. |
+| `HOOKD-CFG002` | Unknown key. Hints suggest the nearest server key or a repository-shaped top-level key. |
+| `HOOKD-CFG003` | Missing required section, field, or choice: repository sections, `event`/`events`, action key, or required Quadlet `name`. |
+| `HOOKD-CFG004` | Duplicate repository scope (case-insensitive) or duplicate command name within one repository section. |
+| `HOOKD-CFG005` | Invalid value or format: host, port, path, event pattern, filter path, repository key, Quadlet name/extension/service/action, and similar fields. |
+| `HOOKD-CFG006` | Conflicting fields: `event` with `events`, `run` with `quadlet`, `secret` with `secret_env`, Quadlet `file` with a type key, or multiple Quadlet type keys. |
+| `HOOKD-CFG007` | Removed or unsupported syntax: top-level `commands:`, or the legacy `run:` action key. |
+| `HOOKD-CFG008` | Empty required value, list, pattern, name, or Quadlet content. |
+| `HOOKD-CFG009` | The environment variable named by `server.secret_env` is missing or empty at startup. |
+| `HOOKD-CFG010` | Cannot resolve the home directory for a user Quadlet; set `XDG_CONFIG_HOME`, `HOME`, or `quadlet.dir`. |
+| `HOOKD-CFG011` | Feature unsupported on this OS: Quadlet requires Linux with systemd; `cmd:`/`ps:` require Windows; `sh:` is unsupported on Wasm. Includes the YAML location. |
+| `HOOKD-CFG012` | Required systemd manager unavailable for a Quadlet target: `systemctl` missing, systemd not init, user/system manager stopped, degraded/broken state, or probe timeout. |
+| `HOOKD-CFG013` | Required shell executable unavailable: `sh:` on Windows without Git Bash, or missing `cmd.exe`/`powershell.exe`/`pwsh.exe` on Windows. |
+| `HOOKD-YAML001` | YAML syntax error (indentation, quotes, brackets, directives, trailing content) with parser line and column. |
+| `HOOKD-YAML002` | Invalid UTF-8 in the YAML file. |
+| `HOOKD-YAML003` | Duplicate YAML key; remove or rename it. |
+| `HOOKD-YAML004` | Undefined YAML alias; define the anchor with `&name` before `*name`. |
+| `HOOKD-YAML005` | Multiple YAML documents in one config file. |
+| `HOOKD-YAML006` | YAML size or complexity limit exceeded (depth, node count, aliases, decoded/input size, implicit key length). |
+| `HOOKD-IO001` | Cannot read or write a file: config, payload, stdin, `init` output, or an unreadable/corrupt delivery database. Includes the path. |
+| `HOOKD-IO002` | Config, payload, or stdin is not valid UTF-8. |
+| `HOOKD-IO003` | `hookd init` target already exists and `--force` was not given. |
+
+## Command-line codes
+
+| Code | Meaning |
+| --- | --- |
+| `HOOKD-CLI001` | Option requires a value, for example `--port` at the end of the command line. |
+| `HOOKD-CLI002` | Option requires a non-empty value. |
+| `HOOKD-CLI003` | Invalid option value: port, host, route path, concrete event, action, repository name, or completion shell. |
+| `HOOKD-CLI004` | Unknown option; suggests a close valid option when applicable. |
+| `HOOKD-CLI005` | Unknown command; suggests a close command name when applicable. |
+| `HOOKD-CLI006` | Option is not accepted by the selected subcommand; the hint lists valid options for it. |
+| `HOOKD-CLI007` | Positional argument error: extra or misplaced positional argument. |
+| `HOOKD-CLI008` | Conflicting options, such as `--secret` with `--secret-env`. |
+| `HOOKD-CLI009` | Missing required option or argument, such as `--event` for `test` or a shell for `completions`. |
+| `HOOKD-CLI010` | Unexpected empty command-line argument. |
+
+## Troubleshooting by symptom
+
+| Symptom | Likely cause and fix |
+| --- | --- |
+| Provider gets `401` | Secret mismatch, or the wrong provider profile/header. For GitHub, `X-Hub-Signature-256` must be `sha256=<hex>` HMAC-SHA256 over the raw body. Check that `secret_env` is loaded in the service's real environment and matches the value in the provider. |
+| Provider gets `400` with a missing event header | The provider profile expects another header. With `provider: auto`, distinctive headers select the profile; for custom payload-event providers force `generic`. Check the proxy is not stripping headers. |
+| Provider gets `404` on the webhook URL | `server.path` does not match the proxy-forwarded path. `/hooks` and `/hooks/` are equivalent, but `/api/hooks` is not. Check reverse-proxy path rewriting. |
+| Health path returns `404` | `server.health.enabled: false`, or custom `health.liveness`/`health.readiness` paths are in use. |
+| `405 Allow: POST` on the webhook path | A non-`POST` method hit `server.path`. Health and metrics paths accept `GET` only. |
+| `413` from a provider | Payload exceeds `server.max_body_bytes` (default 10 MiB) or the proxy's body limit. Raise both if the provider really sends larger bodies. |
+| `503` with `Retry-After` | More than `workers + queue_depth` concurrent acceptance requests arrived. Tune `server.workers`, `queue_depth`, and `retry_after_secs`; accepted deliveries are not lost, but new ones are shed. |
+| `202` received, but no command ran | The repository scope, event pattern, or `when` filter did not match. Check the provider payload's `repository.full_name`, qualified event, and every `when` leaf. Use `hookd test --dry-run` with the real payload. Deliveries with no repository match nothing. |
+| A `when` condition should be true but is not | The field is missing, null, or non-scalar (making the leaf false), or its value has different type/case. Remember `false` must be present as a boolean. Inspect with `jq` and test. |
+| `hookd test` exits `2` | Usage, config, payload, or host-validation error. The `HOOKD-*` diagnostic on stderr names the location. |
+| Startup fails with `HOOKD-CFG009` | The variable named by `secret_env` is missing or empty in the environment running hookd. With systemd, check `EnvironmentFile=` path and permissions. |
+| Startup fails with `HOOKD-CFG011` or `CFG012` on a Quadlet config | Quadlets require Linux with a healthy systemd manager for the selected user (`--user` for non-root unless `quadlet.user: false`). Fix the host, choose the right manager, or remove the Quadlet command. |
+| Startup fails with `HOOKD-CFG013` | A shell executable is missing: Windows `sh:` needs Git Bash; `cmd:`/`ps:` need their executables. |
+| Provider redelivery returns `200` with `duplicate: true` | The delivery id was already claimed within 30 days. This is expected. Use `hookd replay` to run a captured delivery synchronously, or remove the claim while stopped if you intentionally want the provider retry to run. |
+| Accepted deliveries were skipped after a restart | Startup recovery uses `pending_strategy`, which defaults to `skip`. Set `server.pending_strategy: run` or a command-level `pending_strategy: run` only for idempotent work. |
+| `hookd replay` exits `2` | Unknown delivery/capture id, capture disabled or expired, config invalid, or usage error. Check `hookd deliveries` and enable `server.capture.enabled`. |
+| Command failed or timed out | Read `command_result` logs (`status`, `timed_out`, `stderr`) or JSON logs; check `timeout_secs`, cwd, script permissions, and that the script exits non-zero on failure. A lock wait does not count toward `timeout_secs`. |
+| Config change with `SIGHUP` did not apply | Listener/process fields (`host`, `port`, `workers`, `queue_depth`, `retry_after_secs`, `drain_secs`, `max_body_bytes`) require a restart. Invalid reloads keep the old config and log the diagnostic. |
+| Reload failed and old config stayed active | Intended behavior. Read the diagnostic where the reload was logged, fix the file, and send `SIGHUP` again. |
+| OTLP telemetry silently inactive | No `OTEL_*` variable configured, or an invalid setting disabled the signal with a warning. Metrics require `http/protobuf`; OTLP export also needs `curl` on `PATH`. |
+| Prometheus `/metrics` returns `404` | `server.metrics` is omitted or disabled. Enable it with `metrics: { enabled: true, endpoint: /metrics }`. |
+| Captured payloads are missing after a while | `capture.retention` pruned them (default `P2W`). Adjust retention if you need longer history. |
+
+## Debugging a filter step by step
+
+1. Save the real delivery JSON from the provider (GitHub's **Recent Deliveries** shows the request payload).
+2. Check the projections with `jq`:
+
+   ```sh
+   jq '{action, repository: .repository.full_name, ref, release: {draft: .release.draft, prerelease: .release.prerelease}}' delivery.json
+   ```
+
+3. Run a dry run with the same event and payload:
+
+   ```sh
+   hookd test --event release --payload delivery.json --repository acme/storefront --dry-run
+   ```
+
+4. If `--dry-run` matches but the live delivery did not run, compare the qualified event, provider profile, and repository scope; then inspect JSON logs or `hookd deliveries --status skipped`.
+5. If it matches in both places and the command failed, inspect `command_result` or replay with `--dry-run` and then for real.
+
+More detail on event construction lives in [Events and filters](/docs/events/#from-headers-and-payload-to-an-event), and on runtime behavior in [Operate and recover hookd](/docs/operations/).
+"###,
+        ),
+    ]
+}

@@ -1,0 +1,304 @@
+/// Tests for the rendered documentation site: catalog, Markdown, search, routes, caching, and LLM exports.
+namespace hookd.docs
+
+priv fn body_text(r: http.Response) -> str {
+    match r.body {
+        .Text(s) => s.clone(),
+        .Bytes(v) => std.bytes.to_str(v.view_of()) ?? "",
+        _ => "",
+    }
+}
+
+priv fn header_has(r: http.Response, name: str, needle: str) -> bool {
+    let value: str = r.header(name) ?? ""
+    value.contains(needle)
+}
+
+priv fn count_occurrences(hay: str, needle: str) -> u64 {
+    let total: u64 = 0
+    let at: u64 = 0
+    loop {
+        match find_opt(hay, needle, at) {
+            .Some(hit) => {
+                total += 1u64
+                at = hit + needle.len()
+                continue
+            },
+            .None => break,
+        }
+    }
+    total
+}
+
+test "catalog has unique, complete pages covered by navigation" {
+    let specs: Vec<PageSpec> = all_pages()
+    assert specs.len() == 15u64
+    let slugs: Vec<str> = []
+    for s in specs {
+        assert s.slug.len() > 0u64
+        assert !slugs.contains(s.slug.clone())
+        assert !s.title.is_empty()
+        assert s.description.len() >= 80u64 && s.description.len() <= 190u64
+        assert s.body.len() > 500u64
+        assert s.kicker.len() > 0u64
+        slugs.push(s.slug.clone())
+    }
+    let listed: Vec<str> = []
+    for g in nav_groups() {
+        assert g.label.len() > 0u64
+        for slug in g.slugs {
+            assert slugs.contains(slug.clone())
+            listed.push(slug.clone())
+        }
+    }
+    assert listed.len() == specs.len()
+    for slug in slugs {
+        assert listed.contains(slug)
+    }
+}
+
+test "markdown rendering adds anchors, highlighting, table wrappers, and escapes HTML" {
+    let src: str = "## Hello world\n\nUse **bold** and `<tag>` safely.\n\n```yaml\nserver:\n  port: 8787 # comment\n  note: \"<x> & y\"\n```\n\n| Key | Value |\n| --- | --- |\n| a | 1 |\n\n<script>alert(1)</script>\n"
+    let r: Rendered = render_markdown(src)
+    assert r.headings.len() == 1u64
+    assert r.headings[0].id == "hello-world"
+    assert r.headings[0].text == "Hello world"
+    assert r.html.contains("<a class=\"heading-anchor\" href=\"#hello-world\"")
+    assert r.html.contains("class=\"codeblock\" data-lang=\"yaml\"")
+    assert r.html.contains("<span class=\"tok-prop\">server</span>")
+    assert r.html.contains("class=\"tok-com\"")
+    assert r.html.contains("&quot;&lt;x&gt; &amp; y&quot;")
+    assert r.html.contains("<div class=\"table-wrap\"")
+    assert r.html.contains("</table></div>")
+    assert !r.html.contains("<script>alert(1)</script>")
+    let plain: str = markdown_to_plain(src)
+    assert plain.contains("Hello world")
+    assert plain.contains("note: \"<x> & y\"")
+    assert !plain.contains("&lt;")
+}
+
+test "search ranks the most relevant guide first and honors limits" {
+    let site: Site = build_site()
+    let quadlet: Vec<SearchHit> = search_records(site.records, "quadlet", 8u64)
+    assert quadlet.len() > 0u64 && quadlet.len() <= 8u64
+    assert quadlet[0].url.contains("/docs/quadlets/")
+    let when: Vec<SearchHit> = search_records(site.records, "when", 8u64)
+    assert when.len() > 0u64 && when[0].url.contains("/docs/events/")
+    let payload: Vec<SearchHit> = search_records(site.records, "HOOKD_PAYLOAD_PATH", 8u64)
+    assert payload.len() > 0u64
+    let found_commands: bool = false
+    for hit in payload {
+        if hit.url.contains("/docs/commands/") {
+            found_commands = true
+        }
+    }
+    assert found_commands
+    let replay: Vec<SearchHit> = search_records(site.records, "replay", 5u64)
+    assert replay.len() > 0u64 && replay[0].url.contains("/docs/operations/")
+    let none: Vec<SearchHit> = search_records(site.records, "   ", 8u64)
+    assert none.is_empty()
+    let nonsense: Vec<SearchHit> = search_records(site.records, "zzzzzzzzqqqqqqqq", 8u64)
+    assert nonsense.is_empty()
+}
+
+test "HTTP routes serve pages, redirects, search, health, and accessible 404s" {
+    provide { DocsSite() } {
+        let home: http.Response = http.call(.Get, "/")
+        assert home.status == 200u16
+        assert header_has(home, "Content-Type", "text/html")
+        assert header_has(home, "Content-Security-Policy", "script-src 'self' 'sha256-")
+        assert header_has(home, "X-Content-Type-Options", "nosniff")
+        assert header_has(home, "Cache-Control", "must-revalidate")
+        let home_body: str = body_text(home)
+        assert home_body.contains("<html lang=\"en\">")
+        assert home_body.contains("<link rel=\"canonical\" href=\"https://hookd.sansar.work/\">")
+        assert home_body.contains("application/ld+json")
+        assert home_body.contains("Webhooks in.")
+        assert home_body.contains("Action")
+        assert home_body.contains("/docs/quickstart/")
+        assert !home_body.contains("out.push(")
+
+        let docs: http.Response = http.call(.Get, "/docs/")
+        assert docs.status == 200u16
+        assert body_text(docs).contains("One running example")
+        assert body_text(docs).contains("Quick start")
+
+        let page: http.Response = http.call(.Get, "/docs/quickstart/")
+        assert page.status == 200u16
+        let page_body: str = body_text(page)
+        assert page_body.contains("aria-current=\"page\"")
+        assert page_body.contains("<h1>Quick start</h1>")
+        assert page_body.contains("id=\"what-you-will-build\"")
+        assert page_body.contains("rel=\"alternate\" type=\"text/markdown\"")
+        assert page_body.contains("On this page")
+        assert page_body.contains("Skip to content")
+
+        let redirect: http.Response = http.call(.Get, "/docs/quickstart")
+        assert redirect.status == 308u16
+        assert redirect.header("Location") is .Some(_)
+    }
+}
+
+test "redirects, markdown, API, LLM exports, and static assets behave" {
+    provide { DocsSite() } {
+        let r: http.Response = http.call(.Get, "/docs/quickstart")
+        assert r.status == 308u16
+        assert (r.header("Location") ?? "") == "/docs/quickstart/"
+        let rd: http.Response = http.call(.Get, "/docs")
+        assert rd.status == 308u16 && (rd.header("Location") ?? "") == "/docs/"
+        let rs: http.Response = http.call(.Get, "/search")
+        assert rs.status == 308u16 && (rs.header("Location") ?? "") == "/search/"
+        let rf: http.Response = http.call(.Get, "/favicon.ico")
+        assert rf.status == 308u16 && (rf.header("Location") ?? "") == "/favicon.svg"
+
+        let md: http.Response = http.call(.Get, "/docs/quickstart.md")
+        assert md.status == 200u16
+        assert header_has(md, "Content-Type", "text/markdown")
+        let md_body: str = body_text(md)
+        assert md_body.contains("# Quick start")
+        assert md_body.contains("canonical: https://hookd.sansar.work/docs/quickstart/")
+        assert md_body.contains("## What you will build")
+
+        let api: http.Response = http.call(.Get, "/api/search?q=quadlet")
+        assert api.status == 200u16
+        assert header_has(api, "Content-Type", "application/json")
+        let api_body: str = body_text(api)
+        assert api_body.contains("\"q\":\"quadlet\"")
+        assert api_body.contains("/docs/quadlets/")
+        assert api_body.contains("\"results\"")
+        let api_empty: http.Response = http.call(.Get, "/api/search")
+        assert api_empty.status == 200u16
+        assert body_text(api_empty) == "{\"q\":\"\",\"count\":0,\"results\":[]}"
+        let api_bad: http.Response = http.call(.Get, "/api/search?q=zzzzzzzzqqqqqqqq")
+        assert api_bad.status == 200u16
+        assert body_text(api_bad).contains("\"count\":0")
+
+        let search: http.Response = http.call(.Get, "/search/?q=replay")
+        assert search.status == 200u16
+        let search_body: str = body_text(search)
+        assert search_body.contains("role=\"status\"")
+        assert search_body.contains("result-card")
+        assert search_body.contains("/docs/operations/")
+        assert header_has(search, "Content-Security-Policy", "script-src 'self';")
+        assert body_text(http.call(.Get, "/search/")).contains("Popular starting points")
+
+        let llms: http.Response = http.call(.Get, "/llms.txt")
+        assert llms.status == 200u16 && header_has(llms, "Content-Type", "text/plain")
+        let llms_body: str = body_text(llms)
+        assert llms_body.contains("# hookd")
+        assert llms_body.contains("https://hookd.sansar.work/docs/quickstart/")
+        assert llms_body.contains("https://hookd.sansar.work/llms-full.txt")
+        assert count_occurrences(llms_body, "https://hookd.sansar.work/docs/") >= 15u64
+
+        let full: http.Response = http.call(.Get, "/llms-full.txt")
+        assert full.status == 200u16
+        let full_body: str = body_text(full)
+        assert full_body.contains("# hookd documentation — full text")
+        assert full_body.contains("Canonical: https://hookd.sansar.work/docs/quickstart/")
+        assert full_body.contains("# Complete storefront example")
+
+        let sitemap: http.Response = http.call(.Get, "/sitemap.xml")
+        assert sitemap.status == 200u16 && header_has(sitemap, "Content-Type", "application/xml")
+        let sitemap_body: str = body_text(sitemap)
+        assert sitemap_body.contains("<loc>https://hookd.sansar.work/</loc>")
+        assert count_occurrences(sitemap_body, "<url>") == 17u64
+        assert body_text(http.call(.Get, "/robots.txt")).contains("Sitemap: https://hookd.sansar.work/sitemap.xml")
+        let manifest: http.Response = http.call(.Get, "/site.webmanifest")
+        assert manifest.status == 200u16 && body_text(manifest).contains("hookd documentation")
+
+        let health: http.Response = http.call(.Get, "/healthz")
+        assert health.status == 200u16 && body_text(health).contains("\"status\":\"ok\"")
+        let ready: http.Response = http.call(.Get, "/readyz")
+        assert ready.status == 200u16 && body_text(ready).contains("\"status\":\"ready\"")
+        let nf: http.Response = http.call(.Get, "/definitely-not-a-page")
+        assert nf.status == 404u16
+        assert header_has(nf, "Content-Type", "text/html")
+        assert body_text(nf).contains("That page is not on the route.")
+        assert body_text(http.call(.Get, "/docs/nope/")).contains("That page is not on the route.")
+        let wrong_method: http.Response = http.call(.Post, "/docs/")
+        assert wrong_method.status == 405u16
+        assert header_has(wrong_method, "Content-Security-Policy", "default-src 'self'")
+    }
+}
+
+test "text assets compress, carry ETags, and support conditional requests" {
+    provide { DocsSite() } {
+        let css: http.Response = http.call(.Get, "/assets/site.css")
+        assert css.status == 200u16
+        assert header_has(css, "Content-Type", "text/css")
+        assert header_has(css, "Cache-Control", "immutable")
+        let etag: str = css.header("ETag") ?? ""
+        assert etag.len() > 4u64
+        let css_text: str = body_text(css)
+        assert css_text.contains("--red-bright")
+        assert !css_text.contains("__FONT_ANTON__")
+
+        let gz: http.Response = http.call(.Get, "/assets/site.css", "Accept-Encoding: gzip")
+        assert gz.status == 200u16
+        assert (gz.header("Content-Encoding") ?? "") == "gzip"
+        assert header_has(gz, "Vary", "Accept-Encoding")
+        match gz.body {
+            .Bytes(v) => {
+                assert v.len() > 100u64
+                assert v.len() < css_text.len()
+            },
+            _ => assert false,
+        }
+
+        let not_modified: http.Response = http.call(.Get, "/assets/site.css", "If-None-Match: $etag")
+        assert not_modified.status == 304u16
+        assert not_modified.body is http.Body.Empty
+
+        let page_gz: http.Response = http.call(.Get, "/docs/quickstart/", "Accept-Encoding: gzip")
+        assert page_gz.status == 200u16
+        assert (page_gz.header("Content-Encoding") ?? "") == "gzip"
+        let page_etag: str = (http.call(.Get, "/docs/quickstart/")).header("ETag") ?? ""
+        let page_304: http.Response = http.call(.Get, "/docs/quickstart/", "If-None-Match: $page_etag")
+        assert page_304.status == 304u16
+
+        let js: http.Response = http.call(.Get, "/assets/site.js")
+        assert js.status == 200u16 && header_has(js, "Content-Type", "text/javascript")
+        assert body_text(js).contains("search-dialog")
+        let font: http.Response = http.call(.Get, "/assets/fonts/anton.woff2")
+        assert font.status == 200u16 && header_has(font, "Content-Type", "font/woff2")
+        match font.body {
+            .Bytes(v) => assert v.len() > 1000u64,
+            _ => assert false,
+        }
+        let og: http.Response = http.call(.Get, "/assets/og.png")
+        assert og.status == 200u16 && header_has(og, "Content-Type", "image/png")
+        let icon: http.Response = http.call(.Get, "/favicon.svg")
+        assert icon.status == 200u16 && header_has(icon, "Content-Type", "image/svg+xml")
+        assert body_text(icon).contains("<svg")
+    }
+}
+
+test "every rendered page is complete and free of template artifacts" {
+    let site: Site = build_site()
+    assert site.pages.len() == 15u64
+    assert !site.home.text.contains("out.push(")
+    assert !site.home.text.contains("r###")
+    for p in site.pages {
+        let html: str = p.encoded.text
+        assert html.contains("<title>${p.title} — hookd documentation</title>")
+        assert html.contains("<link rel=\"canonical\" href=\"https://hookd.sansar.work/docs/${p.slug}/\">")
+        assert html.contains("<h1>${p.title}</h1>")
+        assert html.contains("application/ld+json")
+        assert html.contains("class=\"doc-toc\"")
+        assert html.contains("class=\"pager\"")
+        assert html.contains("href=\"/docs/${p.slug}.md\"")
+        assert html.contains("rel=\"alternate\" type=\"text/markdown\"")
+        assert !html.contains("out.push(")
+        assert !html.contains("r###")
+        assert !html.contains("__FONT_")
+        assert p.csp.contains("sha256-")
+        assert p.encoded.gz.len() < p.encoded.text.len()
+        let md: str = page_markdown(p)
+        assert md.starts_with("# ${p.title}\n")
+        assert md.contains("canonical: https://hookd.sansar.work/docs/${p.slug}/")
+        assert md.contains(p.description)
+    }
+    assert site.llms_txt.text.contains("## Guidance for agents")
+    assert site.llms_full.text.contains("# Quick start") && site.llms_full.text.contains("# Complete storefront example")
+    assert site.llms_full.gz.len() < site.llms_full.text.len()
+}

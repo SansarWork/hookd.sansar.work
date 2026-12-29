@@ -1,0 +1,412 @@
+/// Start here: quick start, installation, and the mental model.
+namespace hookd.docs
+
+pub fn start_pages() -> Vec<PageSpec> {
+    [
+        page(
+            "quickstart",
+            "Quick start",
+            "Go from an empty directory to a working hookd listener for acme/storefront, first with simulated events and then with a real webhook.",
+            "Start here",
+            r###"## What you will build
+
+In about ten minutes you will have a working webhook runner for **`acme/storefront`**, the storefront repository used in every example in these docs. You will build `hookd`, write a short `hookd.yaml`, simulate two events locally, start the listener, and point a real provider webhook at it.
+
+By the end:
+
+- a push to `main` matches one command and runs `deploy-main` under the `storefront-deploy` lock;
+- an opened or reopened issue matches `triage-issue`;
+- every delivery is verified, deduplicated, spooled to SQLite, and answered with `202 Accepted` before commands run.
+
+> **Before you start:** you need the `hookd` source tree, the Blood toolchain, and `clang`. A tunnel such as ngrok, smee, or `gh webhook forward` is useful for step 5. Production deployment is covered in [Deploy behind a reverse proxy](/docs/deployment/).
+
+## 1. Build hookd
+
+From the hookd source directory, run the checks and build the release binary:
+
+```sh
+blood check
+blood test
+blood build hookd.main -o hookd --release --opt z --strip-blame
+install -m 0755 hookd ~/.local/bin/hookd
+```
+
+Make sure `~/.local/bin` is on your `PATH`, then confirm the binary works:
+
+```sh
+hookd --version
+# hookd 0.1.0
+```
+
+`--opt z` optimizes for binary size and `--strip-blame` drops debug source tables. `make build` in the source tree runs the same build command.
+
+## 2. Create the storefront workspace
+
+Create a directory for the example and add two sample GitHub payloads. The payloads only need the fields hookd reads and the fields your commands will use.
+
+```sh
+mkdir -p ~/storefront/fixtures
+cd ~/storefront
+```
+
+`fixtures/push-main.json`:
+
+```json
+{
+  "ref": "refs/heads/main",
+  "repository": { "full_name": "acme/storefront" },
+  "sender": { "login": "mira" }
+}
+```
+
+`fixtures/issue-opened.json`:
+
+```json
+{
+  "action": "opened",
+  "issue": {
+    "number": 412,
+    "title": "Checkout button overlaps total on mobile",
+    "html_url": "https://github.com/acme/storefront/issues/412"
+  },
+  "repository": { "full_name": "acme/storefront" },
+  "sender": { "login": "mira" }
+}
+```
+
+Now create `hookd.yaml` in `~/storefront`:
+
+```yaml
+server:
+  host: 127.0.0.1
+  port: 8787
+  secret_env: GITHUB_WEBHOOK_SECRET
+  cwd: .
+  timeout_secs: 300
+
+acme/storefront:
+  - name: deploy-main
+    event: push
+    when:
+      ref: refs/heads/main
+    concurrency: storefront-deploy
+    sh: 'echo "deploying $HOOKD_REF in $HOOKD_REPOSITORY for $HOOKD_SENDER"'
+
+  - name: triage-issue
+    events: [issues.opened, issues.reopened]
+    sh: 'echo "triage $HOOKD_EVENT in $HOOKD_REPOSITORY"'
+```
+
+There are three things to notice already:
+
+1. The top-level key `acme/storefront` is a **repository scope**. Deliveries for any other repository match nothing.
+2. `deploy-main` has a payload filter: only a push whose `ref` is exactly `refs/heads/main` matches. Pushes to feature branches are ignored.
+3. `triage-issue` listens to two qualified events with one `events` list.
+
+## 3. Validate and simulate
+
+Export a development secret. It is not used by `hookd test`, but `hookd check`, `hookd list`, and `hookd serve` verify that the variable named by `secret_env` exists.
+
+```sh
+export GITHUB_WEBHOOK_SECRET="local-development-secret"
+hookd check
+```
+
+Expected output:
+
+```text
+ok: hookd.yaml is valid (2 command(s) in 1 repository scope(s), http://127.0.0.1:8787/)
+```
+
+Ask `list` what hookd understood from the file, then preview and run the simulated push:
+
+```sh
+hookd list
+hookd test --event push --payload fixtures/push-main.json --dry-run
+hookd test --event push --payload fixtures/push-main.json
+```
+
+The real test run prints the matched command, its exit code and duration, and its trimmed output:
+
+```text
+event: push
+repository: acme/storefront
+sender: mira
+matched 1 command(s):
+  [ok] deploy-main (exit 0, 6 ms)
+    stdout:
+      deploying refs/heads/main in acme/storefront for mira
+all commands succeeded
+```
+
+Now try the issue payload. You do not pass `--action opened`: `hookd test` reads `action` from the JSON payload and builds the qualified event `issues.opened`.
+
+```sh
+hookd test --event issues --payload fixtures/issue-opened.json
+```
+
+`hookd test` is synchronous and never opens a socket, checks a signature, or touches the delivery database. It is the fastest way to iterate on patterns and `when` filters.
+
+## 4. Start the listener
+
+Start `hookd serve` in the foreground:
+
+```sh
+hookd serve
+```
+
+It logs the server address, the enabled health and metrics endpoints, and every loaded command. In another terminal, check liveness and readiness:
+
+```sh
+curl -i http://127.0.0.1:8787/healthz
+curl -i http://127.0.0.1:8787/readyz
+```
+
+Both answer `200` with a small JSON body. Leave `hookd serve` running.
+
+## 5. Send a real delivery
+
+A provider on the internet cannot reach `127.0.0.1`. For local development, expose port `8787` with a tunnel (for example `ngrok http 8787`, a smee client, or `gh webhook forward`) and use the tunnel's HTTPS URL.
+
+In your GitHub repository, open **Settings → Webhooks → Add webhook**:
+
+1. **Payload URL:** your tunnel URL, for example `https://abc123.example.ngrok-free.app/`.
+2. **Content type:** `application/json`.
+3. **Secret:** the same value as `GITHUB_WEBHOOK_SECRET`.
+4. **Which events?** Choose individual events (`Pushes` and `Issues`) or "Send me everything".
+5. Save. GitHub sends a `ping`; it is accepted with `202`, but no command matches `ping` yet.
+
+Open or reopen an issue in `acme/storefront`, or push a commit to `main`. In the `hookd serve` terminal you should see the delivery accepted, then the `triage-issue` or `deploy-main` result. An HTTP `202` means *stored and queued*; the command result arrives a moment later in the log.
+
+> **Why might a real delivery do nothing?** The repository name must match `acme/storefront` exactly (ASCII case does not matter), the event and action must match a pattern, and every `when` leaf must be true. Run `hookd test --dry-run` with the same payload to see matching separately from serving. See [Diagnostics and troubleshooting](/docs/diagnostics/).
+
+## 6. Continue from here
+
+The echo commands were training wheels. The rest of the documentation grows this exact storefront setup:
+
+- [Configure hookd](/docs/configuration/) — every repository, server, and command setting explained in context.
+- [Events and filters](/docs/events/) — stable releases, tags, container packages, and nested `when` trees.
+- [Commands and payloads](/docs/commands/) — real scripts, environment variables, concurrency, and pending recovery.
+- [Deploy with Podman Quadlets](/docs/quadlets/) — replace the deploy echo with a real container rollout.
+- [Complete storefront example](/docs/recipes/) — the finished config, scripts, and fixtures in one place.
+
+If you would rather read before building, start with [How hookd works](/docs/concepts/).
+"###,
+        ),
+        page(
+            "installation",
+            "Install and run",
+            "Build hookd from source, understand config and database discovery, learn the command map, and enable shell completions.",
+            "Start here",
+            r###"## Requirements
+
+`hookd` builds with Blood and Clang. The toolchain and all package dependencies are pinned in the hookd source tree (`package.blood` and `package.lock`).
+
+| Component | Needed for |
+| --- | --- |
+| Blood 0.0.26, Clang 16+ | Building `hookd` from source. |
+| Linux, macOS, or Windows | Running the listener and shell commands. |
+| Linux with healthy systemd + Podman | Quadlet commands only. |
+| `curl` | OpenTelemetry OTLP/HTTP export only. |
+| `jq` | Convenience in the shell examples in these docs. |
+
+The executable is self-contained apart from the host tools it already invokes: shells, `systemctl` for Quadlets, and `curl` when OTLP telemetry is enabled. `hookd` speaks plain HTTP; TLS is provided by a reverse proxy in production.
+
+## Build from source
+
+From the hookd source directory:
+
+```sh
+blood check
+blood test
+blood build hookd.main -o hookd --release --opt z --strip-blame
+```
+
+`--opt z` optimizes for code size, and `--strip-blame` removes source-location tables from the release executable. The repository's `make build` runs the same command. Install the result wherever your service manager expects it:
+
+```sh
+install -m 0755 hookd ~/.local/bin/hookd
+hookd --version
+```
+
+Dependencies come from Blood's first-party packages: `http`, `yaml`, `otel`, `otel.http`, and `bsqlite`.
+
+## Config discovery
+
+Most commands resolve one config file in this order:
+
+1. `--config PATH` (or `-c PATH`),
+2. the `HOOKD_CONFIG` environment variable,
+3. `./hookd.yaml` if it exists,
+4. `$HOME/.config/hookd.yaml` if it exists,
+5. `/etc/hookd/hookd.yaml` if it exists,
+6. otherwise `./hookd.yaml` (so `init` has a default target).
+
+The delivery database always sits **beside the selected config file**:
+
+| Config path | SQLite delivery log |
+| --- | --- |
+| `./hookd.yaml` | `./hookd.deliveries.sqlite3` |
+| `$HOME/.config/hookd.yaml` | `$HOME/.config/hookd.deliveries.sqlite3` |
+| `/etc/hookd/hookd.yaml` | `/etc/hookd/hookd.deliveries.sqlite3` |
+
+The database stores deduplication claims, the pending spool, and optional captures. `hookd list` prints which config and database path were chosen.
+
+## Your first commands
+
+```sh
+hookd init
+```
+
+`hookd init` writes a fully annotated `hookd.yaml` that showcases the whole feature set; optional entries are included as comments. Pass a path to write somewhere else, or `-f` / `--force` to overwrite an existing file. Without `--force`, an existing target fails with `HOOKD-IO003`.
+
+Then use the validation loop:
+
+```sh
+hookd check
+hookd list
+hookd test --event issues.opened --repository acme/storefront --dry-run
+```
+
+- `check` parses and validates the YAML, command shapes, host support for shells, and systemd health for any Quadlet command.
+- `list` performs the same validation and prints server settings, the delivery log path, the secret source (never the secret value), and every command with its events.
+- `test` runs matching commands synchronously for a simulated event, without HTTP, signatures, deduplication, or the database.
+
+For a guided first run, use the [Quick start](/docs/quickstart/).
+
+## Command map
+
+| Command | Purpose |
+| --- | --- |
+| `serve` | Listen for provider webhooks, accept and spool deliveries, execute matching commands asynchronously, reload on `SIGHUP`, drain on `SIGINT`/`SIGTERM`. |
+| `test` | Simulate one event locally and run its matching commands synchronously. |
+| `deliveries` | List captured deliveries from the SQLite log, newest first, optionally filtered by status. |
+| `replay` | Re-run a captured delivery synchronously with the current config. |
+| `list` | Show the resolved config, server settings, secret source, and commands. |
+| `check` | Validate the config and host environment; non-zero exit on errors. |
+| `init [PATH]` | Write the annotated example config. |
+| `completions <shell>` | Print a bash, zsh, or fish completion script. |
+
+Global options are `-c, --config PATH`, `-h, --help`, and `-v, --version`. There are no aliases and no separate `help` or `version` subcommands.
+
+## Shell completions
+
+Completions cover subcommands, options, file paths, provider and status values, and common event names.
+
+```sh
+# bash — current shell, or install for future shells
+source <(hookd completions bash)
+hookd completions bash > ~/.local/share/bash-completion/completions/hookd
+
+# zsh — put the file in a directory on $fpath, then restart zsh
+hookd completions zsh > "${fpath[1]}/_hookd"
+
+# fish
+hookd completions fish | source
+hookd completions fish > ~/.config/fish/completions/hookd.fish
+```
+
+An unsupported or missing shell argument prints a `HOOKD-CLI*` diagnostic and exits non-zero.
+
+## Run it as a service
+
+For a laptop demo, `hookd serve` in a terminal is enough. For a real deployment behind a reverse proxy, run hookd under systemd, keep it on loopback, store the webhook secret in an environment file, and follow [Deploy behind a reverse proxy](/docs/deployment/). Podman Quadlet commands need particular attention: hookd chooses `systemctl --user` for non-root users and the system manager for root, so the service account and Quadlet settings must agree.
+"###,
+        ),
+        page(
+            "concepts",
+            "How hookd works",
+            "Understand the delivery lifecycle, the 202-then-run model, matching layers, and the boundaries hookd deliberately keeps.",
+            "Start here",
+            r###"## The delivery lifecycle
+
+Every webhook delivery takes the same path, whether it comes from GitHub, GitLab, Gitea, Bitbucket, or a custom sender:
+
+```text
+POST / (server.path)
+  │
+  ├─ 1. Detect provider         auto-detect headers, or server.provider forces one
+  ├─ 2. Require event header    missing name → 400
+  ├─ 3. Verify signature/token  over the raw body, constant time → 401 on failure
+  ├─ 4. Read event fields       event_name, action, repository, sender, ref
+  ├─ 5. Claim delivery id       deduplicate in SQLite (when provider id is present)
+  ├─ 6. Spool pending delivery  same SQLite transaction as the claim
+  ├─ 7. Reply 202 Accepted      {"ok":true,"accepted":true,...}
+  │
+  └─ 8. Background workers
+        match repository scope → event pattern → when conditions
+        run matching commands in order (or the Quadlet actions)
+        update capture status, logs, metrics, traces
+```
+
+Steps 1–7 happen while accepting the request, so the provider gets a fast answer. Step 8 is asynchronous. A `202` confirms that a verified, non-duplicate delivery is stored; it does not say that a command succeeded. Command results appear in logs, traces, and (when enabled) capture status.
+
+> **Duplicate deliveries** stop at step 5 and answer `200` with `"accepted":false,"duplicate":true`. No commands are queued. A delivery without a provider delivery id cannot be deduplicated and is always spooled.
+
+## The pieces of a delivery
+
+hookd turns each request into normalized fields:
+
+| Field | Source | Passed to commands as |
+| --- | --- | --- |
+| Event name | Provider header (or payload for GitLab/generic) | `HOOKD_EVENT_NAME` |
+| Action | Payload `action`, or Bitbucket event key, or GitLab `object_attributes.action` | `HOOKD_ACTION` |
+| Qualified event | `event` or `event.action` | `HOOKD_EVENT` |
+| Repository | Provider-specific full name, such as `acme/storefront` | `HOOKD_REPOSITORY` |
+| Sender | Provider login/username/nickname | `HOOKD_SENDER` |
+| Ref | Payload `ref`, when present | `HOOKD_REF` |
+| Delivery id | Provider-specific delivery header, when present | `HOOKD_DELIVERY` |
+| Raw payload | Request body | Path in `HOOKD_PAYLOAD_PATH` |
+
+Payload projections are deliberately small. Anything else you need lives in the raw JSON file; read it with `jq` or a script in the language of your choice. [Providers and security](/docs/providers/) lists the exact headers and JSON paths per provider.
+
+## Matching happens in three layers
+
+For a delivery to run a command, all three layers must agree:
+
+1. **Repository scope.** The top-level key in `hookd.yaml` must match `HOOKD_REPOSITORY`. Scopes are fully qualified (`acme/storefront`), ASCII case-insensitive, may contain `*` wildcards, and may be prefixed with a provider (`"[gitlab]:group/project"`). Deliveries without a repository field match nothing.
+2. **Event pattern.** A command's `event` or `events` must match the qualified event (`push`, `issues.opened`, `release.published`, `package.published`, and so on). Patterns support the event name, the action, and wildcards: `issues`, `issues.opened`, `issues.*`, `*.opened`, and `*`.
+3. **Payload conditions.** A `when` tree compares JSON fields to scalars, lists, or wildcard patterns, and can combine conditions with `and`, `or`, `xor`, and `not`. Missing fields and non-scalar values make a leaf false. A condition such as `release.prerelease: false` means the field exists and is `false`.
+
+Matching commands run in configuration order: repository sections in file order, commands within a section in list order, and commands within a matched delivery sequentially. A failing command does not skip later commands in the same delivery.
+
+## Accept, remember, run
+
+The operational guarantees are short enough to keep in your head:
+
+- **Verified first.** When a secret is configured, signature or token verification happens over the raw body before JSON is parsed and before any database write or command. Failure is `401` with no side effects.
+- **Durable before accepted.** An accepted delivery is stored in the SQLite pending spool before `202` is sent. The same database lives beside the config file.
+- **At most once per delivery id.** Provider delivery ids are claimed atomically for 30 days. Redeliveries are acknowledged but not run again. Delivery id absence means no deduplication.
+- **Asynchronous commands.** Up to `server.workers` background workers execute deliveries concurrently. Commands within one delivery are sequential. The `concurrency` field serializes commands that share a named group across deliveries and repositories.
+- **Recover deliberately.** Accepted work that has not started when the process stops stays pending. On the next start, each matching command follows its effective `pending_strategy`: `skip` (the default) logs and ignores it; `run` executes it. `run` can repeat a command that already ran if the previous process crashed mid-delivery, so write idempotent scripts.
+- **Observable by default.** Health probes are enabled by default, logs go to stderr, OTLP export turns on only when `OTEL_*` variables are set, and Prometheus metrics and capture/replay are opt-in.
+- **Plain HTTP listener.** hookd does not terminate TLS. Bind it to loopback and put Caddy, nginx, or another TLS proxy in front.
+
+## One running example: `acme/storefront`
+
+Every guide in this documentation extends the same repository:
+
+| Event | Rule | What it does |
+| --- | --- | --- |
+| `push` with `ref: refs/heads/main` | `deploy-main` | Runs `./scripts/deploy.sh` under the `storefront-deploy` concurrency group. |
+| `issues.opened`, `issues.reopened` | `triage-issue` | Passes `$HOOKD_PAYLOAD_PATH` to `./scripts/triage-issue.sh`. |
+| `release.published` with `release.draft: false` and `release.prerelease: false` | `release-stable` | Runs `./scripts/notify-release.sh`. |
+| `package.published` or `registry_package.published` with a container package type | `roll-out-container` | Writes `quadlets/storefront.container`, reloads systemd, and restarts the `storefront` service. |
+
+The exercise is realistic on purpose: it mixes a payload filter, a per-event list, a container-package condition, a lock shared by two commands, and a Quadlet. Each feature is introduced where it solves a real need, then collected in the [complete storefront example](/docs/recipes/).
+
+## What hookd is not
+
+hookd is a small, local, dependable webhook runner. It is **not** a general CI system, a DAG workflow engine, a multi-tenant SaaS product, or a secrets manager. There is no expression language in `when`: conditions compare payload fields and nothing else. For anything complex, put the logic in a script, make it idempotent, and let hookd handle verification, durability, matching, concurrency, and observation.
+
+Those constraints are features. A hookd config fits on one screen, a delivery can be reasoned about from the SQLite log, and a failure can be reproduced with `hookd test` or `hookd replay`.
+
+## Next steps
+
+- Follow the [Quick start](/docs/quickstart/) to build your first listener.
+- Read [Configure hookd](/docs/configuration/) to learn the config file in depth.
+- Keep [Operations](/docs/operations/) nearby when you move past local testing.
+"###,
+        ),
+    ]
+}

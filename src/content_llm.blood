@@ -1,0 +1,115 @@
+/// Guide for humans configuring LLMs and agents to use the hookd documentation.
+namespace hookd.docs
+
+pub fn llm_pages() -> Vec<PageSpec> {
+    [
+        page(
+            "for-llms",
+            "For LLMs",
+            "How language models and coding agents should fetch, search, cite, and apply hookd documentation without guessing at config fields.",
+            "For LLMs",
+            r###"## Documentation in two forms
+
+This site is written for humans first. Every page is server-rendered HTML with real headings, canonical URLs, a breadcrumb trail, and JSON-LD metadata. The exact same page source is also published as plain Markdown so a model does not need to scrape markup or JavaScript.
+
+| Resource | URL | Use it for |
+| --- | --- | --- |
+| Concise index | `/llms.txt` | Choose which pages to fetch. One line per page plus agent guidance. |
+| Full manual | `/llms-full.txt` | Load the entire documentation in one request as Markdown. |
+| Per-page Markdown | `/docs/<slug>.md` | Fetch one topic, for example `/docs/quickstart.md` or `/docs/events.md`. |
+| HTML page | `/docs/<slug>/` | Cite to humans. Each page has a canonical URL. |
+| Fuzzy search API | `/api/search?q=<query>` | Find sections by title, heading, or body text. |
+| Sitemap | `/sitemap.xml` | Enumerate all canonical HTML pages. |
+| Robots policy | `/robots.txt` | Crawlers are allowed; points to this index and sitemap. |
+
+All URLs are relative to `https://hookd.sansar.work`. No authentication, cookies, or JavaScript are required to read the Markdown, text, JSON, or HTML outputs. Responses are gzip-compressed when the client sends `Accept-Encoding: gzip`, and text responses carry ETags for conditional requests.
+
+## Recommended fetch order
+
+For setup or coding tasks, read in this order and stop when you have what you need:
+
+1. [Quick start](/docs/quickstart/) — the one running example, `acme/storefront`, and the first working config.
+2. [Configure hookd](/docs/configuration/) and [Configuration reference](/docs/configuration-reference/) — exact field names, defaults, and invalid combinations.
+3. The task-specific guide: [Events and filters](/docs/events/), [Commands and payloads](/docs/commands/), [Podman Quadlets](/docs/quadlets/), or [Deploy behind a reverse proxy](/docs/deployment/).
+4. [Diagnostics and troubleshooting](/docs/diagnostics/) — decode `HOOKD-*` codes and fix failed matches or startup.
+5. [Operations](/docs/operations/) — deduplication, pending recovery, capture/replay, logs, metrics, and OpenTelemetry.
+
+If you can only make one request, fetch `https://hookd.sansar.work/llms-full.txt`. If you can make two, follow it with a dry-run check in the user's actual environment.
+
+## A prompt that works well
+
+```text
+You are configuring hookd 0.1.0 from the documentation at https://hookd.sansar.work.
+Read https://hookd.sansar.work/docs/quickstart.md and
+https://hookd.sansar.work/docs/configuration-reference.md before editing hookd.yaml.
+Use repository scopes such as acme/storefront, never top-level commands:.
+Every command needs exactly one of event/events and one of sh/cmd/ps/quadlet.
+Validate with `hookd check` and `hookd test --event ... --payload ... --dry-run`
+before suggesting `hookd serve`. Cite the canonical docs URL for each non-obvious field.
+```
+
+## Ground rules for accurate answers
+
+Keep these facts straight; they prevent the most common model-generated config mistakes:
+
+- **Version:** this documentation covers hookd **0.1.0**. Config keys are not guessed; unknown keys fail with `HOOKD-CFG002`. If the user has a different version, ask them to run `hookd --version`.
+- **Top-level shape:** config has `server:` plus fully qualified repository scopes (`acme/storefront`, `group/sub/repo`, `"[gitlab]:group/project"`). The old top-level `commands:` is rejected (`HOOKD-CFG007`).
+- **Scope is mandatory and exact:** repository keys have at least two `/`-separated segments and match ASCII case-insensitively; missing `repository.full_name` matches nothing. Wildcards are allowed. Provider prefixes are `[github]`, `[gitea]`, `[gitlab]`, `[bitbucket]`, `[generic]`.
+- **Command shape:** exactly one of `event` or `events`; exactly one action of `sh`, `cmd`, `ps`, or `quadlet`. The legacy `run:` key is rejected (`HOOKD-CFG007`). `sh` is POSIX/Git Bash, `cmd` and `ps` are Windows-only, `quadlet` is Linux+systemd only.
+- **Event patterns:** lowercase ASCII; valid forms are `*`, `issues`, `issues.opened`, `issues.*`, `*.opened`. Quote patterns starting with `*` in YAML. `event` and `events` cannot both appear.
+- **`when` semantics:** mapping keys are dotted JSON paths ANDed together. A list is OR. Scalar/list/wildcard comparisons are ASCII case-insensitive for strings. Missing or non-scalar fields make the leaf false. `release.prerelease: false` requires the field to exist and be boolean false. Reserved combinators: `and`, `or`, `xor`, `not`. Under `events:` mappings, per-event conditions may use a `when:` wrapper or a direct condition mapping.
+- **202 is not success:** a verified, non-duplicate delivery is spooled and answered `202` before commands run. A duplicate delivery id returns `200` with `"accepted":false,"duplicate":true`. Commands failing later do not change the HTTP response. Use logs, command results, or capture status to judge execution.
+- **Dedupe:** provider delivery ids are remembered for 30 days in SQLite beside the config. Deliveries without an id are not deduplicated. `hookd test` does not touch the database or check signatures. `hookd replay` runs from a capture, bypasses auth/dedupe, and leaves capture status unchanged.
+- **Pending work:** accepted deliveries that have not started when the process stops stay pending. On restart, per-command `pending_strategy` (`inherit`/`skip`/`run`) and `server.pending_strategy` (default `skip`) decide whether to rerun. `run` can repeat side effects; recommend idempotent scripts or `skip`.
+- **Secrets:** set `server.secret_env` (preferred) or `server.secret`, never both. Missing env at startup is `HOOKD-CFG009`. GitHub requires `X-Hub-Signature-256: sha256=<hex>`; Gitea uses bare hex; GitLab accepts `X-Gitlab-Token` or Standard Webhooks; Bitbucket uses `X-Hub-Signature`; generic accepts hex or base64 HMAC-SHA256. An empty secret disables verification.
+- **Network:** hookd speaks plain HTTP only. Bind `127.0.0.1` and put Caddy/nginx/TLS in front; do not suggest TLS settings inside `hookd.yaml` or `serve`.
+- **Quadlets:** root uses the system manager by default; non-root uses `systemctl --user` unless `quadlet.user: false`. Inline content requires `name`; `file:` takes any supported extension or `name` overrides the stem; `service` overrides the generated unit. Host validation runs for every Quadlet command even during `check`/`test`.
+- **Health and metrics:** health (`/healthz`, `/readyz`) is on by default; Prometheus `/metrics` is off unless `server.metrics.enabled: true`. OTLP is enabled by `OTEL_*` env vars and needs `curl` on `PATH`. Logs are not exported over OTLP.
+
+## Search API
+
+`GET /api/search?q=<query>` returns:
+
+```json
+{
+  "q": "quadlet restart",
+  "count": 2,
+  "results": [
+    {
+      "title": "Deploy with Podman Quadlets",
+      "section": "Guides overview",
+      "url": "/docs/quadlets/",
+      "snippet": "Use hookd Quadlet commands to write Podman units, reload systemd, and start or restart the storefront service on webhook events."
+    }
+  ]
+}
+```
+
+- Ranking is fuzzy: prefixes, subsequences, and small omissions can match; every whitespace-separated term in the query must match somewhere in the record.
+- Results are grouped by page overview and by level-two section. `title` is the section heading (or page title for an overview), `section` is the context label, and `url` points to the HTML page or section anchor.
+- At most 8 results are returned by the API, and queries are trimmed and capped at 120 bytes. An empty query returns `count: 0` and an empty list.
+- Snippets are plain text; results carry no HTML.
+- The human search page at `/search/?q=<query>` renders the same ranking as HTML and works without JavaScript.
+
+## Citing and quoting
+
+Link to the canonical HTML URL (`https://hookd.sansar.work/docs/<slug>/`) when answering a human, and include the section anchor when you refer to a specific rule. When quoting a diagnostic code or default, prefer the tables in [Configuration reference](/docs/configuration-reference/) and [Diagnostics and troubleshooting](/docs/diagnostics/), which are kept in step with the same source as the rest of the documentation.
+
+If the docs and a live system disagree, trust the live system's diagnostics and `hookd --version`, and tell the user which statement looks stale.
+
+## What not to infer
+
+Do not invent:
+
+- expression-language functions in `when` (there are none; only field conditions and the four combinators);
+- TLS, authentication, or rate-limit options on the listener (there are none; use a reverse proxy);
+- automatic retries of failed commands (there are none; use `pending_strategy: run` only for idempotent startup recovery, or replay captures);
+- OTLP log export (logs stay on stderr);
+- command success in the webhook HTTP response (only acceptance is synchronous);
+- new top-level config keys, provider names, or shell keys beyond those listed in the configuration reference.
+
+When unsure, ask for the config, the provider's recent delivery payload, `hookd check` output, and the relevant log lines. Those four artifacts resolve almost every hookd issue.
+"###,
+        ),
+    ]
+}

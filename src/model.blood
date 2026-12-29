@@ -1,0 +1,112 @@
+/// Shared types and constants for the hookd documentation site.
+namespace hookd.docs
+
+pub const SITE_ORIGIN: str = "https://hookd.sansar.work"
+pub const SITE_NAME: str = "hookd"
+pub const SITE_TAGLINE: str = "Webhooks in. Commands out."
+pub const DOCS_VERSION: str = "0.1.0"
+pub const DOCS_DATE: str = "2026-12-29"
+
+pub struct PageSpec {
+    pub slug: str
+    pub title: str
+    pub description: str
+    pub kicker: str
+    pub body: str
+}
+
+pub struct NavGroup {
+    pub label: str
+    pub blurb: str
+    pub slugs: Vec<str>
+}
+
+pub struct BuiltPage {
+    pub slug: str
+    pub title: str
+    pub description: str
+    pub kicker: str
+    pub body_html: str
+    pub markdown: str
+    pub headings: Vec<Heading>
+    pub read_minutes: u64
+    pub words: u64
+    pub prev_slug: str
+    pub prev_title: str
+    pub next_slug: str
+    pub next_title: str
+    pub encoded: Encoded
+    pub csp: str
+}
+
+pub struct Heading {
+    pub id: str
+    pub text: str
+}
+
+/// A rendered text representation with its gzip-compressed bytes and strong ETag.
+pub struct Encoded {
+    pub text: str
+    pub gz: Vec<u8>,
+    pub etag: str,
+}
+
+pub struct SearchRecord {
+    pub page_slug: str
+    pub page_title: str
+    pub section: str
+    pub anchor: str
+    pub url: str
+    pub snippet: str
+    pub haystack: str
+    pub kind: str
+}
+
+pub struct SearchHit {
+    pub title: str
+    pub section: str
+    pub url: str
+    pub snippet: str
+}
+
+pub struct SectionText {
+    pub heading: str
+    pub body: str
+}
+
+@derive(std.Json)
+pub struct ApiResult {
+    pub title: str
+    pub section: str
+    pub url: str
+    pub snippet: str
+}
+
+@derive(std.Json)
+pub struct ApiResponse {
+    pub q: str
+    pub count: u64
+    pub results: Vec<ApiResult>
+}
+
+pub struct BinaryAsset {
+    pub body: Vec<u8>,
+    pub content_type: str,
+    pub cache: bool,
+}
+
+pub struct AssetUrls {
+    pub css: str
+    pub js: str
+    pub font_anton: str
+    pub font_plex_400: str
+    pub font_plex_500: str
+    pub og: str
+    pub icon_180: str
+    pub icon_512: str
+    pub favicon: str
+}
+
+pub fn page(slug: str, title: str, description: str, kicker: str, body: str) -> PageSpec {
+    PageSpec { slug: slug.clone(), title: title.clone(), description: description.clone(), kicker: kicker.clone(), body: body.clone() }
+}

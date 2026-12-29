@@ -1,0 +1,470 @@
+/// Markdown rendering, syntax highlighting, heading anchors, and search text extraction.
+namespace hookd.docs
+
+pub struct Rendered {
+    pub html: str
+    pub headings: Vec<Heading>
+}
+
+pub fn find_opt(s: str, needle: str, from: u64) -> Option<u64> {
+    if from >= s.len() {
+        if from == s.len() && needle.is_empty() {
+            return .Some(from)
+        }
+        return .None
+    }
+    try {
+        .Some(s.find_from(needle, from)?)
+    } catch {
+        std.NotFound {} => .None
+    }
+}
+
+/// Escape text for HTML element content and double-quoted attributes.
+pub fn escape_html(s: str) -> str {
+    let a = s.replace("&", "&amp;")
+    let b = a.replace("<", "&lt;")
+    let c = b.replace(">", "&gt;")
+    let d = c.replace("\"", "&quot;")
+    d.replace("'", "&#39;")
+}
+
+pub fn push_escaped(mut out: str, s: str) {
+    let a = s.replace("&", "&amp;")
+    let b = a.replace("<", "&lt;")
+    let c = b.replace(">", "&gt;")
+    let d = c.replace("\"", "&quot;")
+    out.push(d)
+}
+
+/// Decode the five entities the Markdown renderer emits for escaped code text.
+pub fn html_unescape(s: str) -> str {
+    let a = s.replace("&#39;", "'")
+    let b = a.replace("&quot;", "\"")
+    let c = b.replace("&gt;", ">")
+    let d = c.replace("&lt;", "<")
+    d.replace("&amp;", "&")
+}
+
+/// Strip tags and decode entities from a small HTML fragment.
+pub fn html_to_text(html: str) -> str {
+    let out: str = std.text.with_capacity(html.len())
+    let at: u64 = 0
+    loop {
+        match find_opt(html, "<", at) {
+            .Some(lt) => {
+                out.push(html[at..lt])
+                match find_opt(html, ">", lt + 1) {
+                    .Some(gt) => at = gt + 1,
+                    .None => {
+                        at = html.len()
+                        break
+                    },
+                }
+            },
+            .None => {
+                out.push(html[at..html.len()])
+                break
+            },
+        }
+    }
+    html_unescape(out).trim()
+}
+
+fn tone_class(tone: syntax.Tone) -> str {
+    match tone {
+        .Keyword => "tok-kw",
+        .StringLit => "tok-str",
+        .Comment => "tok-com",
+        .Number => "tok-num",
+        .Type => "tok-type",
+        .Function => "tok-fn",
+        .Property => "tok-prop",
+        .Parameter => "tok-param",
+        .Variable => "tok-var",
+        .Constant => "tok-const",
+        .Operator => "tok-op",
+        .Punctuation => "tok-punc",
+        .Addition => "tok-add",
+        .Deletion => "tok-del",
+        .Info => "tok-info",
+        .Plain | .Space => "",
+    }
+}
+
+fn push_highlighted(mut out: str, lang: str, code: str) {
+    let lexer = syntax.start(lang)
+    let spans: Vec<syntax.Span> = []
+    let lines: Vec<str> = std.text.split(code, "\n")
+    for i in 0..lines.len() {
+        if i > 0u64 {
+            out.push("\n")
+        }
+        let line: str = lines[i]
+        if line.is_empty() {
+            continue
+        }
+        spans.clear()
+        syntax.lex_line(mut lexer, line, mut spans)
+        if spans.is_empty() {
+            push_escaped(mut out, line)
+            continue
+        }
+        for span in spans {
+            let cls: str = tone_class(span.tone)
+            let chunk: str = line[span.start..span.end]
+            if cls.is_empty() {
+                push_escaped(mut out, chunk)
+            } else {
+                out.push("<span class=\"$cls\">")
+                push_escaped(mut out, chunk)
+                out.push("</span>")
+            }
+        }
+    }
+}
+
+fn extract_code_lang(open_tag: str) -> str {
+    let marker: str = "class=\"language-"
+    match find_opt(open_tag, marker, 0) {
+        .Some(at) => {
+            let start: u64 = at + marker.len()
+            match find_opt(open_tag, "\"", start) {
+                .Some(end) => {
+                    let lang: str = open_tag[start..end].trim()
+                    let bytes: [u8] = lang
+                    let ok: bool = bytes.len() > 0u64 && bytes.len() <= 20u64
+                    if ok {
+                        for c in bytes {
+                            let allowed: bool = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')
+                                || (c >= '0' && c <= '9') || c == '-' || c == '+'
+                            if !allowed {
+                                return ""
+                            }
+                        }
+                        return lang
+                    }
+                    ""
+                },
+                .None => "",
+            }
+        },
+        .None => "",
+    }
+}
+
+fn highlight_code_blocks(html: str) -> str {
+    let out: str = std.text.with_capacity(html.len() + html.len() / 3u64)
+    let at: u64 = 0
+    let pre: str = "<pre><code"
+    let close: str = "</code></pre>"
+    loop {
+        match find_opt(html, pre, at) {
+            .None => {
+                out.push(html[at..html.len()])
+                break
+            },
+            .Some(start) => {
+                out.push(html[at..start])
+                let tag_end: u64 = match find_opt(html, ">", start + pre.len()) {
+                    .Some(v) => v,
+                    .None => {
+                        out.push(html[start..html.len()])
+                        break
+                    },
+                }
+                let open_tag: str = html[start..tag_end + 1u64]
+                let lang: str = extract_code_lang(open_tag)
+                let body_start: u64 = tag_end + 1u64
+                let close_at: u64 = match find_opt(html, close, body_start) {
+                    .Some(v) => v,
+                    .None => {
+                        out.push(html[start..html.len()])
+                        break
+                    },
+                }
+                let escaped: str = html[body_start..close_at].clone()
+                let code: str = html_unescape(escaped)
+                out.push("<div class=\"codeblock\" data-lang=\"$lang\"><pre tabindex=\"0\"><code class=\"language-$lang\">")
+                if lang.is_empty() || syntax.lang_from_name(lang) is syntax.Lang.Plain {
+                    push_escaped(mut out, code)
+                } else {
+                    push_highlighted(mut out, lang, code)
+                }
+                out.push("</code></pre></div>\n")
+                at = close_at + close.len()
+            },
+        }
+    }
+    out
+}
+
+fn wrap_tables(html: str) -> str {
+    let a = html.replace(
+        "<table>",
+        "<div class=\"table-wrap\" role=\"region\" aria-label=\"Scrollable table\" tabindex=\"0\"><table>",
+    )
+    a.replace("</table>", "</table></div>")
+}
+
+fn add_heading_anchors(html: str) -> Rendered {
+    let out: str = std.text.with_capacity(html.len() + 256u64)
+    let headings: Vec<Heading> = []
+    let at: u64 = 0
+    loop {
+        let h2: Option<u64> = find_opt(html, "<h2 id=\"", at)
+        let h3: Option<u64> = find_opt(html, "<h3 id=\"", at)
+        let chosen: Option<(u64, u8)> = match (h2, h3) {
+            (.Some(a), .Some(b)) => if a <= b { .Some((a, 2u8)) } else { .Some((b, 3u8)) },
+            (.Some(a), .None) => .Some((a, 2u8)),
+            (.None, .Some(b)) => .Some((b, 3u8)),
+            (.None, .None) => .None,
+        }
+        let .Some((start, level)) = chosen else {
+            out.push(html[at..html.len()])
+            break
+        }
+        out.push(html[at..start])
+        let prefix: str = if level == 2u8 { "<h2 id=\"" } else { "<h3 id=\"" }
+        let close_tag: str = if level == 2u8 { "</h2>" } else { "</h3>" }
+        let id_start: u64 = start + prefix.len()
+        let id_end: u64 = match find_opt(html, "\"", id_start) {
+            .Some(v) => v,
+            .None => {
+                out.push(html[start..html.len()])
+                break
+            },
+        }
+        let open_end: u64 = match find_opt(html, ">", id_end) {
+            .Some(v) => v,
+            .None => {
+                out.push(html[start..html.len()])
+                break
+            },
+        }
+        let close_at: u64 = match find_opt(html, close_tag, open_end + 1u64) {
+            .Some(v) => v,
+            .None => {
+                out.push(html[start..html.len()])
+                break
+            },
+        }
+        let id: str = html[id_start..id_end]
+        let inner: str = html[open_end + 1u64..close_at]
+        let label: str = html_to_text(inner)
+        let label_attr: str = escape_html(label)
+        let open_name: str = if level == 2u8 { "h2" } else { "h3" }
+        out.push("<$open_name id=\"$id\">")
+        out.push(inner)
+        out.push("<a class=\"heading-anchor\" href=\"#$id\" aria-label=\"Link to section: $label_attr\">#</a>")
+        out.push("</$open_name>")
+        if level == 2u8 {
+            headings.push(Heading { id: id.clone(), text: label })
+        }
+        at = close_at + close_tag.len()
+    }
+    Rendered { html: out, headings }
+}
+
+pub fn render_markdown(src: str) -> Rendered {
+    let raw: str = md.to_html(src)
+    let code: str = highlight_code_blocks(raw)
+    let tables: str = wrap_tables(code)
+    add_heading_anchors(tables)
+}
+
+fn is_space_byte(b: u8) -> bool {
+    b == ' ' || b == '\t' || b == '\n' || b == '\r'
+}
+
+fn strip_line_prefix(line: str) -> str {
+    let bytes: [u8] = line
+    let n: u64 = bytes.len
+    let i: u64 = 0
+    while i < n {
+        while i < n && is_space_byte(bytes[i]) { i += 1u64 }
+        if i < n && (bytes[i] == '>' || bytes[i] == '#') {
+            i += 1u64
+            continue
+        }
+        break
+    }
+    if i + 1u64 < n && (bytes[i] == '-' || bytes[i] == '*' || bytes[i] == '+') && bytes[i + 1u64] == ' ' {
+        i += 2u64
+        while i < n && is_space_byte(bytes[i]) { i += 1u64 }
+    }
+    line[i..n].clone()
+}
+
+fn is_table_separator(t: str) -> bool {
+    if t.is_empty() {
+        return false
+    }
+    let has_dash: bool = false
+    let bytes: [u8] = t
+    for b in bytes {
+        if b == '-' {
+            has_dash = true
+        } else if b != '|' && b != ':' && b != ' ' {
+            return false
+        }
+    }
+    has_dash
+}
+
+fn strip_link_targets(s: str) -> str {
+    let out: str = std.text.with_capacity(s.len())
+    let at: u64 = 0
+    loop {
+        match find_opt(s, "](", at) {
+            .Some(mark) => {
+                out.push(s[at..mark])
+                match find_opt(s, ")", mark + 2u64) {
+                    .Some(end) => at = end + 1u64,
+                    .None => {
+                        out.push(s[mark..s.len()])
+                        at = s.len()
+                        break
+                    },
+                }
+            },
+            .None => {
+                out.push(s[at..s.len()])
+                break
+            },
+        }
+    }
+    out
+}
+
+fn strip_inline(s: str) -> str {
+    let no_targets: str = strip_link_targets(s)
+    let a = no_targets.replace("`", "")
+    let b = a.replace("**", "")
+    let c = b.replace("~~", "")
+    let d = c.replace("|", " ")
+    let e = d.replace("[", "")
+    let f = e.replace("]", "")
+    let g = f.replace("*", "")
+    g.replace("\\", "")
+}
+
+fn collapse_spaces(s: str) -> str {
+    std.text.join(std.text.split_whitespace(s), " ")
+}
+
+/// Convert a Markdown fragment to one line of readable plain text for snippets and search.
+pub fn markdown_to_plain(src: str) -> str {
+    let parts: Vec<str> = []
+    let in_fence: bool = false
+    for line in std.text.lines(src) {
+        let t: str = line.trim()
+        if t.starts_with("```") || t.starts_with("~~~") {
+            in_fence = !in_fence
+            continue
+        }
+        if in_fence {
+            if t.len() > 0u64 {
+                parts.push(t.clone())
+            }
+            continue
+        }
+        if t.is_empty() || is_table_separator(t) {
+            continue
+        }
+        if t.starts_with("|") {
+            let cells: Vec<str> = std.text.split(t, "|")
+            let kept: Vec<str> = []
+            for cell in cells {
+                let clean: str = collapse_spaces(strip_inline(cell))
+                if clean.len() > 0u64 {
+                    kept.push(clean)
+                }
+            }
+            if kept.len() > 0u64 {
+                parts.push(std.text.join(kept, ", "))
+            }
+            continue
+        }
+        let stripped: str = strip_line_prefix(line)
+        if stripped.is_empty() {
+            continue
+        }
+        let cleaned: str = strip_inline(stripped)
+        let compact: str = collapse_spaces(cleaned)
+        if compact.len() > 0u64 {
+            parts.push(compact)
+        }
+    }
+    collapse_spaces(std.text.join(parts, " "))
+}
+
+/// Split a page body into its level-two sections, ignoring headings inside fenced code.
+pub fn extract_h2_sections(src: str) -> Vec<SectionText> {
+    let sections: Vec<SectionText> = []
+    let heading: str = ""
+    let body: str = ""
+    let in_fence: bool = false
+    let has_section: bool = false
+    for line in std.text.lines(src) {
+        let t: str = line.trim()
+        if t.starts_with("```") || t.starts_with("~~~") {
+            in_fence = !in_fence
+            if has_section {
+                body.push(line)
+                body.push("\n")
+            }
+            continue
+        }
+        if !in_fence && line.starts_with("## ") {
+            if has_section {
+                sections.push(SectionText { heading: heading.clone(), body: body.clone() })
+            }
+            heading = collapse_spaces(strip_inline(strip_line_prefix(line)))
+            body = ""
+            has_section = true
+            continue
+        }
+        if has_section {
+            body.push(line)
+            body.push("\n")
+        }
+    }
+    if has_section {
+        sections.push(SectionText { heading, body })
+    }
+    sections
+}
+
+pub fn snippet_of(plain: str, max_len: u64) -> str {
+    if plain.len() <= max_len {
+        return plain.clone()
+    }
+    let cut: u64 = plain.floor_char_boundary(max_len)
+    let at: u64 = cut
+    let i: u64 = cut
+    while i > 0u64 {
+        i = i - 1u64
+        if plain.byte(i) == ' ' {
+            if i > max_len / 2u64 {
+                at = i
+            }
+            break
+        }
+    }
+    let head: str = plain[0..at].trim()
+    "$head..."
+}
+
+pub fn word_count(plain: str) -> u64 {
+    std.text.split_whitespace(plain).len()
+}
+
+pub fn read_minutes(words: u64) -> u64 {
+    let minutes: u64 = (words + 189u64) / 190u64
+    if minutes < 1u64 { 1u64 } else { minutes }
+}
+
+pub fn plain_from_markdown(src: str) -> str {
+    markdown_to_plain(src)
+}

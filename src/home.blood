@@ -1,0 +1,169 @@
+/// Landing page for the hookd documentation.
+namespace hookd.docs
+
+pub fn home_json_ld() -> str {
+    let desc: str = "hookd receives Git webhooks, verifies them, and durably runs the shell commands or Podman Quadlets you configure."
+    "{\"@context\":\"https://schema.org\",\"@graph\":[{\"@type\":\"WebSite\",\"name\":\"hookd documentation\",\"url\":\"$SITE_ORIGIN/\",\"description\":\"$desc\",\"inLanguage\":\"en\",\"potentialAction\":{\"@type\":\"SearchAction\",\"target\":{\"@type\":\"EntryPoint\",\"urlTemplate\":\"$SITE_ORIGIN/search/?q={search_term_string}\"},\"query-input\":\"required name=search_term_string\"}},{\"@type\":\"SoftwareApplication\",\"name\":\"hookd\",\"applicationCategory\":\"DeveloperApplication\",\"operatingSystem\":\"Linux, macOS, Windows\",\"softwareVersion\":\"$DOCS_VERSION\",\"url\":\"$SITE_ORIGIN/\",\"description\":\"$desc\",\"featureList\":[\"GitHub, Gitea, GitLab, Bitbucket, and generic HMAC webhook verification\",\"Durable SQLite pending spool and delivery deduplication\",\"Event patterns, payload when filters, and per-event conditions\",\"Shell commands and Podman/Systemd Quadlet deployment\",\"Capture, replay, health endpoints, Prometheus metrics, and OpenTelemetry\"],\"offers\":{\"@type\":\"Offer\",\"price\":\"0\",\"priceCurrency\":\"USD\"}}]}"
+}
+
+fn home_feature(num: str, title: str, body: str, href: str, more: str) -> str {
+    let out: str = std.text.with_capacity(768u64)
+    out.push("<a class=\"feature-card\" href=\"$href\"><span class=\"feature-num\" aria-hidden=\"true\">$num</span><h3>$title</h3><p>$body</p><span class=\"feature-more\">$more <span aria-hidden=\"true\">→</span></span></a>")
+    out
+}
+
+fn home_nav_group(group: NavGroup, specs: Vec<PageSpec>) -> str {
+    let out: str = std.text.with_capacity(2048u64)
+    out.push("<div class=\"map-card\"><p class=\"nav-label\">${escape_html(group.label)}</p><ul>")
+    for i in 0..group.slugs.len() {
+        let slug: str = group.slugs[i]
+        let title: str = page_title_for(slug, specs)
+        out.push("<li><a href=\"/docs/${escape_html(slug)}/\">${escape_html(title)} <span aria-hidden=\"true\">→</span></a></li>")
+    }
+    out.push("</ul></div>")
+    out
+}
+
+pub fn render_home(
+    specs: Vec<PageSpec>,
+    pages: Vec<BuiltPage>,
+    groups: Vec<NavGroup>,
+    urls: AssetUrls,
+) -> str {
+    let info: HeadInfo = HeadInfo {
+        title: "hookd — Webhooks in. Commands out. | Reference documentation",
+        description: "hookd is a small self-hosted webhook daemon that verifies Git webhooks and runs the shell commands or Podman Quadlets you configure. Reference docs, practical guides, and LLM-readable text.",
+        canonical: absolute("/"),
+        og_type: "website",
+        json_ld: home_json_ld(),
+        markdown_href: "",
+        robots: "index, follow, max-image-preview:large, max-snippet:-1",
+    }
+    let sample_rendered: Rendered = render_markdown("```yaml\nacme/storefront:\n  - name: deploy-main\n    event: push\n    when:\n      ref: refs/heads/main\n    concurrency: storefront-deploy\n    sh: ./scripts/deploy.sh\n```")
+
+    let out: str = std.text.with_capacity(42000u64)
+    out.push(render_head(info, urls))
+    out.push(render_header())
+    out.push(render_search_dialog())
+    out.push("<main id=\"main\" class=\"home\" tabindex=\"-1\">\n")
+
+    // Hero
+    out.push(r###"<section class="hero" aria-labelledby="hero-title">
+  <div class="hero-grid">
+    <div class="hero-copy">
+      <p class="eyebrow hero-eyebrow"><span class="pulse" aria-hidden="true"></span>hookd 0.1.0 · Reference documentation</p>
+      <h1 class="hero-title" id="hero-title"><span class="hero-line">Webhooks in.</span><span class="hero-line hero-red">Commands out.</span></h1>
+      <p class="hero-lead">hookd is a small self-hosted daemon that verifies Git webhooks and runs the shell commands or Podman Quadlets you configure. One binary. One YAML file. No pipeline required.</p>
+      <div class="hero-actions">
+        <a class="btn btn-primary btn-lg" href="/docs/quickstart/">Start the quick start <span aria-hidden="true">→</span></a>
+        <a class="btn btn-ghost btn-lg" href="/docs/concepts/">How hookd works</a>
+      </div>
+      <dl class="hero-facts">
+        <div><dt>Providers</dt><dd>GitHub, GitLab, Gitea, <br>Bitbucket, generic HMAC</dd></div>
+        <div><dt>Runs</dt><dd>POSIX shells, PowerShell, <br>Podman Quadlets</dd></div>
+        <div><dt>Keeps</dt><dd>Dedupe IDs, pending spool, <br>optional replays</dd></div>
+      </dl>
+    </div>
+    <div class="hero-console" aria-label="Example hookd delivery log">
+      <div class="console-top">
+        <span class="console-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+        <span class="console-title">hookd serve</span>
+        <span class="console-tag">POST /</span>
+      </div>
+      <div class="console-accepted"><span class="status-code">202</span><span class="status-word">Accepted</span><span class="status-meta">event=push · repo=acme/storefront</span></div>
+      <div class="ledger">
+        <div class="ledger-row"><span class="ledger-time">12:04:11</span><span class="ledger-event">push</span><span class="ledger-what">deploy-main</span><span class="ledger-result ok">restarted · 3.8s</span></div>
+        <div class="ledger-row"><span class="ledger-time">12:04:19</span><span class="ledger-event">issues.opened</span><span class="ledger-what">triage-issue</span><span class="ledger-result ok">ok · 0.4s</span></div>
+        <div class="ledger-row"><span class="ledger-time">12:05:02</span><span class="ledger-event">release.published</span><span class="ledger-what">release-stable</span><span class="ledger-result ok">notified · 0.2s</span></div>
+        <div class="ledger-row"><span class="ledger-time">12:05:17</span><span class="ledger-event">package.published</span><span class="ledger-what">roll-out-container</span><span class="ledger-result ok">restarted · 2.9s</span></div>
+        <div class="ledger-row dim"><span class="ledger-time">12:06:03</span><span class="ledger-event">release.published</span><span class="ledger-what">release-stable</span><span class="ledger-result skip">filtered · draft</span></div>
+      </div>
+      <div class="console-yaml"><span class="console-caption">hookd.yaml</span>"###)
+    out.push(sample_rendered.html)
+    out.push(r###"</div>
+      <div class="console-foot"><span><i aria-hidden="true"></i> signature verified</span><span><i aria-hidden="true"></i> spooled before 202</span><span><i aria-hidden="true"></i> runs async</span></div>
+    </div>
+  </div>
+</section>
+"###)
+
+    // Three moves
+    out.push(r###"<section class="home-section" aria-labelledby="moves-title">
+  <div class="section-head">
+    <p class="eyebrow">The model</p>
+    <h2 id="moves-title">The whole job in three moves.</h2>
+    <p class="section-lead">hookd stays deliberately small: accept a verified event, remember it safely, then do exactly what the config says.</p>
+  </div>
+  <ol class="moves">
+    <li class="move"><span class="move-num" aria-hidden="true">01</span><h3>Verify</h3><p>Detect GitHub, Gitea, GitLab, Bitbucket, or a generic HMAC sender. Check the signature or token over the raw body before parsing JSON. Configure <code>server.secret_env</code> and bad deliveries get a <code>401</code> with no side effects.</p><a href="/docs/providers/">Providers &amp; signatures <span aria-hidden="true">→</span></a></li>
+    <li class="move"><span class="move-num" aria-hidden="true">02</span><h3>Remember</h3><p>Claim the provider delivery id so retries do not repeat side effects, and write the accepted delivery to a durable SQLite spool beside the config before answering <code>202 Accepted</code>. A restart never loses accepted work silently.</p><a href="/docs/operations/#deduplication-and-the-sqlite-log">Durability &amp; dedupe <span aria-hidden="true">→</span></a></li>
+    <li class="move"><span class="move-num" aria-hidden="true">03</span><h3>Run</h3><p>Match the repository scope, event pattern, and <code>when</code> filters. Run matching shell commands or Podman Quadlets in order on background workers, with named concurrency groups, timeouts, structured logs, metrics, and graceful drain.</p><a href="/docs/commands/">Commands &amp; payloads <span aria-hidden="true">→</span></a></li>
+  </ol>
+</section>
+"###)
+
+    // Running example
+    out.push(r###"<section class="home-section example-section" aria-labelledby="example-title">
+  <div class="example-copy">
+    <p class="eyebrow">One running example</p>
+    <h2 id="example-title">Meet <code>acme/storefront</code>.</h2>
+    <p class="section-lead">Every guide extends the same small shop: a storefront repository on GitHub that deploys on a push to <code>main</code>, triages new issues, announces stable releases, and rolls out container images with a Podman Quadlet.</p>
+    <ul class="check-list">
+      <li><strong>Push to <code>main</code></strong> → run <code>scripts/deploy.sh</code> under the <code>storefront-deploy</code> lock.</li>
+      <li><strong>Issue opened or reopened</strong> → pass the raw payload to <code>triage-issue.sh</code>.</li>
+      <li><strong>Stable release published</strong> → ignore drafts and prereleases, then notify.</li>
+      <li><strong>Container package published</strong> → write <code>quadlets/storefront.container</code>, reload systemd, restart the service.</li>
+    </ul>
+    <div class="example-actions"><a class="btn btn-primary" href="/docs/quickstart/">Build it in the quick start <span aria-hidden="true">→</span></a><a class="btn btn-ghost" href="/docs/recipes/">See the complete config</a></div>
+  </div>
+  <div class="example-code">
+    <div class="code-label"><span>hookd.yaml</span><span>excerpt</span></div>
+"###)
+    out.push(sample_rendered.html)
+    out.push("  </div>\n</section>\n")
+
+    // Features
+    out.push("<section class=\"home-section\" aria-labelledby=\"features-title\"><div class=\"section-head\"><p class=\"eyebrow\">What is inside</p><h2 id=\"features-title\">Small daemon. Serious edges covered.</h2><p class=\"section-lead\">Enough operational rigor for a host that real deployments depend on, without turning into a workflow engine.</p></div><div class=\"feature-grid\">")
+    out.push(home_feature("01", "Provider-aware verification", "GitHub <code>X-Hub-Signature-256</code>, Gitea hex HMAC, GitLab tokens and Standard Webhooks, Bitbucket, and generic HMAC — all in constant time.", "/docs/providers/", "Providers"))
+    out.push(home_feature("02", "Filters that read like config", "Match events by name, action, wildcard, or per-event <code>when</code> trees over payload fields. Drafts, tags, and package types are just fields.", "/docs/events/", "Events & filters"))
+    out.push(home_feature("03", "Durable before accepted", "A verified delivery is claimed and spooled in SQLite before <code>202</code>. Startup recovery applies <code>skip</code> or <code>run</code> per command.", "/docs/operations/#recover-pending-deliveries-on-start", "Pending recovery"))
+    out.push(home_feature("04", "At-most-once delivery ids", "Provider delivery ids are remembered for 30 days. Redeliveries answer <code>200</code> with <code>duplicate: true</code> and run nothing.", "/docs/operations/#deduplication-and-the-sqlite-log", "Deduplication"))
+    out.push(home_feature("05", "Named concurrency groups", "Commands sharing a group serialize across deliveries and repositories. Different groups still run in parallel up to <code>server.workers</code>.", "/docs/commands/#control-concurrency", "Concurrency"))
+    out.push(home_feature("06", "Quadlets, not shell glue", "Write a Podman Quadlet, reload systemd, and start or restart the generated service — inline or from a unit file, root or rootless.", "/docs/quadlets/", "Podman Quadlets"))
+    out.push(home_feature("07", "Capture, inspect, replay", "Opt in to storing real payloads in SQLite with an ISO 8601 retention window. List failures, then replay a delivery with the current config.", "/docs/operations/#capture-and-replay-deliveries", "Capture & replay"))
+    out.push(home_feature("08", "Health, metrics, traces", "Loopback-friendly liveness and readiness probes, opt-in Prometheus metrics, structured JSON logs, and OTLP traces and metrics.", "/docs/operations/", "Observability"))
+    out.push(home_feature("09", "Reload without dropping traffic", "<code>SIGHUP</code> validates and atomically swaps the config. Listener settings stay put; invalid reloads keep the last good config.", "/docs/operations/#reload-configuration-with-sighup", "Hot reload"))
+    out.push("</div></section>\n")
+
+    // Docs map
+    out.push("<section class=\"home-section map-section\" aria-labelledby=\"map-title\"><div class=\"section-head\"><p class=\"eyebrow\">Documentation map</p><h2 id=\"map-title\">Read it in the order that fits.</h2><p class=\"section-lead\">Humans can start at the top and work down. LLMs can take the index or the whole manual in one request.</p></div><div class=\"map-grid\">")
+    for gi in 0..groups.len() {
+        out.push(home_nav_group(groups[gi], specs))
+    }
+    out.push(r###"<div class="map-card map-card-llm"><p class="nav-label">Machine-readable</p><ul>
+      <li><a href="/llms.txt"><code>/llms.txt</code> <span aria-hidden="true">→</span></a></li>
+      <li><a href="/llms-full.txt"><code>/llms-full.txt</code> <span aria-hidden="true">→</span></a></li>
+      <li><a href="/docs/for-llms/">Guide for LLMs <span aria-hidden="true">→</span></a></li>
+      <li><a href="/sitemap.xml"><code>/sitemap.xml</code> <span aria-hidden="true">→</span></a></li>
+    </ul></div></div></section>
+"###)
+
+    // LLM strip
+    out.push(r###"<section class="home-section llm-home" aria-labelledby="llm-title">
+  <div class="llm-home-copy">
+    <p class="eyebrow">Humans first, LLMs next</p>
+    <h2 id="llm-title">Your agent can read the same docs.</h2>
+    <p>Every page is server-rendered HTML with semantic headings and a canonical URL. The same source also produces raw Markdown, a compact index, and one complete plain-text manual so coding agents do not have to scrape the UI.</p>
+  </div>
+  <div class="llm-home-links">
+    <a href="/llms.txt"><span>Index</span><code>/llms.txt</code></a>
+    <a href="/llms-full.txt"><span>Full manual</span><code>/llms-full.txt</code></a>
+    <a href="/docs/quickstart.md"><span>One page</span><code>/docs/&lt;slug&gt;.md</code></a>
+  </div>
+</section>
+</main>
+"###)
+    out.push(render_footer())
+    out.push("</body>\n</html>\n")
+    out
+}

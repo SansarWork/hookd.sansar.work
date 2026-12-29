@@ -1,0 +1,422 @@
+/// Shared HTML templates for documentation pages, the docs index, search, and 404.
+namespace hookd.docs
+
+pub struct HeadInfo {
+    pub title: str
+    pub description: str
+    pub canonical: str
+    pub og_type: str
+    pub json_ld: str
+    pub markdown_href: str
+    pub robots: str
+}
+
+pub fn json_escape(s: str) -> str {
+    let a = s.replace("\\", "\\\\")
+    let b = a.replace("\"", "\\\"")
+    let c = b.replace("\n", "\\n")
+    let d = c.replace("\r", "\\r")
+    let e = d.replace("\t", "\\t")
+    let f = e.replace("<", "\\u003c")
+    let g = f.replace(">", "\\u003e")
+    g.replace("&", "\\u0026")
+}
+
+pub fn absolute(path: str) -> str {
+    "${SITE_ORIGIN}${path}"
+}
+
+pub fn brand_mark() -> str {
+    r###"<svg class="brand-mark" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><rect x="3" y="3" width="58" height="58" rx="11" fill="#dc1f3a"/><path d="M15 21h19a10 10 0 0 1 10 10v13" fill="none" stroke="#fff6ee" stroke-width="6" stroke-linecap="square"/><path d="M35 37l9 10 9-10" fill="none" stroke="#fff6ee" stroke-width="6" stroke-linecap="square" stroke-linejoin="miter"/><circle cx="15" cy="21" r="5" fill="#fff6ee"/></svg>"###
+}
+
+pub fn render_head(info: HeadInfo, urls: AssetUrls) -> str {
+    let out: str = std.text.with_capacity(4096u64)
+    out.push("<!doctype html>\n<html lang=\"en\">\n<head>\n")
+    out.push("<meta charset=\"utf-8\">\n")
+    out.push("<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n")
+    out.push("<title>${escape_html(info.title)}</title>\n")
+    out.push("<meta name=\"description\" content=\"${escape_html(info.description)}\">\n")
+    if info.robots.len() > 0u64 {
+        out.push("<meta name=\"robots\" content=\"${escape_html(info.robots)}\">\n")
+    }
+    if info.canonical.len() > 0u64 {
+        out.push("<link rel=\"canonical\" href=\"${escape_html(info.canonical)}\">\n")
+    }
+    out.push("<meta name=\"theme-color\" content=\"#090909\">\n")
+    out.push("<meta name=\"color-scheme\" content=\"dark\">\n")
+    out.push("<meta name=\"generator\" content=\"Blood\">\n")
+    out.push("<link rel=\"icon\" href=\"${escape_html(urls.favicon)}\" type=\"image/svg+xml\">\n")
+    out.push("<link rel=\"apple-touch-icon\" href=\"${escape_html(urls.icon_180)}\">\n")
+    out.push("<link rel=\"manifest\" href=\"/site.webmanifest\">\n")
+    out.push("<link rel=\"preload\" href=\"${escape_html(urls.font_anton)}\" as=\"font\" type=\"font/woff2\" crossorigin>\n")
+    out.push("<link rel=\"stylesheet\" href=\"${escape_html(urls.css)}\">\n")
+    out.push("<link rel=\"alternate\" type=\"text/plain\" title=\"LLM documentation index\" href=\"/llms.txt\">\n")
+    if info.markdown_href.len() > 0u64 {
+        out.push("<link rel=\"alternate\" type=\"text/markdown\" title=\"Markdown source\" href=\"${escape_html(info.markdown_href)}\">\n")
+    }
+    out.push("<meta property=\"og:type\" content=\"${escape_html(info.og_type)}\">\n")
+    out.push("<meta property=\"og:site_name\" content=\"hookd documentation\">\n")
+    out.push("<meta property=\"og:title\" content=\"${escape_html(info.title)}\">\n")
+    out.push("<meta property=\"og:description\" content=\"${escape_html(info.description)}\">\n")
+    out.push("<meta property=\"og:url\" content=\"${escape_html(info.canonical)}\">\n")
+    out.push("<meta property=\"og:image\" content=\"${escape_html(absolute(urls.og))}\">\n")
+    out.push("<meta property=\"og:image:width\" content=\"1200\">\n")
+    out.push("<meta property=\"og:image:height\" content=\"630\">\n")
+    out.push("<meta property=\"og:image:alt\" content=\"hookd — Webhooks in. Commands out.\">\n")
+    out.push("<meta name=\"twitter:card\" content=\"summary_large_image\">\n")
+    out.push("<meta name=\"twitter:title\" content=\"${escape_html(info.title)}\">\n")
+    out.push("<meta name=\"twitter:description\" content=\"${escape_html(info.description)}\">\n")
+    out.push("<meta name=\"twitter:image\" content=\"${escape_html(absolute(urls.og))}\">\n")
+    if info.json_ld.len() > 0u64 {
+        out.push("<script type=\"application/ld+json\">")
+        out.push(info.json_ld)
+        out.push("</script>\n")
+    }
+    out.push("<script src=\"${escape_html(urls.js)}\" defer></script>\n")
+    out.push("</head>\n<body>\n")
+    out
+}
+
+pub fn render_header() -> str {
+    r###"<a class="skip-link" href="#main">Skip to content</a>
+<header class="site-header">
+  <div class="header-inner">
+    <a class="brand" href="/" aria-label="hookd documentation home"><svg class="brand-mark" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><rect x="3" y="3" width="58" height="58" rx="11" fill="#dc1f3a"/><path d="M15 21h19a10 10 0 0 1 10 10v13" fill="none" stroke="#fff6ee" stroke-width="6" stroke-linecap="square"/><path d="M35 37l9 10 9-10" fill="none" stroke="#fff6ee" stroke-width="6" stroke-linecap="square" stroke-linejoin="miter"/><circle cx="15" cy="21" r="5" fill="#fff6ee"/></svg><span class="brand-word">hookd</span><span class="brand-slash" aria-hidden="true">/</span><span class="brand-sub">docs</span></a>
+    <nav class="top-nav" aria-label="Primary">
+      <a href="/docs/">Documentation</a>
+      <a href="/docs/cli/">CLI</a>
+      <a href="/docs/for-llms/">For LLMs</a>
+      <a class="top-nav-out" href="https://blood-lang.org/" rel="noopener">Blood <span aria-hidden="true">↗</span></a>
+    </nav>
+    <a class="search-trigger" href="/search/" data-search-open aria-label="Search documentation">
+      <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg>
+      <span class="search-label">Search docs</span>
+      <kbd>/</kbd>
+    </a>
+  </div>
+</header>
+"###
+}
+
+pub fn render_search_dialog() -> str {
+    r###"<dialog class="search-dialog" id="search-dialog" aria-labelledby="search-dialog-title">
+  <div class="search-panel">
+    <h2 class="sr-only" id="search-dialog-title">Search documentation</h2>
+    <form class="search-form" id="search-form" action="/search/" method="get" role="search">
+      <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg>
+      <label class="sr-only" for="search-input">Search documentation</label>
+      <input id="search-input" name="q" type="search" placeholder="Search hookd docs…" autocomplete="off" autocapitalize="off" spellcheck="false" role="combobox" aria-expanded="false" aria-controls="search-results" aria-autocomplete="list">
+      <button class="search-submit" type="submit">Search</button>
+      <button class="search-esc" type="button" data-search-close aria-label="Close search"><kbd>Esc</kbd></button>
+    </form>
+    <p class="search-status" id="search-status" aria-live="polite">Type to search guides, references, and event filters.</p>
+    <ul class="search-results" id="search-results" role="listbox" aria-label="Search results"></ul>
+    <div class="search-hints" id="search-hints">
+      <span><kbd>↑</kbd><kbd>↓</kbd> navigate</span>
+      <span><kbd>Enter</kbd> open</span>
+      <span><kbd>Esc</kbd> close</span>
+      <a href="/search/">Open full search page</a>
+    </div>
+  </div>
+</dialog>
+"###
+}
+
+pub fn render_footer() -> str {
+    let out: str = std.text.with_capacity(2048u64)
+    out.push("<footer class=\"site-footer\"><div class=\"footer-inner\"><div class=\"footer-brand\">")
+    out.push("<a class=\"brand brand-small\" href=\"/\" aria-label=\"hookd documentation home\">")
+    out.push(brand_mark())
+    out.push("<span class=\"brand-word\">hookd</span><span class=\"brand-slash\" aria-hidden=\"true\">/</span><span class=\"brand-sub\">docs</span></a>")
+    out.push("<p>Reference documentation for hookd ${DOCS_VERSION}. Server-rendered in Blood, readable without JavaScript, and friendly to language models.</p></div>")
+    out.push("<div class=\"footer-cols\"><div><h2>Start here</h2><ul><li><a href=\"/docs/quickstart/\">Quick start</a></li><li><a href=\"/docs/concepts/\">How hookd works</a></li><li><a href=\"/docs/recipes/\">Complete example</a></li><li><a href=\"/docs/cli/\">CLI reference</a></li></ul></div>")
+    out.push("<div><h2>For machines</h2><ul><li><a href=\"/llms.txt\">llms.txt</a></li><li><a href=\"/llms-full.txt\">llms-full.txt</a></li><li><a href=\"/docs/for-llms/\">Guide for LLMs</a></li><li><a href=\"/sitemap.xml\">sitemap.xml</a></li></ul></div>")
+    out.push("<div><h2>Reference</h2><ul><li><a href=\"/docs/configuration-reference/\">Configuration</a></li><li><a href=\"/docs/providers/\">Providers</a></li><li><a href=\"/docs/diagnostics/\">Diagnostics</a></li><li><a href=\"/docs/events/\">Events &amp; filters</a></li></ul></div></div>")
+    out.push("<div class=\"footer-base\"><p>© 2026 hookd documentation · v${DOCS_VERSION}</p><p><a href=\"https://blood-lang.org/\" rel=\"noopener\">Built in Blood <span aria-hidden=\"true\">↗</span></a></p></div></div></footer>\n")
+    out
+}
+
+fn find_spec(slug: str, specs: Vec<PageSpec>) -> Option<PageSpec> {
+    for s in specs {
+        if s.slug == slug {
+            return .Some(PageSpec {
+                slug: s.slug.clone(),
+                title: s.title.clone(),
+                description: s.description.clone(),
+                kicker: s.kicker.clone(),
+                body: "",
+            })
+        }
+    }
+    .None
+}
+
+pub fn page_title_for(slug: str, specs: Vec<PageSpec>) -> str {
+    match find_spec(slug, specs) {
+        .Some(s) => s.title,
+        .None => slug.clone(),
+    }
+}
+
+pub fn render_sidebar_nav(current: str, specs: Vec<PageSpec>, groups: Vec<NavGroup>) -> str {
+    let out: str = std.text.with_capacity(4096u64)
+    out.push("<nav class=\"sidebar-nav\" aria-label=\"Documentation\">")
+    for gi in 0..groups.len() {
+        let group = groups[gi]
+        let num: u64 = gi + 1u64
+        out.push("<div class=\"nav-group\"><p class=\"nav-label\"><span class=\"nav-num\" aria-hidden=\"true\">0$num</span>${escape_html(group.label)}</p><ul>")
+        for si in 0..group.slugs.len() {
+            let slug: str = group.slugs[si]
+            let title: str = page_title_for(slug, specs)
+            out.push("<li><a class=\"nav-link\" href=\"/docs/${escape_html(slug)}/\"")
+            if slug == current {
+                out.push(" aria-current=\"page\"")
+            }
+            out.push(">${escape_html(title)}</a></li>")
+        }
+        out.push("</ul></div>")
+    }
+    out.push("</nav>")
+    out
+}
+
+pub fn render_mobile_nav(current: str, specs: Vec<PageSpec>, groups: Vec<NavGroup>) -> str {
+    let current_title: str = page_title_for(current, specs)
+    let out: str = std.text.with_capacity(4096u64)
+    out.push("<details class=\"mobile-nav\"><summary><span class=\"mobile-nav-label\">Docs menu</span><span class=\"mobile-nav-current\">${escape_html(current_title)}</span></summary><div class=\"mobile-nav-body\">")
+    out.push(render_sidebar_nav(current, specs, groups))
+    out.push("</div></details>\n")
+    out
+}
+
+pub fn render_toc(headings: Vec<Heading>, slug: str) -> str {
+    if headings.is_empty() {
+        return ""
+    }
+    let out: str = std.text.with_capacity(2048u64)
+    out.push("<aside class=\"doc-toc\" aria-label=\"On this page\"><div class=\"toc-inner\"><p class=\"toc-label\">On this page</p><nav aria-label=\"Table of contents\"><ol>")
+    for h in headings {
+        out.push("<li><a href=\"#${escape_html(h.id)}\">${escape_html(h.text)}</a></li>")
+    }
+    out.push("</ol></nav><div class=\"toc-foot\"><a href=\"/docs/${escape_html(slug)}.md\">Markdown source</a><a href=\"/docs/for-llms/\">For LLMs</a></div></div></aside>")
+    out
+}
+
+pub fn doc_json_ld(spec: PageSpec, canonical: str) -> str {
+    let t: str = json_escape(spec.title)
+    let d: str = json_escape(spec.description)
+    "{\"@context\":\"https://schema.org\",\"@graph\":[{\"@type\":\"TechArticle\",\"headline\":\"$t\",\"description\":\"$d\",\"url\":\"$canonical\",\"mainEntityOfPage\":{\"@type\":\"WebPage\",\"@id\":\"$canonical\"},\"datePublished\":\"$DOCS_DATE\",\"dateModified\":\"$DOCS_DATE\",\"inLanguage\":\"en\",\"proficiencyLevel\":\"Beginner\",\"dependencies\":\"hookd $DOCS_VERSION\",\"isPartOf\":{\"@type\":\"WebSite\",\"name\":\"hookd documentation\",\"url\":\"$SITE_ORIGIN/\"},\"author\":{\"@type\":\"Organization\",\"name\":\"hookd documentation\"}},{\"@type\":\"BreadcrumbList\",\"itemListElement\":[{\"@type\":\"ListItem\",\"position\":1,\"name\":\"Home\",\"item\":\"$SITE_ORIGIN/\"},{\"@type\":\"ListItem\",\"position\":2,\"name\":\"Documentation\",\"item\":\"$SITE_ORIGIN/docs/\"},{\"@type\":\"ListItem\",\"position\":3,\"name\":\"$t\",\"item\":\"$canonical\"}]}]}"
+}
+
+pub fn docs_index_json_ld() -> str {
+    let canonical: str = absolute("/docs/")
+    "{\"@context\":\"https://schema.org\",\"@graph\":[{\"@type\":\"CollectionPage\",\"name\":\"hookd documentation\",\"description\":\"Reference documentation, guides, and runnable examples for the hookd webhook runner.\",\"url\":\"$canonical\",\"inLanguage\":\"en\",\"isPartOf\":{\"@type\":\"WebSite\",\"name\":\"hookd documentation\",\"url\":\"$SITE_ORIGIN/\"}},{\"@type\":\"BreadcrumbList\",\"itemListElement\":[{\"@type\":\"ListItem\",\"position\":1,\"name\":\"Home\",\"item\":\"$SITE_ORIGIN/\"},{\"@type\":\"ListItem\",\"position\":2,\"name\":\"Documentation\",\"item\":\"$canonical\"}]}]}"
+}
+
+pub fn render_pager(prev_slug: str, prev_title: str, next_slug: str, next_title: str) -> str {
+    if prev_slug.is_empty() && next_slug.is_empty() {
+        return ""
+    }
+    let out: str = std.text.with_capacity(1024u64)
+    out.push("<nav class=\"pager\" aria-label=\"Previous and next pages\">")
+    if prev_slug.len() > 0u64 {
+        out.push("<a class=\"pager-link pager-prev\" href=\"/docs/${escape_html(prev_slug)}/\"><span class=\"pager-dir\">← Previous</span><span class=\"pager-title\">${escape_html(prev_title)}</span></a>")
+    } else {
+        out.push("<span></span>")
+    }
+    if next_slug.len() > 0u64 {
+        out.push("<a class=\"pager-link pager-next\" href=\"/docs/${escape_html(next_slug)}/\"><span class=\"pager-dir\">Next →</span><span class=\"pager-title\">${escape_html(next_title)}</span></a>")
+    }
+    out.push("</nav>\n")
+    out
+}
+
+pub fn render_doc_page(
+    spec: PageSpec,
+    body_html: str,
+    headings: Vec<Heading>,
+    minutes: u64,
+    prev_slug: str,
+    prev_title: str,
+    next_slug: str,
+    next_title: str,
+    specs: Vec<PageSpec>,
+    groups: Vec<NavGroup>,
+    urls: AssetUrls,
+) -> str {
+    let canonical: str = absolute("/docs/${spec.slug}/")
+    let ld: str = doc_json_ld(spec, canonical)
+    let info: HeadInfo = HeadInfo {
+        title: "${spec.title} — hookd documentation",
+        description: spec.description.clone(),
+        canonical: canonical.clone(),
+        og_type: "article",
+        json_ld: ld,
+        markdown_href: "/docs/${spec.slug}.md",
+        robots: "index, follow, max-image-preview:large, max-snippet:-1",
+    }
+    let out: str = std.text.with_capacity(24000u64)
+    out.push(render_head(info, urls))
+    out.push(render_header())
+    out.push(render_search_dialog())
+    out.push("<div class=\"doc-shell\">")
+    out.push("<aside class=\"doc-sidebar\"><div class=\"sidebar-inner\">")
+    out.push(render_sidebar_nav(spec.slug, specs, groups))
+    out.push("<div class=\"sidebar-foot\"><a href=\"/llms.txt\">llms.txt</a><span aria-hidden=\"true\">·</span><a href=\"/llms-full.txt\">llms-full.txt</a></div>")
+    out.push("</div></aside>")
+    out.push("<div class=\"doc-main\">")
+    out.push(render_mobile_nav(spec.slug, specs, groups))
+    out.push("<main id=\"main\" class=\"doc-content\" tabindex=\"-1\"><article class=\"prose\">")
+    out.push("<nav class=\"crumbs\" aria-label=\"Breadcrumb\"><ol><li><a href=\"/\">Home</a></li><li><a href=\"/docs/\">Docs</a></li><li aria-current=\"page\">${escape_html(spec.title)}</li></ol></nav>")
+    out.push("<p class=\"eyebrow\">${escape_html(spec.kicker)}</p>")
+    out.push("<h1>${escape_html(spec.title)}</h1>")
+    out.push("<p class=\"page-lead\">${escape_html(spec.description)}</p>")
+    out.push("<div class=\"page-meta\"><span>hookd ${DOCS_VERSION}</span><span>${minutes} min read</span><a href=\"/docs/${escape_html(spec.slug)}.md\">Markdown source</a></div>")
+    out.push(body_html)
+    out.push("</article>")
+    out.push(render_pager(prev_slug, prev_title, next_slug, next_title))
+    out.push("<div class=\"article-foot\"><p>This page is also available as <a href=\"/docs/${escape_html(spec.slug)}.md\">Markdown</a>. The complete documentation is in <a href=\"/llms-full.txt\">llms-full.txt</a>.</p></div>")
+    out.push("</main></div>")
+    out.push(render_toc(headings, spec.slug))
+    out.push("</div>\n")
+    out.push(render_footer())
+    out.push("</body>\n</html>\n")
+    out
+}
+
+fn find_built(slug: str, pages: Vec<BuiltPage>) -> Option<BuiltPage> {
+    for p in pages {
+        if p.slug == slug {
+            return .Some(BuiltPage {
+                slug: p.slug.clone(),
+                title: p.title.clone(),
+                description: p.description.clone(),
+                kicker: p.kicker.clone(),
+                body_html: "",
+                markdown: "",
+                headings: [],
+                read_minutes: p.read_minutes,
+                words: p.words,
+                prev_slug: "",
+                prev_title: "",
+                next_slug: "",
+                next_title: "",
+                encoded: Encoded { text: "", gz: [], etag: "" },
+                csp: "",
+            })
+        }
+    }
+    .None
+}
+
+pub fn render_docs_index(
+    specs: Vec<PageSpec>,
+    pages: Vec<BuiltPage>,
+    groups: Vec<NavGroup>,
+    urls: AssetUrls,
+) -> str {
+    let canonical: str = absolute("/docs/")
+    let info: HeadInfo = HeadInfo {
+        title: "Documentation — hookd",
+        description: "Every hookd guide and reference page, organized from first webhook to production operations, plus machine-readable documentation for LLMs.",
+        canonical,
+        og_type: "website",
+        json_ld: docs_index_json_ld(),
+        markdown_href: "",
+        robots: "index, follow, max-image-preview:large",
+    }
+    let out: str = std.text.with_capacity(24000u64)
+    out.push(render_head(info, urls))
+    out.push(render_header())
+    out.push(render_search_dialog())
+    out.push("<main id=\"main\" class=\"index-shell\" tabindex=\"-1\">")
+    out.push("<header class=\"index-head\"><p class=\"eyebrow\">Documentation</p><h1>One running example.<br><span>Every hookd feature.</span></h1><p class=\"index-lead\">Start with the quick start, then follow Acme&rsquo;s <code>acme/storefront</code> repository from its first simulated webhook to a production deployment with Podman Quadlets, capture/replay, metrics, and graceful reloads.</p><div class=\"index-actions\"><a class=\"btn btn-primary\" href=\"/docs/quickstart/\">Start the quick start <span aria-hidden=\"true\">→</span></a><a class=\"btn btn-ghost\" href=\"/docs/for-llms/\">Documentation for LLMs</a></div></header>")
+    for gi in 0..groups.len() {
+        let group = groups[gi]
+        let num: u64 = gi + 1u64
+        out.push("<section class=\"index-group\" aria-labelledby=\"group-$num\"><header class=\"group-head\"><span class=\"group-num\" aria-hidden=\"true\">0$num</span><div><h2 id=\"group-$num\">${escape_html(group.label)}</h2><p>${escape_html(group.blurb)}</p></div></header><div class=\"card-grid\">")
+        for si in 0..group.slugs.len() {
+            let slug: str = group.slugs[si]
+            match find_spec(slug, specs) {
+                .Some(spec) => {
+                    let mins: u64 = match find_built(slug, pages) {
+                        .Some(p) => p.read_minutes,
+                        .None => 1u64,
+                    }
+                    out.push("<a class=\"doc-card\" href=\"/docs/${escape_html(slug)}/\"><p class=\"card-meta\"><span>${escape_html(group.label)}</span><span>${mins} min</span></p><h3>${escape_html(spec.title)}</h3><p>${escape_html(spec.description)}</p><span class=\"card-more\">Read <span aria-hidden=\"true\">→</span></span></a>")
+                },
+                .None => {},
+            }
+        }
+        out.push("</div></section>")
+    }
+    out.push("<section class=\"index-group index-llm\" aria-labelledby=\"group-llm\"><div class=\"llm-strip\"><div><p class=\"eyebrow\">For machines</p><h2 id=\"group-llm\">Give your LLM the whole manual.</h2><p><code>/llms.txt</code> is a compact index. <code>/llms-full.txt</code> is every page as Markdown, generated from the same source as this site. Each page is also served as <code>/docs/&lt;slug&gt;.md</code>.</p></div><div class=\"llm-actions\"><a class=\"path-chip\" href=\"/llms.txt\">/llms.txt</a><a class=\"path-chip\" href=\"/llms-full.txt\">/llms-full.txt</a><a class=\"btn btn-ghost\" href=\"/docs/for-llms/\">Read the LLM guide</a></div></div></section>")
+    out.push("</main>\n")
+    out.push(render_footer())
+    out.push("</body>\n</html>\n")
+    out
+}
+
+pub fn render_search_page(q: str, hits: Vec<SearchHit>, urls: AssetUrls) -> str {
+    let info: HeadInfo = HeadInfo {
+        title: "Search — hookd documentation",
+        description: "Search the hookd documentation by title, section, and body text with fuzzy ranking across guides and reference pages.",
+        canonical: absolute("/search/"),
+        og_type: "website",
+        json_ld: "",
+        markdown_href: "",
+        robots: "noindex, follow",
+    }
+    let out: str = std.text.with_capacity(16000u64)
+    out.push(render_head(info, urls))
+    out.push(render_header())
+    out.push(render_search_dialog())
+    out.push("<main id=\"main\" class=\"simple-shell\" tabindex=\"-1\"><div class=\"simple-page\">")
+    out.push("<p class=\"eyebrow\">Search</p><h1>Search the documentation</h1>")
+    out.push("<form class=\"page-search\" action=\"/search/\" method=\"get\" role=\"search\"><label class=\"sr-only\" for=\"page-search-input\">Search documentation</label><input id=\"page-search-input\" name=\"q\" type=\"search\" value=\"${escape_html(q)}\" placeholder=\"Try: quadlet, when, replay, HOOKD_PAYLOAD_PATH\" autocomplete=\"off\" spellcheck=\"false\"><button class=\"btn btn-primary\" type=\"submit\">Search</button></form>")
+    if q.len() > 0u64 {
+        out.push("<p class=\"search-summary\" role=\"status\">${hits.len()} result(s) for &ldquo;${escape_html(q)}&rdquo;.</p>")
+        if hits.is_empty() {
+            out.push("<div class=\"empty-state\"><p>No page matched every word in that query.</p><p>Try fewer words, a shorter prefix, or start from the <a href=\"/docs/\">documentation index</a>.</p></div>")
+        } else {
+            out.push("<ol class=\"search-page-results\">")
+            for h in hits {
+                out.push("<li class=\"result-card\"><p class=\"result-section\">${escape_html(h.section)}</p><h2><a href=\"${escape_html(h.url)}\">${escape_html(h.title)}</a></h2><p>${escape_html(h.snippet)}</p><p class=\"result-url\">${escape_html(h.url)}</p></li>")
+            }
+            out.push("</ol>")
+        }
+    } else {
+        out.push("<p class=\"search-summary\">Search titles, headings, and body text. All words in a query must match; partial words and typos are ranked fuzzily.</p>")
+        out.push("<h2 class=\"search-suggest-title\">Popular starting points</h2><div class=\"card-grid card-grid-2\">")
+        out.push("<a class=\"doc-card\" href=\"/docs/quickstart/\"><p class=\"card-meta\"><span>Start here</span></p><h3>Quick start</h3><p>Go from an empty directory to a working hookd deployment for acme/storefront.</p><span class=\"card-more\">Read <span aria-hidden=\"true\">→</span></span></a>")
+        out.push("<a class=\"doc-card\" href=\"/docs/configuration/\"><p class=\"card-meta\"><span>Guides</span></p><h3>Configure hookd</h3><p>Server settings, repository scopes, commands, and validation.</p><span class=\"card-more\">Read <span aria-hidden=\"true\">→</span></span></a>")
+        out.push("<a class=\"doc-card\" href=\"/docs/events/\"><p class=\"card-meta\"><span>Guides</span></p><h3>Events and filters</h3><p>Match push, issues, releases, packages, and payload fields with when.</p><span class=\"card-more\">Read <span aria-hidden=\"true\">→</span></span></a>")
+        out.push("<a class=\"doc-card\" href=\"/docs/recipes/\"><p class=\"card-meta\"><span>Guides</span></p><h3>Complete storefront example</h3><p>The finished configuration, Quadlet unit, scripts, and test fixtures.</p><span class=\"card-more\">Read <span aria-hidden=\"true\">→</span></span></a>")
+        out.push("</div>")
+    }
+    out.push("</div></main>\n")
+    out.push(render_footer())
+    out.push("</body>\n</html>\n")
+    out
+}
+
+pub fn render_not_found(urls: AssetUrls) -> str {
+    let info: HeadInfo = HeadInfo {
+        title: "Page not found — hookd documentation",
+        description: "That page does not exist in the hookd documentation.",
+        canonical: "",
+        og_type: "website",
+        json_ld: "",
+        markdown_href: "",
+        robots: "noindex, follow",
+    }
+    let out: str = std.text.with_capacity(8000u64)
+    out.push(render_head(info, urls))
+    out.push(render_header())
+    out.push(render_search_dialog())
+    out.push("<main id=\"main\" class=\"simple-shell\" tabindex=\"-1\"><div class=\"simple-page notfound\"><p class=\"eyebrow\">404 / Delivery dropped</p><h1>That page is not on the route.</h1><p class=\"page-lead\">The URL does not match any documentation page. Check the link, or search the docs below.</p><form class=\"page-search\" action=\"/search/\" method=\"get\" role=\"search\"><label class=\"sr-only\" for=\"nf-search\">Search documentation</label><input id=\"nf-search\" name=\"q\" type=\"search\" placeholder=\"Search hookd docs…\" autocomplete=\"off\"><button class=\"btn btn-primary\" type=\"submit\">Search</button></form><div class=\"index-actions\"><a class=\"btn btn-ghost\" href=\"/docs/\">Documentation index</a><a class=\"btn btn-ghost\" href=\"/\">Home</a><a class=\"btn btn-ghost\" href=\"/docs/quickstart/\">Quick start</a></div></div></main>\n")
+    out.push(render_footer())
+    out.push("</body>\n</html>\n")
+    out
+}

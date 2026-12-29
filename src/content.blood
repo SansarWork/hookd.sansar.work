@@ -1,0 +1,50 @@
+/// Documentation catalog: every page in reading order and the navigation groups.
+namespace hookd.docs
+
+pub fn all_pages() -> Vec<PageSpec> {
+    let pages: Vec<PageSpec> = []
+    for p in move start_pages() {
+        pages.push(p)
+    }
+    for p in move guide_pages_a() {
+        pages.push(p)
+    }
+    for p in move guide_pages_b() {
+        pages.push(p)
+    }
+    let cli: Vec<PageSpec> = reference_cli_pages()
+    let cfg: Vec<PageSpec> = reference_config_pages()
+    pages.push(cli[0].clone())
+    pages.push(cfg[0].clone())
+    pages.push(cfg[1].clone())
+    pages.push(cli[1].clone())
+    for p in move llm_pages() {
+        pages.push(p)
+    }
+    pages
+}
+
+pub fn nav_groups() -> Vec<NavGroup> {
+    [
+        NavGroup {
+            label: "Start here",
+            blurb: "Build the listener, understand the delivery model, and get one simulated event passing.",
+            slugs: ["quickstart", "installation", "concepts"],
+        },
+        NavGroup {
+            label: "Guides",
+            blurb: "Grow the acme/storefront setup from a short config into a production deployment with scripts, Quadlets, and observability.",
+            slugs: ["configuration", "events", "commands", "quadlets", "deployment", "operations", "recipes"],
+        },
+        NavGroup {
+            label: "Reference",
+            blurb: "Exact CLI options, field defaults, provider headers, and diagnostic codes when you need to look something up.",
+            slugs: ["cli", "configuration-reference", "providers", "diagnostics"],
+        },
+        NavGroup {
+            label: "For LLMs",
+            blurb: "How agents should fetch, search, and cite this documentation.",
+            slugs: ["for-llms"],
+        },
+    ]
+}

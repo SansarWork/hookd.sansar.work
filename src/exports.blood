@@ -1,0 +1,91 @@
+/// Machine-readable outputs: per-page Markdown, llms.txt, llms-full.txt, sitemap, robots, webmanifest.
+namespace hookd.docs
+
+pub fn page_markdown(p: BuiltPage) -> str {
+    let out: str = std.text.with_capacity(p.markdown.len() + 256u64)
+    out.push("# ${p.title}\n\n")
+    out.push("> ${p.description}\n\n")
+    out.push("<!-- canonical: ${SITE_ORIGIN}/docs/${p.slug}/ · hookd ${DOCS_VERSION} -->\n\n")
+    out.push(p.markdown)
+    out
+}
+
+pub fn build_llms_txt(pages: Vec<BuiltPage>, groups: Vec<NavGroup>) -> str {
+    let out: str = std.text.with_capacity(8192u64)
+    out.push("# hookd\n\n")
+    out.push("> hookd is a small self-hosted CLI daemon that receives webhooks from GitHub, Gitea, GitLab, Bitbucket, and generic HMAC senders, verifies them, and runs the shell commands or Podman/Systemd Quadlets you configure. It answers `202 Accepted` only after deduplicating and durably spooling a verified delivery.\n\n")
+    out.push("Hookd ${DOCS_VERSION} speaks plain HTTP by design and is meant to sit behind a TLS-terminating reverse proxy. This site is both the human reference and the source for LLM-readable text; all examples follow one running example, the `acme/storefront` repository.\n\n")
+    for gi in 0..groups.len() {
+        let group = groups[gi]
+        out.push("## ${group.label}\n\n")
+        for si in 0..group.slugs.len() {
+            let slug: str = group.slugs[si]
+            for pi in 0..pages.len() {
+                if pages[pi].slug == slug {
+                    let p = pages[pi]
+                    out.push("- [${p.title}](${SITE_ORIGIN}/docs/${p.slug}/): ${p.description}\n")
+                    break
+                }
+            }
+        }
+        out.push("\n")
+    }
+    out.push("## Machine-readable\n\n")
+    out.push("- [Full documentation in one file](${SITE_ORIGIN}/llms-full.txt): every page as Markdown, ready to fetch in one request.\n")
+    out.push("- Per-page Markdown: append `.md` to any docs URL, for example `${SITE_ORIGIN}/docs/quickstart.md`.\n")
+    out.push("- Search API: `${SITE_ORIGIN}/api/search?q=quadlet` returns JSON `{q, count, results}` using fuzzy ranking; every whitespace-separated term must match.\n")
+    out.push("- [Sitemap](${SITE_ORIGIN}/sitemap.xml)\n")
+    out.push("- [Robots policy](${SITE_ORIGIN}/robots.txt)\n")
+    out.push("\n## Guidance for agents\n\n")
+    out.push("- Start with the Quick start for setup, then Configuration reference and Diagnostics for exact field names and error codes.\n")
+    out.push("- Do not invent fields. Unknown keys are rejected with `HOOKD-CFG002` diagnostics. Top-level keys are `server` and repository scopes only.\n")
+    out.push("- Repository scopes must be fully qualified names such as `acme/storefront`; optional provider prefix is `[github]:acme/storefront`.\n")
+    out.push("- A command has exactly one of `event` or `events`, and exactly one action: `sh`, `cmd`, `ps`, or `quadlet`.\n")
+    out.push("- `202 Accepted` means the delivery was stored, not that commands succeeded. Command results appear in logs/capture status.\n")
+    out.push("- When answering, quote the relevant docs URL so a human can verify the version (${DOCS_VERSION}).\n")
+    out
+}
+
+pub fn build_llms_full(pages: Vec<BuiltPage>) -> str {
+    let out: str = std.text.with_capacity(180000u64)
+    out.push("# hookd documentation — full text\n\n")
+    out.push("> hookd ${DOCS_VERSION} reference documentation, generated from the same content as ${SITE_ORIGIN}. All examples follow one running example: `acme/storefront`.\n\n")
+    out.push("Canonical index: ${SITE_ORIGIN}/llms.txt\n\n")
+    out.push("Pages:\n\n")
+    for i in 0..pages.len() {
+        let p = pages[i]
+        out.push("- ${p.title}: ${SITE_ORIGIN}/docs/${p.slug}/\n")
+    }
+    out.push("\n")
+    for i in 0..pages.len() {
+        let p = pages[i]
+        out.push("\n---\n\n")
+        out.push("# ${p.title}\n\n")
+        out.push("Canonical: ${SITE_ORIGIN}/docs/${p.slug}/  \n")
+        out.push("Summary: ${p.description}\n\n")
+        out.push(p.markdown)
+        out.push("\n")
+    }
+    out
+}
+
+pub fn build_sitemap(pages: Vec<BuiltPage>) -> str {
+    let out: str = std.text.with_capacity(8192u64)
+    out.push("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n")
+    out.push("<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">\n")
+    out.push("<url><loc>${SITE_ORIGIN}/</loc><lastmod>${DOCS_DATE}</lastmod></url>\n")
+    out.push("<url><loc>${SITE_ORIGIN}/docs/</loc><lastmod>${DOCS_DATE}</lastmod></url>\n")
+    for p in pages {
+        out.push("<url><loc>${SITE_ORIGIN}/docs/${p.slug}/</loc><lastmod>${DOCS_DATE}</lastmod></url>\n")
+    }
+    out.push("</urlset>\n")
+    out
+}
+
+pub fn build_robots_txt() -> str {
+    "User-agent: *\nAllow: /\n\n# AI crawlers are welcome. Start with the concise index:\n# ${SITE_ORIGIN}/llms.txt\n# Full text: ${SITE_ORIGIN}/llms-full.txt\n\nSitemap: ${SITE_ORIGIN}/sitemap.xml\n"
+}
+
+pub fn build_manifest(urls: AssetUrls) -> str {
+    "{\n  \"name\": \"hookd documentation\",\n  \"short_name\": \"hookd docs\",\n  \"description\": \"Reference documentation for the hookd webhook runner.\",\n  \"start_url\": \"/\",\n  \"display\": \"browser\",\n  \"background_color\": \"#090909\",\n  \"theme_color\": \"#090909\",\n  \"icons\": [\n    {\"src\": \"${urls.icon_180}\", \"sizes\": \"180x180\", \"type\": \"image/png\"},\n    {\"src\": \"${urls.icon_512}\", \"sizes\": \"512x512\", \"type\": \"image/png\"},\n    {\"src\": \"${urls.favicon}\", \"sizes\": \"any\", \"type\": \"image/svg+xml\"}\n  ]\n}\n"
+}
