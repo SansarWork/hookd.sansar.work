@@ -50,7 +50,7 @@ pub fn render_head(info: HeadInfo, urls: AssetUrls) -> str {
     out.push("<link rel=\"apple-touch-icon\" href=\"${escape_html(urls.icon_180)}\">\n")
     out.push("<link rel=\"manifest\" href=\"/site.webmanifest\">\n")
     out.push("<link rel=\"preload\" href=\"${escape_html(urls.font_anton)}\" as=\"font\" type=\"font/woff2\" crossorigin>\n")
-    out.push("<link rel=\"stylesheet\" href=\"${escape_html(urls.css)}\">\n")
+    out.push("<link rel=\"stylesheet\" href=\"${escape_html(urls.css)}\" integrity=\"${escape_html(urls.css_integrity)}\">\n")
     out.push("<link rel=\"alternate\" type=\"text/plain\" title=\"LLM documentation index\" href=\"/llms.txt\">\n")
     if info.markdown_href.len() > 0u64 {
         out.push("<link rel=\"alternate\" type=\"text/markdown\" title=\"Markdown source\" href=\"${escape_html(info.markdown_href)}\">\n")
@@ -73,7 +73,7 @@ pub fn render_head(info: HeadInfo, urls: AssetUrls) -> str {
         out.push(info.json_ld)
         out.push("</script>\n")
     }
-    out.push("<script src=\"${escape_html(urls.js)}\" defer></script>\n")
+    out.push("<script src=\"${escape_html(urls.js)}\" integrity=\"${escape_html(urls.js_integrity)}\" defer></script>\n")
     out.push("</head>\n<body>\n")
     out
 }

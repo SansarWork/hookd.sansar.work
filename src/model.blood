@@ -98,6 +98,8 @@ pub struct BinaryAsset {
 pub struct AssetUrls {
     pub css: str
     pub js: str
+    pub css_integrity: str
+    pub js_integrity: str
     pub font_anton: str
     pub font_plex_400: str
     pub font_plex_500: str

@@ -57,13 +57,16 @@ pub fn csp_hash(script: str) -> str {
     "sha256-$b64"
 }
 
-pub fn csp_for_json_ld(json_ld: str) -> str {
-    let script: str = if json_ld.is_empty() {
-        "script-src 'self'"
+/// Lock every page to its exact executable content: only the hashed same-origin script
+/// and (when present) the hashed JSON-LD data block may run. No host allowlists for scripts,
+/// inline event handlers, inline styles, plugins, frames, or workers.
+pub fn csp_for_json_ld(json_ld: str, js_integrity: str) -> str {
+    let scripts: str = if json_ld.is_empty() {
+        "'$js_integrity' 'strict-dynamic'"
     } else {
-        "script-src 'self' '${csp_hash(json_ld)}'"
+        "'$js_integrity' '${csp_hash(json_ld)}' 'strict-dynamic'"
     }
-    "default-src 'self'; $script; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; object-src 'none'"
+    "default-src 'none'; script-src $scripts; script-src-attr 'none'; style-src 'self'; style-src-attr 'none'; img-src 'self'; font-src 'self'; connect-src 'self'; manifest-src 'self'; media-src 'none'; object-src 'none'; frame-src 'none'; worker-src 'none'; child-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; require-trusted-types-for 'script'; trusted-types 'none'"
 }
 
 fn build_search_records(pages: Vec<BuiltPage>) -> Vec<SearchRecord> {
@@ -209,10 +212,14 @@ pub fn build_site() -> Site {
     let js_text: str = SITE_JS
     let css_ver: str = short_hash_text(css_text)
     let js_ver: str = short_hash_text(js_text)
+    let css_integrity: str = csp_hash(css_text)
+    let js_integrity: str = csp_hash(js_text)
 
     let urls: AssetUrls = AssetUrls {
         css: "/assets/site.css?v=$css_ver",
         js: "/assets/site.js?v=$js_ver",
+        css_integrity: css_integrity.clone(),
+        js_integrity: js_integrity.clone(),
         font_anton: "/assets/fonts/anton.woff2?v=$font_anton_ver",
         font_plex_400: "/assets/fonts/ibm-plex-mono-400.woff2?v=$font_plex_400_ver",
         font_plex_500: "/assets/fonts/ibm-plex-mono-500.woff2?v=$font_plex_500_ver",
@@ -247,7 +254,7 @@ pub fn build_site() -> Site {
             urls,
         )
         let canonical: str = absolute("/docs/${spec.slug}/")
-        let csp: str = csp_for_json_ld(doc_json_ld(spec, canonical))
+        let csp: str = csp_for_json_ld(doc_json_ld(spec, canonical), js_integrity)
         pages.push(BuiltPage {
             slug: spec.slug.clone(),
             title: spec.title.clone(),
@@ -288,12 +295,12 @@ pub fn build_site() -> Site {
         records,
         urls,
         home: encode_text(home_html),
-        home_csp: csp_for_json_ld(home_ld),
+        home_csp: csp_for_json_ld(home_ld, js_integrity),
         docs_index: encode_text(docs_html),
-        docs_index_csp: csp_for_json_ld(docs_ld),
+        docs_index_csp: csp_for_json_ld(docs_ld, js_integrity),
         not_found: encode_text(nf_html),
-        not_found_csp: csp_for_json_ld(""),
-        search_csp: csp_for_json_ld(""),
+        not_found_csp: csp_for_json_ld("", js_integrity),
+        search_csp: csp_for_json_ld("", js_integrity),
         llms_txt: encode_text(llms_txt_text),
         llms_full: encode_text(llms_full_text),
         sitemap: encode_text(sitemap_text),

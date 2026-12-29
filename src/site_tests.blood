@@ -30,6 +30,36 @@ priv fn count_occurrences(hay: str, needle: str) -> u64 {
     total
 }
 
+priv fn assert_strict_csp(csp: str, expected_hashes: u64) {
+    assert csp.contains("default-src 'none'")
+    assert csp.contains("script-src 'sha256-")
+    assert csp.contains("'strict-dynamic'")
+    assert csp.contains("script-src-attr 'none'")
+    assert csp.contains("style-src 'self'")
+    assert csp.contains("style-src-attr 'none'")
+    assert csp.contains("img-src 'self'")
+    assert !csp.contains("data:")
+    assert csp.contains("font-src 'self'")
+    assert csp.contains("connect-src 'self'")
+    assert csp.contains("manifest-src 'self'")
+    assert csp.contains("media-src 'none'")
+    assert csp.contains("object-src 'none'")
+    assert csp.contains("frame-src 'none'")
+    assert csp.contains("worker-src 'none'")
+    assert csp.contains("child-src 'none'")
+    assert csp.contains("base-uri 'none'")
+    assert csp.contains("form-action 'self'")
+    assert csp.contains("frame-ancestors 'none'")
+    assert csp.contains("require-trusted-types-for 'script'")
+    assert csp.contains("trusted-types 'none'")
+    assert !csp.contains("'unsafe-inline'")
+    assert !csp.contains("'unsafe-eval'")
+    assert !csp.contains("'unsafe-hashes'")
+    assert !csp.contains("script-src 'self'")
+    assert !csp.contains("*")
+    assert count_occurrences(csp, "sha256-") == expected_hashes
+}
+
 test "catalog has unique, complete pages covered by navigation" {
     let specs: Vec<PageSpec> = all_pages()
     assert specs.len() == 15u64
@@ -106,7 +136,8 @@ test "HTTP routes serve pages, redirects, search, health, and accessible 404s" {
         let home: http.Response = http.call(.Get, "/")
         assert home.status == 200u16
         assert header_has(home, "Content-Type", "text/html")
-        assert header_has(home, "Content-Security-Policy", "script-src 'self' 'sha256-")
+        assert_strict_csp(home.header("Content-Security-Policy") ?? "", 2u64)
+        assert header_has(home, "Content-Security-Policy", "default-src 'none'")
         assert header_has(home, "X-Content-Type-Options", "nosniff")
         assert header_has(home, "Cache-Control", "must-revalidate")
         let home_body: str = body_text(home)
@@ -179,7 +210,7 @@ test "redirects, markdown, API, LLM exports, and static assets behave" {
         assert search_body.contains("role=\"status\"")
         assert search_body.contains("result-card")
         assert search_body.contains("/docs/operations/")
-        assert header_has(search, "Content-Security-Policy", "script-src 'self';")
+        assert_strict_csp(search.header("Content-Security-Policy") ?? "", 1u64)
         assert body_text(http.call(.Get, "/search/")).contains("Popular starting points")
 
         let llms: http.Response = http.call(.Get, "/llms.txt")
@@ -217,7 +248,8 @@ test "redirects, markdown, API, LLM exports, and static assets behave" {
         assert body_text(http.call(.Get, "/docs/nope/")).contains("That page is not on the route.")
         let wrong_method: http.Response = http.call(.Post, "/docs/")
         assert wrong_method.status == 405u16
-        assert header_has(wrong_method, "Content-Security-Policy", "default-src 'self'")
+        assert_strict_csp(wrong_method.header("Content-Security-Policy") ?? "", 1u64)
+        assert_strict_csp(nf.header("Content-Security-Policy") ?? "", 1u64)
     }
 }
 
@@ -291,13 +323,19 @@ test "every rendered page is complete and free of template artifacts" {
         assert !html.contains("out.push(")
         assert !html.contains("r###")
         assert !html.contains("__FONT_")
-        assert p.csp.contains("sha256-")
+        assert_strict_csp(p.csp, 2u64)
         assert p.encoded.gz.len() < p.encoded.text.len()
         let md: str = page_markdown(p)
         assert md.starts_with("# ${p.title}\n")
         assert md.contains("canonical: https://hookd.sansar.work/docs/${p.slug}/")
         assert md.contains(p.description)
     }
+    let js_integrity: str = csp_hash(site.js.text)
+    let css_integrity: str = csp_hash(site.css.text)
+    assert site.home.text.contains("integrity=\"$js_integrity\"")
+    assert site.home.text.contains("integrity=\"$css_integrity\"")
+    assert site.pages[0].encoded.text.contains("integrity=\"$js_integrity\"")
+    assert site.pages[0].encoded.text.contains("integrity=\"$css_integrity\"")
     assert site.llms_txt.text.contains("## Guidance for agents")
     assert site.llms_full.text.contains("# Quick start") && site.llms_full.text.contains("# Complete storefront example")
     assert site.llms_full.gz.len() < site.llms_full.text.len()

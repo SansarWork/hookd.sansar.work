@@ -5,7 +5,7 @@ Server-rendered reference documentation for **hookd**, the small self-hosted web
 - **SSR in Blood.** The native binary renders every page from Blood data, gzips responses once at startup, and serves them from memory in about a millisecond.
 - **Fuzzy search.** `/api/search?q=...` ranks page overviews and sections with `pkg/fuzzy`; the browser dialog is progressive enhancement, and `/search/?q=...` works without JavaScript.
 - **SEO and sharing.** Canonical URLs, meta descriptions, Open Graph/Twitter cards, JSON-LD (`TechArticle`, `BreadcrumbList`, `WebSite`, `SoftwareApplication`), `sitemap.xml`, `robots.txt`, and a generated `og.png`.
-- **Accessible and fast.** Semantic landmarks, skip link, keyboard-complete search combobox in a native `<dialog>`, visible focus styles, reduced-motion support, zero framework JS, self-hosted fonts, hashed/immutable assets, gzip and ETag/304 responses, and a strict CSP with hashed JSON-LD.
+- **Accessible and fast.** Semantic landmarks, skip link, keyboard-complete search combobox in a native `<dialog>`, visible focus styles, reduced-motion support, zero framework JS, self-hosted fonts, hashed/immutable assets, subresource integrity on CSS/JS, gzip and ETag/304 responses, and a hash-locked CSP with Trusted Types.
 - **One running example.** Every guide extends `acme/storefront`: push-to-deploy, issue triage, stable releases, and a Podman Quadlet rollout.
 - **LLM-readable.** `/llms.txt`, `/llms-full.txt`, and `/docs/<slug>.md` are generated from the same page bodies as the HTML.
 
@@ -129,7 +129,14 @@ rsvg-convert -w 512 -h 512 assets/favicon.svg -o assets/icon-512.png
 - Hashed CSS/JS/fonts/PNG URLs: `Cache-Control: public, max-age=31536000, immutable`; fonts and PNGs also carry ETags.
 - `Vary: Accept-Encoding` on compressible and versioned resources.
 - Every response gets `X-Content-Type-Options`, `Referrer-Policy`, `X-Frame-Options`, `Permissions-Policy`, `Cross-Origin-Opener-Policy`, and HSTS.
-- HTML responses get a strict CSP: `default-src 'self'`, `script-src 'self' 'sha256-<JSON-LD hash>'`, no inline CSS, `frame-ancestors 'none'`, `base-uri 'none'`, `form-action 'self'`.
+- HTML responses get the strictest practical CSP for this site:
+  - `default-src 'none'` — everything is denied unless explicitly listed.
+  - `script-src 'sha256-<site.js>' 'sha256-<page JSON-LD>' 'strict-dynamic'` — no `'self'` host allowlist, no `'unsafe-inline'`, no `'unsafe-eval'`; scripts are locked to the exact SHA-256 hashes. Pages without JSON-LD list only the script hash.
+  - `script-src-attr 'none'`, `style-src 'self'`, `style-src-attr 'none'`, `img-src 'self'`, `font-src 'self'`, `connect-src 'self'`, `manifest-src 'self'`, `media-src 'none'`, `object-src 'none'`, `frame-src 'none'`, `worker-src 'none'`, `child-src 'none'`.
+  - `base-uri 'none'`, `form-action 'self'`, `frame-ancestors 'none'`.
+  - `require-trusted-types-for 'script'` and `trusted-types 'none'` — DOM XSS sinks are enforced and no Trusted Types policy may be created.
+  - CSS and JS `<link>`/`<script>` tags carry matching SHA-256 `integrity` attributes generated at startup. The inline `application/ld+json` block is non-executable structured data and is separately hash-locked.
+  - No `data:` images, no inline styles, no inline event handlers, and no host sources in `script-src`.
 
 ## Search details
 
