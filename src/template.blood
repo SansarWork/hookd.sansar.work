@@ -23,7 +23,7 @@ pub fn json_escape(s: str) -> str {
 }
 
 pub fn absolute(path: str) -> str {
-    "${SITE_ORIGIN}${path}"
+    "${ORIGIN_TOKEN}${path}"
 }
 
 pub fn brand_mark() -> str {
@@ -59,15 +59,17 @@ pub fn render_head(info: HeadInfo, urls: AssetUrls) -> str {
     out.push("<meta property=\"og:site_name\" content=\"hookd documentation\">\n")
     out.push("<meta property=\"og:title\" content=\"${escape_html(info.title)}\">\n")
     out.push("<meta property=\"og:description\" content=\"${escape_html(info.description)}\">\n")
-    out.push("<meta property=\"og:url\" content=\"${escape_html(info.canonical)}\">\n")
-    out.push("<meta property=\"og:image\" content=\"${escape_html(absolute(urls.og))}\">\n")
-    out.push("<meta property=\"og:image:width\" content=\"1200\">\n")
-    out.push("<meta property=\"og:image:height\" content=\"630\">\n")
-    out.push("<meta property=\"og:image:alt\" content=\"hookd — Webhooks in. Commands out.\">\n")
-    out.push("<meta name=\"twitter:card\" content=\"summary_large_image\">\n")
-    out.push("<meta name=\"twitter:title\" content=\"${escape_html(info.title)}\">\n")
-    out.push("<meta name=\"twitter:description\" content=\"${escape_html(info.description)}\">\n")
-    out.push("<meta name=\"twitter:image\" content=\"${escape_html(absolute(urls.og))}\">\n")
+    if info.canonical.len() > 0u64 {
+        out.push("<meta property=\"og:url\" content=\"${escape_html(info.canonical)}\">\n")
+        out.push("<meta property=\"og:image\" content=\"${escape_html(absolute(urls.og))}\">\n")
+        out.push("<meta property=\"og:image:width\" content=\"1200\">\n")
+        out.push("<meta property=\"og:image:height\" content=\"630\">\n")
+        out.push("<meta property=\"og:image:alt\" content=\"hookd — Webhooks in. Commands out.\">\n")
+        out.push("<meta name=\"twitter:card\" content=\"summary_large_image\">\n")
+        out.push("<meta name=\"twitter:title\" content=\"${escape_html(info.title)}\">\n")
+        out.push("<meta name=\"twitter:description\" content=\"${escape_html(info.description)}\">\n")
+        out.push("<meta name=\"twitter:image\" content=\"${escape_html(absolute(urls.og))}\">\n")
+    }
     if info.json_ld.len() > 0u64 {
         out.push("<script type=\"application/ld+json\">")
         out.push(info.json_ld)
@@ -206,12 +208,12 @@ pub fn render_toc(headings: Vec<Heading>, slug: str) -> str {
 pub fn doc_json_ld(spec: PageSpec, canonical: str) -> str {
     let t: str = json_escape(spec.title)
     let d: str = json_escape(spec.description)
-    "{\"@context\":\"https://schema.org\",\"@graph\":[{\"@type\":\"TechArticle\",\"headline\":\"$t\",\"description\":\"$d\",\"url\":\"$canonical\",\"mainEntityOfPage\":{\"@type\":\"WebPage\",\"@id\":\"$canonical\"},\"datePublished\":\"$DOCS_DATE\",\"dateModified\":\"$DOCS_DATE\",\"inLanguage\":\"en\",\"proficiencyLevel\":\"Beginner\",\"dependencies\":\"hookd $DOCS_VERSION\",\"isPartOf\":{\"@type\":\"WebSite\",\"name\":\"hookd documentation\",\"url\":\"$SITE_ORIGIN/\"},\"author\":{\"@type\":\"Organization\",\"name\":\"hookd documentation\"}},{\"@type\":\"BreadcrumbList\",\"itemListElement\":[{\"@type\":\"ListItem\",\"position\":1,\"name\":\"Home\",\"item\":\"$SITE_ORIGIN/\"},{\"@type\":\"ListItem\",\"position\":2,\"name\":\"Documentation\",\"item\":\"$SITE_ORIGIN/docs/\"},{\"@type\":\"ListItem\",\"position\":3,\"name\":\"$t\",\"item\":\"$canonical\"}]}]}"
+    "{\"@context\":\"https://schema.org\",\"@graph\":[{\"@type\":\"TechArticle\",\"headline\":\"$t\",\"description\":\"$d\",\"url\":\"$canonical\",\"mainEntityOfPage\":{\"@type\":\"WebPage\",\"@id\":\"$canonical\"},\"datePublished\":\"$DOCS_DATE\",\"dateModified\":\"$DOCS_DATE\",\"inLanguage\":\"en\",\"proficiencyLevel\":\"Beginner\",\"dependencies\":\"hookd $DOCS_VERSION\",\"isPartOf\":{\"@type\":\"WebSite\",\"name\":\"hookd documentation\",\"url\":\"$ORIGIN_TOKEN/\"},\"author\":{\"@type\":\"Organization\",\"name\":\"hookd documentation\"}},{\"@type\":\"BreadcrumbList\",\"itemListElement\":[{\"@type\":\"ListItem\",\"position\":1,\"name\":\"Home\",\"item\":\"$ORIGIN_TOKEN/\"},{\"@type\":\"ListItem\",\"position\":2,\"name\":\"Documentation\",\"item\":\"$ORIGIN_TOKEN/docs/\"},{\"@type\":\"ListItem\",\"position\":3,\"name\":\"$t\",\"item\":\"$canonical\"}]}]}"
 }
 
 pub fn docs_index_json_ld() -> str {
     let canonical: str = absolute("/docs/")
-    "{\"@context\":\"https://schema.org\",\"@graph\":[{\"@type\":\"CollectionPage\",\"name\":\"hookd documentation\",\"description\":\"Reference documentation, guides, and runnable examples for the hookd webhook runner.\",\"url\":\"$canonical\",\"inLanguage\":\"en\",\"isPartOf\":{\"@type\":\"WebSite\",\"name\":\"hookd documentation\",\"url\":\"$SITE_ORIGIN/\"}},{\"@type\":\"BreadcrumbList\",\"itemListElement\":[{\"@type\":\"ListItem\",\"position\":1,\"name\":\"Home\",\"item\":\"$SITE_ORIGIN/\"},{\"@type\":\"ListItem\",\"position\":2,\"name\":\"Documentation\",\"item\":\"$canonical\"}]}]}"
+    "{\"@context\":\"https://schema.org\",\"@graph\":[{\"@type\":\"CollectionPage\",\"name\":\"hookd documentation\",\"description\":\"Reference documentation, guides, and runnable examples for the hookd webhook runner.\",\"url\":\"$canonical\",\"inLanguage\":\"en\",\"isPartOf\":{\"@type\":\"WebSite\",\"name\":\"hookd documentation\",\"url\":\"$ORIGIN_TOKEN/\"}},{\"@type\":\"BreadcrumbList\",\"itemListElement\":[{\"@type\":\"ListItem\",\"position\":1,\"name\":\"Home\",\"item\":\"$ORIGIN_TOKEN/\"},{\"@type\":\"ListItem\",\"position\":2,\"name\":\"Documentation\",\"item\":\"$canonical\"}]}]}"
 }
 
 pub fn render_pager(prev_slug: str, prev_title: str, next_slug: str, next_title: str) -> str {
@@ -302,8 +304,8 @@ fn find_built(slug: str, pages: Vec<BuiltPage>) -> Option<BuiltPage> {
                 prev_title: "",
                 next_slug: "",
                 next_title: "",
-                encoded: Encoded { text: "", gz: [], etag: "" },
-                csp: "",
+                html_template: "",
+                json_ld_template: "",
             })
         }
     }

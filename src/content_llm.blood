@@ -22,7 +22,7 @@ This site is written for humans first. Every page is server-rendered HTML with r
 | Sitemap | `/sitemap.xml` | Enumerate all canonical HTML pages. |
 | Robots policy | `/robots.txt` | Crawlers are allowed; points to this index and sitemap. |
 
-All URLs are relative to `https://hookd.sansar.work`. No authentication, cookies, or JavaScript are required to read the Markdown, text, JSON, or HTML outputs. Responses are gzip-compressed when the client sends `Accept-Encoding: gzip`, and text responses carry ETags for conditional requests.
+All URLs are relative to `__SITE_ORIGIN__`. No authentication, cookies, or JavaScript are required to read the Markdown, text, JSON, or HTML outputs. Responses are gzip-compressed when the client sends `Accept-Encoding: gzip`, and text responses carry ETags for conditional requests.
 
 ## Recommended fetch order
 
@@ -34,14 +34,14 @@ For setup or coding tasks, read in this order and stop when you have what you ne
 4. [Diagnostics and troubleshooting](/docs/diagnostics/) — decode `HOOKD-*` codes and fix failed matches or startup.
 5. [Operations](/docs/operations/) — deduplication, pending recovery, capture/replay, logs, metrics, and OpenTelemetry.
 
-If you can only make one request, fetch `https://hookd.sansar.work/llms-full.txt`. If you can make two, follow it with a dry-run check in the user's actual environment.
+If you can only make one request, fetch `__SITE_ORIGIN__/llms-full.txt`. If you can make two, follow it with a dry-run check in the user's actual environment.
 
 ## A prompt that works well
 
 ```text
-You are configuring hookd 0.1.0 from the documentation at https://hookd.sansar.work.
-Read https://hookd.sansar.work/docs/quickstart.md and
-https://hookd.sansar.work/docs/configuration-reference.md before editing hookd.yaml.
+You are configuring hookd 0.1.0 from the documentation at __SITE_ORIGIN__.
+Read __SITE_ORIGIN__/docs/quickstart.md and
+__SITE_ORIGIN__/docs/configuration-reference.md before editing hookd.yaml.
 Use repository scopes such as acme/storefront, never top-level commands:.
 Every command needs exactly one of event/events and one of sh/cmd/ps/quadlet.
 Validate with `hookd check` and `hookd test --event ... --payload ... --dry-run`
@@ -93,7 +93,7 @@ Keep these facts straight; they prevent the most common model-generated config m
 
 ## Citing and quoting
 
-Link to the canonical HTML URL (`https://hookd.sansar.work/docs/<slug>/`) when answering a human, and include the section anchor when you refer to a specific rule. When quoting a diagnostic code or default, prefer the tables in [Configuration reference](/docs/configuration-reference/) and [Diagnostics and troubleshooting](/docs/diagnostics/), which are kept in step with the same source as the rest of the documentation.
+Link to the canonical HTML URL (`__SITE_ORIGIN__/docs/<slug>/`) when answering a human, and include the section anchor when you refer to a specific rule. When quoting a diagnostic code or default, prefer the tables in [Configuration reference](/docs/configuration-reference/) and [Diagnostics and troubleshooting](/docs/diagnostics/), which are kept in step with the same source as the rest of the documentation.
 
 If the docs and a live system disagree, trust the live system's diagnostics and `hookd --version`, and tell the user which statement looks stale.
 

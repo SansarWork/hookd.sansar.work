@@ -1,7 +1,8 @@
 /// Shared types and constants for the hookd documentation site.
 namespace hookd.docs
 
-pub const SITE_ORIGIN: str = "https://hookd.sansar.work"
+pub const ORIGIN_TOKEN: str = "__SITE_ORIGIN__"
+pub const ORIGIN_CACHE_LIMIT: u64 = 8u64
 pub const SITE_NAME: str = "hookd"
 pub const SITE_TAGLINE: str = "Webhooks in. Commands out."
 pub const DOCS_VERSION: str = "0.1.0"
@@ -35,8 +36,10 @@ pub struct BuiltPage {
     pub prev_title: str
     pub next_slug: str
     pub next_title: str
-    pub encoded: Encoded
-    pub csp: str
+    /// Full HTML page with ORIGIN_TOKEN placeholders, resolved per request origin.
+    pub html_template: str
+    /// JSON-LD block with ORIGIN_TOKEN placeholders, hashed into the per-origin CSP.
+    pub json_ld_template: str
 }
 
 pub struct Heading {
@@ -49,6 +52,26 @@ pub struct Encoded {
     pub text: str
     pub gz: Vec<u8>,
     pub etag: str,
+}
+
+/// One cached origin-specific representation of a page: body plus its CSP.
+pub struct CachedPage {
+    pub encoded: Encoded
+    pub csp: str
+}
+
+/// Everything that depends on the resolved public origin, built lazily per host.
+pub struct OriginCache {
+    pub origin: str
+    pub home: CachedPage
+    pub docs_index: CachedPage
+    pub pages: Vec<CachedPage>
+    pub markdown: Vec<Encoded>
+    pub llms_txt: Encoded
+    pub llms_full: Encoded
+    pub sitemap: Encoded
+    pub robots: Encoded
+    pub manifest: Encoded
 }
 
 pub struct SearchRecord {

@@ -7,18 +7,22 @@ pub struct Site {
     pub groups: Vec<NavGroup>
     pub records: Vec<SearchRecord>
     pub urls: AssetUrls
-    pub home: Encoded
-    pub home_csp: str
-    pub docs_index: Encoded
-    pub docs_index_csp: str
+    /// HTML and JSON-LD templates with ORIGIN_TOKEN placeholders.
+    pub home_html: str
+    pub home_json_ld: str
+    pub docs_index_html: str
+    pub docs_index_json_ld: str
     pub not_found: Encoded
-    pub not_found_csp: str
+    pub llms_txt_template: str
+    pub llms_full_template: str
+    pub sitemap_template: str
+    pub robots_template: str
+    pub manifest_template: str
+    /// Hashes of the fixed JS asset; used in every per-origin CSP.
+    pub js_integrity: str
     pub search_csp: str
-    pub llms_txt: Encoded
-    pub llms_full: Encoded
-    pub sitemap: Encoded
-    pub robots: Encoded
-    pub manifest: Encoded
+    pub not_found_csp: str
+    /// Static, origin-independent assets.
     pub favicon: Encoded
     pub css: Encoded
     pub js: Encoded
@@ -254,7 +258,7 @@ pub fn build_site() -> Site {
             urls,
         )
         let canonical: str = absolute("/docs/${spec.slug}/")
-        let csp: str = csp_for_json_ld(doc_json_ld(spec, canonical), js_integrity)
+        let json_ld: str = doc_json_ld(spec, canonical)
         pages.push(BuiltPage {
             slug: spec.slug.clone(),
             title: spec.title.clone(),
@@ -269,8 +273,8 @@ pub fn build_site() -> Site {
             prev_title,
             next_slug,
             next_title,
-            encoded: encode_text(html),
-            csp,
+            html_template: html,
+            json_ld_template: json_ld,
         })
     }
 
@@ -294,18 +298,19 @@ pub fn build_site() -> Site {
         groups,
         records,
         urls,
-        home: encode_text(home_html),
-        home_csp: csp_for_json_ld(home_ld, js_integrity),
-        docs_index: encode_text(docs_html),
-        docs_index_csp: csp_for_json_ld(docs_ld, js_integrity),
+        home_html,
+        home_json_ld: home_ld,
+        docs_index_html: docs_html,
+        docs_index_json_ld: docs_ld,
         not_found: encode_text(nf_html),
-        not_found_csp: csp_for_json_ld("", js_integrity),
+        llms_txt_template: llms_txt_text,
+        llms_full_template: llms_full_text,
+        sitemap_template: sitemap_text,
+        robots_template: robots_text,
+        manifest_template: manifest_text,
+        js_integrity: js_integrity.clone(),
         search_csp: csp_for_json_ld("", js_integrity),
-        llms_txt: encode_text(llms_txt_text),
-        llms_full: encode_text(llms_full_text),
-        sitemap: encode_text(sitemap_text),
-        robots: encode_text(robots_text),
-        manifest: encode_text(manifest_text),
+        not_found_csp: csp_for_json_ld("", js_integrity),
         favicon: encode_text(FAVICON_SVG),
         css: encode_text(css_text),
         js: encode_text(js_text),
@@ -317,7 +322,6 @@ pub fn build_site() -> Site {
         icon_512,
     }
 }
-
 pub fn find_page_index(site: Site, slug: str) -> Option<u64> {
     for i in 0..site.pages.len() {
         if site.pages[i].slug == slug {
@@ -378,12 +382,18 @@ pub fn respond_encoded(
     cache_control: str,
     csp: str,
     html: bool,
+    vary_origin: bool,
 ) -> http.Response {
+    let vary: str = if vary_origin {
+        "Accept-Encoding, Host, X-Forwarded-Host, X-Forwarded-Proto"
+    } else {
+        "Accept-Encoding"
+    }
     if etag_matches(req, enc.etag) {
         let r: http.Response = http.Response.empty(304)
             .with_header("ETag", enc.etag)
             .with_header("Cache-Control", cache_control)
-            .with_header("Vary", "Accept-Encoding")
+            .with_header("Vary", vary)
         return apply_security_headers(r, csp, false)
     }
     let r: http.Response = if accepts_gzip(req) {
@@ -396,7 +406,7 @@ pub fn respond_encoded(
     let h: http.Response = r
         .with_header("ETag", enc.etag)
         .with_header("Cache-Control", cache_control)
-        .with_header("Vary", "Accept-Encoding")
+        .with_header("Vary", vary)
     apply_security_headers(h, csp, html)
 }
 
@@ -462,8 +472,8 @@ fn health_response(status_text: str) -> http.Response {
     json_headers(http.Response.text(200u16, body), "no-store")
 }
 
-fn respond_not_found(req: http.Request, site: Site) -> http.Response {
-    let r: http.Response = respond_encoded(req, site.not_found, "text/html; charset=utf-8", "no-store", site.not_found_csp, true)
+fn respond_not_found_static(req: http.Request, site: Site) -> http.Response {
+    let r: http.Response = respond_encoded(req, site.not_found, "text/html; charset=utf-8", "no-store", site.not_found_csp, true, false)
     r.status = 404u16
     r
 }
@@ -505,8 +515,55 @@ priv const CACHE_HTML: str = "public, max-age=0, must-revalidate"
 priv const CACHE_IMMUTABLE: str = "public, max-age=31536000, immutable"
 priv const CACHE_DOC_TEXT: str = "public, max-age=300"
 
-pub layer DocsSite(): http.App {
+fn dispatch_origin_route(
+    req: http.Request,
+    id: u32,
+    slug: str,
+    bundle: view OriginCache,
+    site: Site,
+) -> http.Response {
+    if id == R_HOME {
+        return respond_encoded(req, bundle.home.encoded, "text/html; charset=utf-8", CACHE_HTML, bundle.home.csp, true, true)
+    }
+    if id == R_DOCS {
+        return respond_encoded(req, bundle.docs_index.encoded, "text/html; charset=utf-8", CACHE_HTML, bundle.docs_index.csp, true, true)
+    }
+    if id == R_PAGE || id == R_MARKDOWN {
+        match find_page_index(site, slug) {
+            .Some(idx) => {
+                if idx >= bundle.pages.len() {
+                    return http.Response.status(500u16)
+                }
+                if id == R_MARKDOWN {
+                    return respond_encoded(req, bundle.markdown[idx], "text/markdown; charset=utf-8", CACHE_DOC_TEXT, "", false, true)
+                }
+                return respond_encoded(req, bundle.pages[idx].encoded, "text/html; charset=utf-8", CACHE_HTML, bundle.pages[idx].csp, true, true)
+            },
+            .None => {},
+        }
+        return http.Response.status(404u16)
+    }
+    if id == R_LLMS {
+        return respond_encoded(req, bundle.llms_txt, "text/plain; charset=utf-8", CACHE_DOC_TEXT, "", false, true)
+    }
+    if id == R_LLMS_FULL {
+        return respond_encoded(req, bundle.llms_full, "text/plain; charset=utf-8", CACHE_DOC_TEXT, "", false, true)
+    }
+    if id == R_SITEMAP {
+        return respond_encoded(req, bundle.sitemap, "application/xml; charset=utf-8", CACHE_DOC_TEXT, "", false, true)
+    }
+    if id == R_ROBOTS {
+        return respond_encoded(req, bundle.robots, "text/plain; charset=utf-8", CACHE_DOC_TEXT, "", false, true)
+    }
+    if id == R_MANIFEST {
+        return respond_encoded(req, bundle.manifest, "application/manifest+json; charset=utf-8", CACHE_DOC_TEXT, "", false, true)
+    }
+    http.Response.status(404u16)
+}
+
+pub layer DocsSite(move origin_override: str): http.App {
     let site: Site = build_site()
+    let cache: std.sync.Shared<std.sync.Mutex<Map<str, OriginCache>>> = std.sync.Shared.new_mutex<Map<str, OriginCache>>(Map.new())
 
     fn routes(mut b: http.RouterBuilder) fails { http.RouteConflict } {
         b.add(.Get, "/", R_HOME)?
@@ -548,12 +605,6 @@ pub layer DocsSite(): http.App {
             return apply_security_headers(res, site.not_found_csp, true)
         }
         let id: u32 = req.route_id()
-        if id == R_HOME {
-            return respond_encoded(req, site.home, "text/html; charset=utf-8", CACHE_HTML, site.home_csp, true)
-        }
-        if id == R_DOCS {
-            return respond_encoded(req, site.docs_index, "text/html; charset=utf-8", CACHE_HTML, site.docs_index_csp, true)
-        }
         if id == R_DOCS_REDIRECT {
             return respond_redirect("/docs/")
         }
@@ -563,33 +614,28 @@ pub layer DocsSite(): http.App {
         if id == R_FAVICON_ICO {
             return respond_redirect("/favicon.svg")
         }
-        if id == R_PAGE || id == R_PAGE_REDIRECT || id == R_MARKDOWN {
+        if id == R_PAGE_REDIRECT || id == R_PAGE || id == R_MARKDOWN {
             let slug: str = req.param(0u64) ?? ""
-            match find_page_index(site, slug) {
-                .Some(idx) => {
-                    if id == R_PAGE_REDIRECT {
-                        return respond_redirect("/docs/${slug}/")
-                    }
-                    let page = site.pages[idx]
-                    if id == R_MARKDOWN {
-                        let md_text: str = page_markdown(page)
-                        return respond_encoded(req, encode_text(md_text), "text/markdown; charset=utf-8", CACHE_DOC_TEXT, "", false)
-                    }
-                    return respond_encoded(req, page.encoded, "text/html; charset=utf-8", CACHE_HTML, page.csp, true)
-                },
-                .None => {},
+            if find_page_index(site, slug) is .None {
+                return respond_not_found_static(req, site)
             }
-            return respond_not_found(req, site)
+            if id == R_PAGE_REDIRECT {
+                return respond_redirect("/docs/${slug}/")
+            }
         }
         if id == R_SEARCH {
+            let origin: str = resolve_request_origin(req, origin_override)
             let q: str = clamp_query(query_value(req, "q") ?? "", 120u64)
-            let hits: Vec<SearchHit> = search_records(site.records, q, 20u64)
-            let html: str = render_search_page(q, hits, site.urls)
-            return respond_encoded(req, encode_text(html), "text/html; charset=utf-8", "no-store", site.search_csp, true)
+            let raw_hits: Vec<SearchHit> = search_records(site.records, q, 20u64)
+            let hits: Vec<SearchHit> = search_hits_for_origin(raw_hits, origin)
+            let html: str = fill_origin(render_search_page(q, hits, site.urls), origin)
+            return respond_encoded(req, encode_text(html), "text/html; charset=utf-8", "no-store", site.search_csp, true, true)
         }
         if id == R_API_SEARCH {
+            let origin: str = resolve_request_origin(req, origin_override)
             let q: str = clamp_query(query_value(req, "q") ?? "", 120u64)
-            let hits: Vec<SearchHit> = search_records(site.records, q, 8u64)
+            let raw_hits: Vec<SearchHit> = search_records(site.records, q, 8u64)
+            let hits: Vec<SearchHit> = search_hits_for_origin(raw_hits, origin)
             let results: Vec<ApiResult> = []
             for h in hits {
                 results.push(ApiResult { title: h.title.clone(), section: h.section.clone(), url: h.url.clone(), snippet: h.snippet.clone() })
@@ -598,29 +644,14 @@ pub layer DocsSite(): http.App {
             let reply: ApiResponse = ApiResponse { q, count, results }
             return json_headers(http.Response.json(200u16, reply), "no-store")
         }
-        if id == R_LLMS {
-            return respond_encoded(req, site.llms_txt, "text/plain; charset=utf-8", CACHE_DOC_TEXT, "", false)
-        }
-        if id == R_LLMS_FULL {
-            return respond_encoded(req, site.llms_full, "text/plain; charset=utf-8", CACHE_DOC_TEXT, "", false)
-        }
-        if id == R_SITEMAP {
-            return respond_encoded(req, site.sitemap, "application/xml; charset=utf-8", CACHE_DOC_TEXT, "", false)
-        }
-        if id == R_ROBOTS {
-            return respond_encoded(req, site.robots, "text/plain; charset=utf-8", CACHE_DOC_TEXT, "", false)
-        }
-        if id == R_MANIFEST {
-            return respond_encoded(req, site.manifest, "application/manifest+json; charset=utf-8", CACHE_DOC_TEXT, "", false)
-        }
         if id == R_FAVICON {
-            return respond_encoded(req, site.favicon, "image/svg+xml", CACHE_IMMUTABLE, "", false)
+            return respond_encoded(req, site.favicon, "image/svg+xml", CACHE_IMMUTABLE, "", false, false)
         }
         if id == R_CSS {
-            return respond_encoded(req, site.css, "text/css; charset=utf-8", CACHE_IMMUTABLE, "", false)
+            return respond_encoded(req, site.css, "text/css; charset=utf-8", CACHE_IMMUTABLE, "", false, false)
         }
         if id == R_JS {
-            return respond_encoded(req, site.js, "text/javascript; charset=utf-8", CACHE_IMMUTABLE, "", false)
+            return respond_encoded(req, site.js, "text/javascript; charset=utf-8", CACHE_IMMUTABLE, "", false, false)
         }
         if id == R_OG {
             return respond_binary(req, site.og_png, "image/png", CACHE_IMMUTABLE)
@@ -646,6 +677,29 @@ pub layer DocsSite(): http.App {
         if id == R_READYZ {
             return health_response("ready")
         }
-        respond_not_found(req, site)
+        if id == R_NOT_FOUND || id == R_NOT_FOUND_POST || id == R_NOT_FOUND_PUT
+            || id == R_NOT_FOUND_PATCH || id == R_NOT_FOUND_DELETE || id == R_NOT_FOUND_OPTIONS
+        {
+            return respond_not_found_static(req, site)
+        }
+
+        // Everything below emits origin-dependent SEO/LLM output. Resolve the public
+        // origin from the request, then use the lazily built per-origin cache.
+        let origin: str = resolve_request_origin(req, origin_override)
+        let slug: str = if id == R_PAGE || id == R_MARKDOWN { req.param(0u64) ?? "" } else { "" }
+        std.sync.Shared.with_mutex<Map<str, OriginCache>, http.Response>(cache, { mut m =>
+            if !m.contains(origin) {
+                let bundle: OriginCache = build_origin_cache(site, origin)
+                if m.len() < ORIGIN_CACHE_LIMIT {
+                    m.insert(origin.clone(), bundle)
+                } else {
+                    return dispatch_origin_route(req, id, slug, bundle, site)
+                }
+            }
+            match m.get_view(origin) {
+                .Some(bundle) => dispatch_origin_route(req, id, slug, bundle, site),
+                .None => http.Response.status(500u16),
+            }
+        })
     }
 }

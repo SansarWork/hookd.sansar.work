@@ -1,10 +1,10 @@
-# hookd.sansar.work
+# hookd documentation site
 
 Server-rendered reference documentation for **hookd**, the small self-hosted webhook runner written in Blood. It is written for humans first, with first-class exports for LLM agents.
 
-- **SSR in Blood.** The native binary renders every page from Blood data, gzips responses once at startup, and serves them from memory in about a millisecond.
+- **SSR in Blood.** The native binary renders pages from Blood data and lazily builds a gzipped, ETagged cache per resolved public host, then serves cached responses in about a millisecond.
 - **Fuzzy search.** `/api/search?q=...` ranks page overviews and sections with `pkg/fuzzy`; the browser dialog is progressive enhancement, and `/search/?q=...` works without JavaScript.
-- **SEO and sharing.** Canonical URLs, meta descriptions, Open Graph/Twitter cards, JSON-LD (`TechArticle`, `BreadcrumbList`, `WebSite`, `SoftwareApplication`), `sitemap.xml`, `robots.txt`, and a generated `og.png`.
+- **SEO and sharing, host-independent.** Canonical URLs, Open Graph/Twitter cards, JSON-LD (`TechArticle`, `BreadcrumbList`, `WebSite`, `SoftwareApplication`), `sitemap.xml`, `robots.txt`, and `llms*.txt` resolve their origin from the request (`X-Forwarded-Proto`/`X-Forwarded-Host`/`Host`) or an explicit `--origin`/`HOOKD_DOCS_ORIGIN` override, so the same binary can be hosted on any domain.
 - **Accessible and fast.** Semantic landmarks, skip link, keyboard-complete search combobox in a native `<dialog>`, visible focus styles, reduced-motion support, zero framework JS, self-hosted fonts, hashed/immutable assets, subresource integrity on CSS/JS, gzip and ETag/304 responses, and a hash-locked CSP with Trusted Types.
 - **One running example.** Every guide extends `acme/storefront`: push-to-deploy, issue triage, stable releases, and a Podman Quadlet rollout.
 - **LLM-readable.** `/llms.txt`, `/llms-full.txt`, and `/docs/<slug>.md` are generated from the same page bodies as the HTML.
@@ -26,26 +26,83 @@ Or use `make check`, `make test`, `make build`, and `./target/hookd-docs`.
 hookd docs 0.1.0 - reference documentation site
 
 USAGE:
-  hookd-docs [--host HOST] [--port PORT]
+  hookd-docs [--host HOST] [--port PORT] [--origin URL]
   hookd-docs --help | --version
 
 OPTIONS:
-  --host HOST   Bind address: 127.0.0.1 (default), localhost, or 0.0.0.0
-  --port PORT   TCP port (default 8080)
+  --host HOST    Bind address: 127.0.0.1 (default), localhost, or 0.0.0.0
+  --port PORT    TCP port (default 8080)
+  --origin URL   Fixed public origin, e.g. https://docs.example.com
+                 (default: resolved per request from proxy headers / Host)
+  -h, --help     Show this help
+  -v, --version  Print the site version
+
+Environment:
+  HOOKD_DOCS_ORIGIN  Default for --origin (a CLI --origin overrides it).
 ```
 
 The listener is plain HTTP on `127.0.0.1` by default. Put Caddy, nginx, or another TLS reverse proxy in front of it; keep it on loopback unless you have a reason not to.
 
-Example Caddyfile:
+Example Caddyfile (Caddy sets `X-Forwarded-Proto` and `X-Forwarded-Host` automatically):
 
 ```caddyfile
-hookd.sansar.work {
+docs.example.com {
     encode zstd gzip
     reverse_proxy 127.0.0.1:8080
 }
 ```
 
-The binary sends gzip itself when the client accepts it, so proxy compression is optional.
+For nginx, forward the original host and scheme so canonical URLs stay correct:
+
+```nginx
+location / {
+    proxy_pass http://127.0.0.1:8080;
+    proxy_set_header Host $host;
+    proxy_set_header X-Forwarded-Host $host;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+}
+```
+
+The binary sends gzip itself when the client accepts it, so proxy compression is optional. Proxy headers are optional too: if your proxy does not set them, pin the public origin with `--origin`.
+
+## Dynamic public origin (SEO)
+
+Every absolute URL the site emits is derived from the resolved public origin. Nothing is hardcoded to a deployment domain.
+
+Resolution order:
+
+1. `--origin URL` (highest priority), then `HOOKD_DOCS_ORIGIN`.
+2. Otherwise, per request:
+   - scheme: `https` when the first `X-Forwarded-Proto` value is `https`, else `http`;
+   - host: the first valid `X-Forwarded-Host` value, else the first valid `Host` value, else `localhost`;
+   - `X-Forwarded-Host` and `Host` are lowercased, strictly validated (ASCII letters, digits, `.`, `-`, `:`, `[`, `]`; no `/`, `@`, `?`, `#`, whitespace, or path), malformed values are ignored, and default ports for the scheme are stripped (`:443` for `https`, `:80` for `http`).
+3. A non-empty override must be `http(s)://host[:port]` with no path, query, fragment, or userinfo; invalid values exit with status `2`. A trailing slash is accepted and stripped.
+
+What follows the resolved origin automatically:
+
+- `<link rel="canonical">`, `og:url`, `og:image`, `twitter:image`;
+- all URLs in JSON-LD (`TechArticle`, `BreadcrumbList`, `CollectionPage`, `WebSite`, `SoftwareApplication`, `SearchAction`), and the matching JSON-LD hash in the CSP header;
+- `sitemap.xml`, `robots.txt`, `llms.txt`, `llms-full.txt`;
+- the `canonical:` comment in `/docs/<slug>.md`; and
+- absolute URLs inside documentation text, written as `__SITE_ORIGIN__` in page sources and resolved at render time.
+
+The resolved origin is part of the rendered representation: ETags and CSP headers differ per origin, and cached responses are keyed by origin. Up to 8 origins are cached; further valid origins are rendered transiently without growing memory. Unknown paths return a static 404 and never build a cache. Relative search API URLs, hashed assets, CSS/JS integrity hashes, and fonts do not depend on the origin.
+
+Examples:
+
+```sh
+# Resolve from Host / X-Forwarded-* on every request (default)
+./target/hookd-docs --port 8080
+
+# Pin one public origin regardless of proxy headers
+./target/hookd-docs --port 8080 --origin https://docs.example.com
+
+# Or through the environment (CLI --origin wins if both are set)
+HOOKD_DOCS_ORIGIN=https://docs.example.com ./target/hookd-docs --port 8080
+```
+
+Behind TLS termination, either let the proxy set `X-Forwarded-Proto` and `X-Forwarded-Host`/`Host`, or set `--origin https://your.domain` to make canonical URLs independent of proxy headers.
 
 ## Routes
 
@@ -67,17 +124,18 @@ The binary sends gzip itself when the client accepts it, so proxy compression is
 
 ```text
 package.blood              Blood package + http, md, syntax, fuzzy dependencies
-src/main.blood             CLI flags and HTTP server lifecycle
+src/main.blood             CLI flags, --origin / HOOKD_DOCS_ORIGIN, HTTP server lifecycle
+src/origin.blood           Request origin resolution/validation + per-origin cache builder
 src/content*.blood         All documentation content as Markdown page specs
 src/content.blood          Catalog order and navigation groups
 src/markdown.blood         Markdown -> HTML, syntax highlighting, TOC, plain-text extraction
 src/template.blood         Shared HTML shell, docs page, docs index, search page, 404
 src/home.blood             Landing page
 src/exports.blood          llms.txt, llms-full.txt, sitemap, robots, manifest, page Markdown
-src/site.blood             Build, fuzzy search, HTTP routes, headers, gzip/ETag handling
+src/site.blood             Site templates, fuzzy search, HTTP routes, per-origin cache, headers
 src/assets.blood           Generated from assets/style.css, assets/app.js, assets/favicon.svg
 src/binary_assets.blood    Generated from fonts and PNGs under assets/
-src/site_tests.blood       Catalog, Markdown, search, HTTP, cache, and export tests
+src/site_tests.blood       Catalog, Markdown, search, origin resolution, CSP, cache, export tests
 assets/style.css           Stylesheet source
 assets/app.js              Progressive enhancement: search dialog + copy buttons
 assets/favicon.svg         Favicon source
@@ -89,7 +147,7 @@ scripts/sync_binary_assets.py  Embeds fonts/PNGs into src/binary_assets.blood
 
 ## Editing the docs
 
-Each page lives in a `content_*.blood` module as a `page(slug, title, description, kicker, body)` call. `body` is Markdown in a raw Blood string (`r###"..."###`). The same body feeds the HTML page, `.md` export, `llms-full.txt`, reading time, table of contents, and search index, so there is only one source of truth.
+Each page lives in a `content_*.blood` module as a `page(slug, title, description, kicker, body)` call. `body` is Markdown in a raw Blood string (`r###"..."###`). The same body feeds the HTML page, `.md` export, `llms-full.txt`, reading time, table of contents, and search index, so there is only one source of truth. Write absolute in-site links as `__SITE_ORIGIN__/docs/...`; the server replaces that token with the resolved origin for every HTML, Markdown, JSON-LD, sitemap, robots, and LLM output. Never hardcode a deployment domain in content or templates.
 
 To add a page:
 
@@ -125,9 +183,10 @@ rsvg-convert -w 512 -h 512 assets/favicon.svg -o assets/icon-512.png
 
 ## Caching, compression, and security headers
 
-- HTML/markdown/LLM exports: gzip level 9 precomputed in memory, strong ETag (`If-None-Match` -> `304`), `Cache-Control: public, max-age=0, must-revalidate` (or `no-store` for search and 404).
+- HTML/markdown/LLM exports: rendered templates carry an origin placeholder; the first request for a given origin builds its gzipped, strongly ETagged bundle (about 45 ms in release builds) and caches it (up to 8 origins). Later responses take about a millisecond. `If-None-Match` returns `304`; `Cache-Control: public, max-age=0, must-revalidate` (or `no-store` for search and 404).
+- Search pages render per request, substitute the request origin, and compress/gzip on the fly.
 - Hashed CSS/JS/fonts/PNG URLs: `Cache-Control: public, max-age=31536000, immutable`; fonts and PNGs also carry ETags.
-- `Vary: Accept-Encoding` on compressible and versioned resources.
+- `Vary: Accept-Encoding` on static resources; origin-dependent responses also send `Vary: Accept-Encoding, Host, X-Forwarded-Host, X-Forwarded-Proto` alongside origin-keyed ETags and CSP headers so shared caches never mix per-host variants.
 - Every response gets `X-Content-Type-Options`, `Referrer-Policy`, `X-Frame-Options`, `Permissions-Policy`, `Cross-Origin-Opener-Policy`, and HSTS.
 - HTML responses get the strictest practical CSP for this site:
   - `default-src 'none'` — everything is denied unless explicitly listed.
@@ -135,7 +194,7 @@ rsvg-convert -w 512 -h 512 assets/favicon.svg -o assets/icon-512.png
   - `script-src-attr 'none'`, `style-src 'self'`, `style-src-attr 'none'`, `img-src 'self'`, `font-src 'self'`, `connect-src 'self'`, `manifest-src 'self'`, `media-src 'none'`, `object-src 'none'`, `frame-src 'none'`, `worker-src 'none'`, `child-src 'none'`.
   - `base-uri 'none'`, `form-action 'self'`, `frame-ancestors 'none'`.
   - `require-trusted-types-for 'script'` and `trusted-types 'none'` — DOM XSS sinks are enforced and no Trusted Types policy may be created.
-  - CSS and JS `<link>`/`<script>` tags carry matching SHA-256 `integrity` attributes generated at startup. The inline `application/ld+json` block is non-executable structured data and is separately hash-locked.
+  - CSS and JS `<link>`/`<script>` tags carry matching SHA-256 `integrity` attributes generated at startup. The inline `application/ld+json` block is non-executable structured data and is separately hash-locked with the resolved origin.
   - No `data:` images, no inline styles, no inline event handlers, and no host sources in `script-src`.
 
 ## Search details

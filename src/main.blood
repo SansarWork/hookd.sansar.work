@@ -2,7 +2,7 @@
 namespace hookd.docs
 
 priv fn print_help() -> () needs { std.sys.Stdio } fails { std.sys.IoError } {
-    std.sys.Stdio.write_out("hookd docs ${DOCS_VERSION} - reference documentation site\n\nUSAGE:\n  hookd-docs [--host HOST] [--port PORT]\n  hookd-docs --help | --version\n\nOPTIONS:\n  --host HOST   Bind address: 127.0.0.1 (default), localhost, or 0.0.0.0\n  --port PORT   TCP port (default 8080)\n  -h, --help    Show this help\n  -v, --version Print the site version\n\nThe listener speaks plain HTTP. Terminate TLS at a reverse proxy and keep\nthis process on loopback unless you have a reason not to.\n")?
+    std.sys.Stdio.write_out("hookd docs ${DOCS_VERSION} - reference documentation site\n\nUSAGE:\n  hookd-docs [--host HOST] [--port PORT] [--origin URL]\n  hookd-docs --help | --version\n\nOPTIONS:\n  --host HOST    Bind address: 127.0.0.1 (default), localhost, or 0.0.0.0\n  --port PORT    TCP port (default 8080)\n  --origin URL   Fixed public origin for canonical URLs, e.g. https://docs.example.com\n                 (default: resolve per request from X-Forwarded-Proto/X-Forwarded-Host/Host)\n  -h, --help     Show this help\n  -v, --version  Print the site version\n\nEnvironment:\n  HOOKD_DOCS_ORIGIN  Default for --origin (a CLI --origin overrides it).\n\nThe listener speaks plain HTTP. Terminate TLS at a reverse proxy and keep\nthis process on loopback unless you have a reason not to. The proxy should\nset X-Forwarded-Proto and X-Forwarded-Host (or preserve Host), or set --origin.\n")?
 }
 
 pub fn main() -> u8 {
@@ -10,6 +10,7 @@ pub fn main() -> u8 {
         let args: Vec<str> = std.os.args()
         let host: str = "127.0.0.1"
         let port: u16 = 8080u16
+        let origin_flag: str = ""
         let bad: str = ""
         let i: u64 = 0
         while i < args.len() {
@@ -36,6 +37,16 @@ pub fn main() -> u8 {
                 i += 1u64
                 continue
             }
+            if arg == "--origin" {
+                if i + 1u64 >= args.len() {
+                    bad = "--origin requires a value"
+                    break
+                }
+                i += 1u64
+                origin_flag = args[i].clone()
+                i += 1u64
+                continue
+            }
             if arg == "--port" {
                 if i + 1u64 >= args.len() {
                     bad = "--port requires a value"
@@ -59,14 +70,32 @@ pub fn main() -> u8 {
             return 2u8
         }
 
+        let env_origin: str = std.sys.Env.var("HOOKD_DOCS_ORIGIN") ?? ""
+        let raw_origin: str = if !origin_flag.is_empty() { origin_flag.clone() } else { std.text.trim(env_origin) }
+        let origin_override: str = ""
+        if !raw_origin.is_empty() {
+            match normalize_origin(raw_origin) {
+                .Some(value) => origin_override = value,
+                .None => {
+                    std.sys.Stdio.eprintln("hookd docs: invalid origin '$raw_origin': expected http(s)://host[:port] with no path")
+                    return 2u8
+                },
+            }
+        }
+
         let addr: u32 = if host == "0.0.0.0" { http.ANY_ADDR } else { http.LOOPBACK }
         let answer: u8 = try {
-            provide { DocsSite() } {
+            provide { DocsSite(origin_override.clone()) } {
                 let listener: std.os.Fd = http.listen_on(addr, port)?
                 defer { std.sys.Net.close(move listener) ?? () }
                 let signals: std.sys.SignalWatcher = std.sys.Signals.open([.Int, .Term])?
                 defer signals.close() ?? ()
                 std.sys.Stdio.eprintln("hookd docs ${DOCS_VERSION}: listening on http://$host:$port (plain HTTP; terminate TLS at a reverse proxy)")
+                if origin_override.is_empty() {
+                    std.sys.Stdio.eprintln("hookd docs: canonical origin resolved dynamically per request (X-Forwarded-Proto/X-Forwarded-Host/Host)")
+                } else {
+                    std.sys.Stdio.eprintln("hookd docs: canonical origin fixed to $origin_override")
+                }
                 http.serve_on_signals(
                     listener,
                     signals,

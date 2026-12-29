@@ -1,0 +1,171 @@
+/// Dynamic public-origin resolution (for canonical URLs, Open Graph, JSON-LD, sitemap,
+/// robots.txt, and LLM exports) and per-origin rendered caches.
+namespace hookd.docs
+
+pub fn fill_origin(template: str, origin: str) -> str {
+    template.replace(ORIGIN_TOKEN, origin)
+}
+
+fn first_csv(value: str) -> str {
+    let trimmed: str = std.text.trim(value)
+    match find_opt(trimmed, ",", 0u64) {
+        .Some(comma) => std.text.trim(trimmed[0..comma]),
+        .None => trimmed,
+    }
+}
+
+fn valid_host(host: str) -> bool {
+    let raw: [u8] = host
+    let n: u64 = raw.len
+    if n == 0u64 || n > 255u64 {
+        return false
+    }
+    let has_alnum: bool = false
+    for i in 0..n {
+        let c: u8 = raw[i]
+        let alnum: bool = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')
+        let allowed: bool = alnum || c == '.' || c == '-' || c == ':' || c == '[' || c == ']'
+        if !allowed {
+            return false
+        }
+        if alnum {
+            has_alnum = true
+        }
+    }
+    if !has_alnum {
+        return false
+    }
+    let first: u8 = raw[0]
+    let last: u8 = raw[n - 1u64]
+    if first == '.' || first == '-' || first == ':' || last == '.' || last == '-' || last == ':' {
+        return false
+    }
+    true
+}
+
+fn strip_default_port(host: str, scheme: str) -> str {
+    if scheme == "https" && host.ends_with(":443") {
+        return host[0..host.len() - 4u64].clone()
+    }
+    if scheme == "http" && host.ends_with(":80") {
+        return host[0..host.len() - 3u64].clone()
+    }
+    host.clone()
+}
+
+/// Accepts an absolute http(s) origin with optional port and optional trailing slash.
+/// Returns the normalized `scheme://host[:port]` form (host lowercased), or None.
+pub fn normalize_origin(raw: str) -> Option<str> {
+    let trimmed: str = std.text.trim(raw)
+    if trimmed.is_empty() {
+        return .None
+    }
+    let lower: str = std.text.lower(trimmed)
+    let scheme: str = ""
+    let host_start: u64 = 0u64
+    if lower.starts_with("https://") {
+        scheme = "https"
+        host_start = 8u64
+    } else if lower.starts_with("http://") {
+        scheme = "http"
+        host_start = 7u64
+    } else {
+        return .None
+    }
+    let host: str = lower[host_start..lower.len()].clone()
+    while host.ends_with("/") {
+        host = host[0..host.len() - 1u64].clone()
+    }
+    if host.is_empty() {
+        return .None
+    }
+    if host.contains("/") || host.contains("?") || host.contains("#") || host.contains("@") {
+        return .None
+    }
+    if !valid_host(host) {
+        return .None
+    }
+    let canonical_host: str = strip_default_port(host, scheme)
+    .Some("$scheme://$canonical_host")
+}
+
+/// Resolves the public origin for SEO outputs. Priority:
+/// 1. explicit --origin / HOOKD_DOCS_ORIGIN override;
+/// 2. X-Forwarded-Proto + X-Forwarded-Host (standard reverse-proxy headers);
+/// 3. X-Forwarded-Proto + Host;
+/// 4. http://<Host> (or http://localhost when no valid host is present).
+pub fn resolve_request_origin(req: http.Request, origin_override: str) -> str {
+    if !origin_override.is_empty() {
+        return origin_override.clone()
+    }
+    let proto_raw: str = first_csv(req.header("X-Forwarded-Proto") ?? "")
+    let proto_lower: str = std.text.lower(proto_raw)
+    let scheme: str = if proto_lower == "https" { "https" } else { "http" }
+
+    let forwarded_host: str = std.text.lower(first_csv(req.header("X-Forwarded-Host") ?? ""))
+    let direct_host: str = std.text.lower(first_csv(req.header("Host") ?? ""))
+    let host: str = if valid_host(forwarded_host) {
+        forwarded_host
+    } else if valid_host(direct_host) {
+        direct_host
+    } else {
+        ""
+    }
+    if host.is_empty() {
+        "http://localhost"
+    } else {
+        let canonical_host: str = strip_default_port(host, scheme)
+        "$scheme://$canonical_host"
+    }
+}
+
+/// Builds all origin-dependent rendered representations once for a resolved origin.
+pub fn build_origin_cache(site: Site, origin: str) -> OriginCache {
+    let pages: Vec<CachedPage> = []
+    let markdown: Vec<Encoded> = []
+    for i in 0..site.pages.len() {
+        let p = site.pages[i]
+        let html: str = fill_origin(p.html_template, origin)
+        let ld: str = fill_origin(p.json_ld_template, origin)
+        let csp: str = csp_for_json_ld(ld, site.js_integrity)
+        pages.push(CachedPage { encoded: encode_text(html), csp })
+        markdown.push(encode_text(fill_origin(page_markdown(p), origin)))
+    }
+
+    let home_html: str = fill_origin(site.home_html, origin)
+    let home_csp: str = csp_for_json_ld(fill_origin(site.home_json_ld, origin), site.js_integrity)
+    let docs_html: str = fill_origin(site.docs_index_html, origin)
+    let docs_csp: str = csp_for_json_ld(fill_origin(site.docs_index_json_ld, origin), site.js_integrity)
+    let llms_txt: Encoded = encode_text(fill_origin(site.llms_txt_template, origin))
+    let llms_full: Encoded = encode_text(fill_origin(site.llms_full_template, origin))
+    let sitemap: Encoded = encode_text(fill_origin(site.sitemap_template, origin))
+    let robots: Encoded = encode_text(fill_origin(site.robots_template, origin))
+    let manifest: Encoded = encode_text(fill_origin(site.manifest_template, origin))
+
+    OriginCache {
+        origin: origin.clone(),
+        home: CachedPage { encoded: encode_text(home_html), csp: home_csp },
+        docs_index: CachedPage { encoded: encode_text(docs_html), csp: docs_csp },
+        pages,
+        markdown,
+        llms_txt,
+        llms_full,
+        sitemap,
+        robots,
+        manifest,
+    }
+}
+
+/// Search snippets are built from page text, which may contain origin placeholders.
+pub fn search_hits_for_origin(hits: Vec<SearchHit>, origin: str) -> Vec<SearchHit> {
+    let out: Vec<SearchHit> = []
+    for h in hits {
+        out.push(SearchHit {
+            title: h.title.clone(),
+            section: h.section.clone(),
+            url: h.url.clone(),
+            snippet: fill_origin(h.snippet, origin),
+        })
+    }
+    out
+}

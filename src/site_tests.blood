@@ -1,5 +1,9 @@
-/// Tests for the rendered documentation site: catalog, Markdown, search, routes, caching, and LLM exports.
+/// Tests for the rendered documentation site: catalog, Markdown, dynamic origins, search,
+/// routes, strict CSP/SRI, caching, and LLM exports.
 namespace hookd.docs
+
+priv const DOCS_HEADERS: str = "Host: docs.example.test\r\nX-Forwarded-Proto: https"
+priv const OTHER_HEADERS: str = "Host: other.example.test\r\nX-Forwarded-Proto: https"
 
 priv fn body_text(r: http.Response) -> str {
     match r.body {
@@ -107,6 +111,21 @@ test "markdown rendering adds anchors, highlighting, table wrappers, and escapes
     assert !plain.contains("&lt;")
 }
 
+test "origin normalization and request resolution are strict and fall back safely" {
+    assert normalize_origin("HTTPS://Docs.Example.COM/") == .Some("https://docs.example.com")
+    assert normalize_origin("  http://localhost:8080  ") == .Some("http://localhost:8080")
+    assert normalize_origin("https://[2001:db8::1]:8443") == .Some("https://[2001:db8::1]:8443")
+    assert normalize_origin("https://docs.example.com:443/") == .Some("https://docs.example.com")
+    assert normalize_origin("http://docs.example.com:80") == .Some("http://docs.example.com")
+    assert normalize_origin("https://docs.example.com/path") is .None
+    assert normalize_origin("https://user@docs.example.com") is .None
+    assert normalize_origin("ftp://docs.example.com") is .None
+    assert normalize_origin("https://") is .None
+    assert normalize_origin("https://bad host") is .None
+    assert normalize_origin("//docs.example.com") is .None
+    assert normalize_origin("") is .None
+}
+
 test "search ranks the most relevant guide first and honors limits" {
     let site: Site = build_site()
     let quadlet: Vec<SearchHit> = search_records(site.records, "quadlet", 8u64)
@@ -131,64 +150,127 @@ test "search ranks the most relevant guide first and honors limits" {
     assert nonsense.is_empty()
 }
 
-test "HTTP routes serve pages, redirects, search, health, and accessible 404s" {
-    provide { DocsSite() } {
-        let home: http.Response = http.call(.Get, "/")
+test "SEO origin resolves per request, validates forwarded hosts, and respects override" {
+    provide { DocsSite("") } {
+        let home: http.Response = http.call(.Get, "/", DOCS_HEADERS)
         assert home.status == 200u16
-        assert header_has(home, "Content-Type", "text/html")
         assert_strict_csp(home.header("Content-Security-Policy") ?? "", 2u64)
-        assert header_has(home, "Content-Security-Policy", "default-src 'none'")
-        assert header_has(home, "X-Content-Type-Options", "nosniff")
-        assert header_has(home, "Cache-Control", "must-revalidate")
+        assert header_has(home, "Vary", "Accept-Encoding")
+        assert header_has(home, "Vary", "Host")
+        assert header_has(home, "Vary", "X-Forwarded-Host")
+        assert header_has(home, "Vary", "X-Forwarded-Proto")
         let home_body: str = body_text(home)
+        assert home_body.contains("<link rel=\"canonical\" href=\"https://docs.example.test/\">")
+        assert home_body.contains("\"url\":\"https://docs.example.test/\"")
+        assert home_body.contains("\"urlTemplate\":\"https://docs.example.test/search/?q={search_term_string}\"")
+        assert home_body.contains("property=\"og:url\" content=\"https://docs.example.test/\"")
+        assert home_body.contains("property=\"og:image\" content=\"https://docs.example.test/assets/og.png?")
         assert home_body.contains("<html lang=\"en\">")
-        assert home_body.contains("<link rel=\"canonical\" href=\"https://hookd.sansar.work/\">")
         assert home_body.contains("application/ld+json")
+        assert home_body.contains("integrity=\"sha256-")
         assert home_body.contains("Webhooks in.")
-        assert home_body.contains("Action")
-        assert home_body.contains("/docs/quickstart/")
+        assert !home_body.contains(ORIGIN_TOKEN)
+        assert !home_body.contains("hookd.sansar.work")
         assert !home_body.contains("out.push(")
 
-        let docs: http.Response = http.call(.Get, "/docs/")
-        assert docs.status == 200u16
-        assert body_text(docs).contains("One running example")
-        assert body_text(docs).contains("Quick start")
+        // A different Host yields a different canonical origin, CSP hash, and ETag from cache.
+        let other: http.Response = http.call(.Get, "/", OTHER_HEADERS)
+        let other_body: str = body_text(other)
+        assert other_body.contains("<link rel=\"canonical\" href=\"https://other.example.test/\">")
+        assert !other_body.contains("canonical\" href=\"https://docs.example.test/")
+        assert (other.header("ETag") ?? "") != (home.header("ETag") ?? "")
+        assert (other.header("Content-Security-Policy") ?? "") != (home.header("Content-Security-Policy") ?? "")
+        assert_strict_csp(other.header("Content-Security-Policy") ?? "", 2u64)
 
-        let page: http.Response = http.call(.Get, "/docs/quickstart/")
+        // X-Forwarded-Host wins over the internal Host and keeps a non-default port.
+        let proxied: http.Response = http.call(
+            .Get,
+            "/",
+            "Host: backend.internal:8080\r\nX-Forwarded-Proto: https\r\nX-Forwarded-Host: public.example:8443",
+        )
+        assert body_text(proxied).contains("<link rel=\"canonical\" href=\"https://public.example:8443/\">")
+
+        // An invalid forwarded host is ignored; the valid Host header is used instead.
+        let poisoned: http.Response = http.call(
+            .Get,
+            "/",
+            "Host: safe.example\r\nX-Forwarded-Proto: https\r\nX-Forwarded-Host: evil.example/path",
+        )
+        let poisoned_body: str = body_text(poisoned)
+        assert poisoned_body.contains("<link rel=\"canonical\" href=\"https://safe.example/\">")
+        assert !poisoned_body.contains("evil.example")
+
+        // Without X-Forwarded-Proto the scheme defaults to http.
+        let plain: http.Response = http.call(.Get, "/", "Host: localhost:8080")
+        assert body_text(plain).contains("<link rel=\"canonical\" href=\"http://localhost:8080/\">")
+        // Default ports for the scheme are stripped from canonical origins.
+        let default_port: http.Response = http.call(.Get, "/", "Host: docs.example:443\r\nX-Forwarded-Proto: https")
+        assert body_text(default_port).contains("<link rel=\"canonical\" href=\"https://docs.example/\">")
+
+        let docs: http.Response = http.call(.Get, "/docs/", DOCS_HEADERS)
+        assert docs.status == 200u16
+        let docs_body: str = body_text(docs)
+        assert docs_body.contains("<link rel=\"canonical\" href=\"https://docs.example.test/docs/\">")
+        assert docs_body.contains("One running example")
+        assert !docs_body.contains(ORIGIN_TOKEN)
+
+        let page: http.Response = http.call(.Get, "/docs/quickstart/", DOCS_HEADERS)
         assert page.status == 200u16
         let page_body: str = body_text(page)
         assert page_body.contains("aria-current=\"page\"")
         assert page_body.contains("<h1>Quick start</h1>")
         assert page_body.contains("id=\"what-you-will-build\"")
-        assert page_body.contains("rel=\"alternate\" type=\"text/markdown\"")
+        assert page_body.contains("<link rel=\"canonical\" href=\"https://docs.example.test/docs/quickstart/\">")
+        assert page_body.contains("rel=\"alternate\" type=\"text/markdown\" title=\"Markdown source\" href=\"/docs/quickstart.md\"")
         assert page_body.contains("On this page")
         assert page_body.contains("Skip to content")
+        assert !page_body.contains(ORIGIN_TOKEN)
 
-        let redirect: http.Response = http.call(.Get, "/docs/quickstart")
-        assert redirect.status == 308u16
-        assert redirect.header("Location") is .Some(_)
+        let redirect: http.Response = http.call(.Get, "/docs/quickstart", DOCS_HEADERS)
+        assert redirect.status == 308u16 && (redirect.header("Location") ?? "") == "/docs/quickstart/"
+        let docs_redirect: http.Response = http.call(.Get, "/docs")
+        assert docs_redirect.status == 308u16 && (docs_redirect.header("Location") ?? "") == "/docs/"
+        let search_redirect: http.Response = http.call(.Get, "/search")
+        assert search_redirect.status == 308u16 && (search_redirect.header("Location") ?? "") == "/search/"
+        let favicon_redirect: http.Response = http.call(.Get, "/favicon.ico")
+        assert favicon_redirect.status == 308u16 && (favicon_redirect.header("Location") ?? "") == "/favicon.svg"
+    }
+
+    // An explicit fixed origin wins over every request header.
+    provide { DocsSite("https://fixed.example") } {
+        let r: http.Response = http.call(
+            .Get,
+            "/",
+            "Host: ignored.example\r\nX-Forwarded-Proto: https\r\nX-Forwarded-Host: spoofed.example",
+        )
+        let body: str = body_text(r)
+        assert body.contains("<link rel=\"canonical\" href=\"https://fixed.example/\">")
+        assert body.contains("\"url\":\"https://fixed.example/\"")
+        assert !body.contains("ignored.example")
+        assert !body.contains("spoofed.example")
     }
 }
 
-test "redirects, markdown, API, LLM exports, and static assets behave" {
-    provide { DocsSite() } {
-        let r: http.Response = http.call(.Get, "/docs/quickstart")
-        assert r.status == 308u16
-        assert (r.header("Location") ?? "") == "/docs/quickstart/"
-        let rd: http.Response = http.call(.Get, "/docs")
-        assert rd.status == 308u16 && (rd.header("Location") ?? "") == "/docs/"
-        let rs: http.Response = http.call(.Get, "/search")
-        assert rs.status == 308u16 && (rs.header("Location") ?? "") == "/search/"
-        let rf: http.Response = http.call(.Get, "/favicon.ico")
-        assert rf.status == 308u16 && (rf.header("Location") ?? "") == "/favicon.svg"
+test "Markdown, API, LLM exports, and search pages follow the request origin" {
+    provide { DocsSite("") } {
+        let page: http.Response = http.call(.Get, "/docs/quickstart/", DOCS_HEADERS)
+        let page_etag: str = page.header("ETag") ?? ""
+        let page_304: http.Response = http.call(.Get, "/docs/quickstart/", "If-None-Match: $page_etag\r\nX-Forwarded-Proto: https\r\nHost: docs.example.test")
+        assert page_304.status == 304u16
+        // The same path on another origin is not a cache hit for the first origin's ETag.
+        let other_304: http.Response = http.call(.Get, "/docs/quickstart/", "If-None-Match: $page_etag\r\nHost: other.example.test")
+        assert other_304.status == 200u16
 
-        let md: http.Response = http.call(.Get, "/docs/quickstart.md")
+        let md: http.Response = http.call(.Get, "/docs/quickstart.md", DOCS_HEADERS)
         assert md.status == 200u16
         assert header_has(md, "Content-Type", "text/markdown")
         let md_body: str = body_text(md)
         assert md_body.contains("# Quick start")
-        assert md_body.contains("canonical: https://hookd.sansar.work/docs/quickstart/")
+        assert md_body.contains("canonical: https://docs.example.test/docs/quickstart/")
         assert md_body.contains("## What you will build")
+        assert !md_body.contains(ORIGIN_TOKEN)
+        let md_other: http.Response = http.call(.Get, "/docs/quickstart.md", OTHER_HEADERS)
+        assert body_text(md_other).contains("canonical: https://other.example.test/docs/quickstart/")
 
         let api: http.Response = http.call(.Get, "/api/search?q=quadlet")
         assert api.status == 200u16
@@ -197,68 +279,114 @@ test "redirects, markdown, API, LLM exports, and static assets behave" {
         assert api_body.contains("\"q\":\"quadlet\"")
         assert api_body.contains("/docs/quadlets/")
         assert api_body.contains("\"results\"")
+        assert !api_body.contains("\"url\":\"https://")
         let api_empty: http.Response = http.call(.Get, "/api/search")
         assert api_empty.status == 200u16
         assert body_text(api_empty) == "{\"q\":\"\",\"count\":0,\"results\":[]}"
         let api_bad: http.Response = http.call(.Get, "/api/search?q=zzzzzzzzqqqqqqqq")
         assert api_bad.status == 200u16
         assert body_text(api_bad).contains("\"count\":0")
+        let api_llm: http.Response = http.call(.Get, "/api/search?q=prompt%20works", DOCS_HEADERS)
+        let api_llm_body: str = body_text(api_llm)
+        assert api_llm_body.contains("https://docs.example.test")
+        assert !api_llm_body.contains(ORIGIN_TOKEN)
+        let api_llm_other: http.Response = http.call(.Get, "/api/search?q=prompt%20works", OTHER_HEADERS)
+        assert body_text(api_llm_other).contains("https://other.example.test")
+        assert !body_text(api_llm_other).contains(ORIGIN_TOKEN)
 
-        let search: http.Response = http.call(.Get, "/search/?q=replay")
+        let search: http.Response = http.call(.Get, "/search/?q=replay", DOCS_HEADERS)
         assert search.status == 200u16
         let search_body: str = body_text(search)
         assert search_body.contains("role=\"status\"")
         assert search_body.contains("result-card")
         assert search_body.contains("/docs/operations/")
+        assert search_body.contains("<link rel=\"canonical\" href=\"https://docs.example.test/search/\">")
+        assert !search_body.contains(ORIGIN_TOKEN)
+        let search_llm: http.Response = http.call(.Get, "/search/?q=prompt+works", DOCS_HEADERS)
+        let search_llm_body: str = body_text(search_llm)
+        assert search_llm_body.contains("https://docs.example.test")
+        assert !search_llm_body.contains(ORIGIN_TOKEN)
         assert_strict_csp(search.header("Content-Security-Policy") ?? "", 1u64)
         assert body_text(http.call(.Get, "/search/")).contains("Popular starting points")
 
-        let llms: http.Response = http.call(.Get, "/llms.txt")
+        let llms: http.Response = http.call(.Get, "/llms.txt", DOCS_HEADERS)
         assert llms.status == 200u16 && header_has(llms, "Content-Type", "text/plain")
         let llms_body: str = body_text(llms)
         assert llms_body.contains("# hookd")
-        assert llms_body.contains("https://hookd.sansar.work/docs/quickstart/")
-        assert llms_body.contains("https://hookd.sansar.work/llms-full.txt")
-        assert count_occurrences(llms_body, "https://hookd.sansar.work/docs/") >= 15u64
+        assert llms_body.contains("https://docs.example.test/docs/quickstart/")
+        assert llms_body.contains("https://docs.example.test/llms-full.txt")
+        assert count_occurrences(llms_body, "https://docs.example.test/docs/") >= 15u64
+        assert !llms_body.contains(ORIGIN_TOKEN)
+        assert !llms_body.contains("hookd.sansar.work")
+        let llms_other: http.Response = http.call(.Get, "/llms.txt", OTHER_HEADERS)
+        assert body_text(llms_other).contains("https://other.example.test/docs/quickstart/")
+        assert !body_text(llms_other).contains("https://docs.example.test/docs/")
 
-        let full: http.Response = http.call(.Get, "/llms-full.txt")
+        let full: http.Response = http.call(.Get, "/llms-full.txt", DOCS_HEADERS)
         assert full.status == 200u16
         let full_body: str = body_text(full)
         assert full_body.contains("# hookd documentation — full text")
-        assert full_body.contains("Canonical: https://hookd.sansar.work/docs/quickstart/")
+        assert full_body.contains("Canonical: https://docs.example.test/docs/quickstart/")
         assert full_body.contains("# Complete storefront example")
+        assert full_body.contains("All URLs are relative to `https://docs.example.test`.")
+        assert !full_body.contains(ORIGIN_TOKEN)
+        let full_other: http.Response = http.call(.Get, "/llms-full.txt", OTHER_HEADERS)
+        assert body_text(full_other).contains("All URLs are relative to `https://other.example.test`.")
+        assert !body_text(full_other).contains("docs.example.test")
 
-        let sitemap: http.Response = http.call(.Get, "/sitemap.xml")
+        let sitemap: http.Response = http.call(.Get, "/sitemap.xml", DOCS_HEADERS)
         assert sitemap.status == 200u16 && header_has(sitemap, "Content-Type", "application/xml")
         let sitemap_body: str = body_text(sitemap)
-        assert sitemap_body.contains("<loc>https://hookd.sansar.work/</loc>")
+        assert header_has(sitemap, "Vary", "X-Forwarded-Host")
+        assert sitemap_body.contains("<loc>https://docs.example.test/</loc>")
         assert count_occurrences(sitemap_body, "<url>") == 17u64
-        assert body_text(http.call(.Get, "/robots.txt")).contains("Sitemap: https://hookd.sansar.work/sitemap.xml")
-        let manifest: http.Response = http.call(.Get, "/site.webmanifest")
-        assert manifest.status == 200u16 && body_text(manifest).contains("hookd documentation")
+        assert !sitemap_body.contains(ORIGIN_TOKEN)
+        let sitemap_other: http.Response = http.call(.Get, "/sitemap.xml", OTHER_HEADERS)
+        assert body_text(sitemap_other).contains("<loc>https://other.example.test/</loc>")
+        assert !body_text(sitemap_other).contains("docs.example.test")
 
-        let health: http.Response = http.call(.Get, "/healthz")
+        let robots: http.Response = http.call(.Get, "/robots.txt", DOCS_HEADERS)
+        assert robots.status == 200u16
+        let robots_body: str = body_text(robots)
+        assert robots_body.contains("Sitemap: https://docs.example.test/sitemap.xml")
+        assert robots_body.contains("https://docs.example.test/llms.txt")
+        assert !robots_body.contains(ORIGIN_TOKEN)
+        let robots_other: http.Response = http.call(.Get, "/robots.txt", OTHER_HEADERS)
+        assert body_text(robots_other).contains("Sitemap: https://other.example.test/sitemap.xml")
+
+        let manifest: http.Response = http.call(.Get, "/site.webmanifest", DOCS_HEADERS)
+        assert manifest.status == 200u16 && body_text(manifest).contains("hookd documentation")
+        assert !body_text(manifest).contains(ORIGIN_TOKEN)
+
+        let health: http.Response = http.call(.Get, "/healthz", DOCS_HEADERS)
         assert health.status == 200u16 && body_text(health).contains("\"status\":\"ok\"")
-        let ready: http.Response = http.call(.Get, "/readyz")
+        let ready: http.Response = http.call(.Get, "/readyz", DOCS_HEADERS)
         assert ready.status == 200u16 && body_text(ready).contains("\"status\":\"ready\"")
-        let nf: http.Response = http.call(.Get, "/definitely-not-a-page")
+
+        let nf: http.Response = http.call(.Get, "/definitely-not-a-page", DOCS_HEADERS)
         assert nf.status == 404u16
         assert header_has(nf, "Content-Type", "text/html")
-        assert body_text(nf).contains("That page is not on the route.")
-        assert body_text(http.call(.Get, "/docs/nope/")).contains("That page is not on the route.")
-        let wrong_method: http.Response = http.call(.Post, "/docs/")
+        let nf_body: str = body_text(nf)
+        assert nf_body.contains("That page is not on the route.")
+        assert !nf_body.contains("rel=\"canonical\"")
+        assert !nf_body.contains(ORIGIN_TOKEN)
+        assert_strict_csp(nf.header("Content-Security-Policy") ?? "", 1u64)
+        let nf_other: http.Response = http.call(.Get, "/definitely-not-a-page", OTHER_HEADERS)
+        assert body_text(nf_other).contains("That page is not on the route.")
+        assert body_text(http.call(.Get, "/docs/nope/", DOCS_HEADERS)).contains("That page is not on the route.")
+        let wrong_method: http.Response = http.call(.Post, "/docs/", DOCS_HEADERS)
         assert wrong_method.status == 405u16
         assert_strict_csp(wrong_method.header("Content-Security-Policy") ?? "", 1u64)
-        assert_strict_csp(nf.header("Content-Security-Policy") ?? "", 1u64)
     }
 }
 
 test "text assets compress, carry ETags, and support conditional requests" {
-    provide { DocsSite() } {
+    provide { DocsSite("") } {
         let css: http.Response = http.call(.Get, "/assets/site.css")
         assert css.status == 200u16
         assert header_has(css, "Content-Type", "text/css")
         assert header_has(css, "Cache-Control", "immutable")
+        assert !header_has(css, "Vary", "X-Forwarded-Host")
         let etag: str = css.header("ETag") ?? ""
         assert etag.len() > 4u64
         let css_text: str = body_text(css)
@@ -281,11 +409,11 @@ test "text assets compress, carry ETags, and support conditional requests" {
         assert not_modified.status == 304u16
         assert not_modified.body is http.Body.Empty
 
-        let page_gz: http.Response = http.call(.Get, "/docs/quickstart/", "Accept-Encoding: gzip")
+        let page_gz: http.Response = http.call(.Get, "/docs/quickstart/", "Host: docs.example.test\r\nAccept-Encoding: gzip")
         assert page_gz.status == 200u16
         assert (page_gz.header("Content-Encoding") ?? "") == "gzip"
-        let page_etag: str = (http.call(.Get, "/docs/quickstart/")).header("ETag") ?? ""
-        let page_304: http.Response = http.call(.Get, "/docs/quickstart/", "If-None-Match: $page_etag")
+        let page_etag: str = (http.call(.Get, "/docs/quickstart/", "Host: docs.example.test")).header("ETag") ?? ""
+        let page_304: http.Response = http.call(.Get, "/docs/quickstart/", "If-None-Match: $page_etag\r\nHost: docs.example.test")
         assert page_304.status == 304u16
 
         let js: http.Response = http.call(.Get, "/assets/site.js")
@@ -305,38 +433,82 @@ test "text assets compress, carry ETags, and support conditional requests" {
     }
 }
 
-test "every rendered page is complete and free of template artifacts" {
+test "every origin cache is complete and free of template artifacts" {
     let site: Site = build_site()
     assert site.pages.len() == 15u64
-    assert !site.home.text.contains("out.push(")
-    assert !site.home.text.contains("r###")
+    assert site.home_html.contains(ORIGIN_TOKEN)
+    assert site.home_json_ld.contains(ORIGIN_TOKEN)
+    assert site.docs_index_html.contains(ORIGIN_TOKEN)
+    assert site.docs_index_json_ld.contains(ORIGIN_TOKEN)
+    assert !site.not_found.text.contains(ORIGIN_TOKEN)
+    assert site.not_found.text.contains("That page is not on the route.")
+    assert site.llms_txt_template.contains(ORIGIN_TOKEN)
+    assert site.llms_full_template.contains(ORIGIN_TOKEN)
+    assert site.sitemap_template.contains(ORIGIN_TOKEN)
+    assert site.robots_template.contains(ORIGIN_TOKEN)
+    assert !site.home_html.contains("hookd.sansar.work")
+    assert !site.llms_full_template.contains("hookd.sansar.work")
     for p in site.pages {
-        let html: str = p.encoded.text
+        assert p.html_template.contains(ORIGIN_TOKEN)
+        assert p.json_ld_template.contains(ORIGIN_TOKEN)
+        assert !p.html_template.contains("hookd.sansar.work")
+    }
+
+    let origin: str = "https://docs.example.test"
+    let cache: OriginCache = build_origin_cache(site, origin)
+    assert cache.pages.len() == 15u64
+    assert cache.home.encoded.text.contains("<link rel=\"canonical\" href=\"https://docs.example.test/\">")
+    assert !cache.home.encoded.text.contains(ORIGIN_TOKEN)
+    assert_strict_csp(cache.home.csp, 2u64)
+    assert !cache.home.encoded.text.contains("out.push(")
+    assert !cache.home.encoded.text.contains("r###")
+    assert cache.llms_txt.text.contains("## Guidance for agents")
+    assert cache.llms_txt.text.contains("https://docs.example.test/docs/quickstart/")
+    assert !cache.llms_txt.text.contains(ORIGIN_TOKEN)
+    assert cache.llms_full.text.contains("# Quick start") && cache.llms_full.text.contains("# Complete storefront example")
+    assert cache.llms_full.text.contains("All URLs are relative to `https://docs.example.test`.")
+    assert !cache.llms_full.text.contains(ORIGIN_TOKEN)
+    assert cache.llms_full.gz.len() < cache.llms_full.text.len()
+    assert cache.sitemap.text.contains("<loc>https://docs.example.test/</loc>")
+    assert cache.robots.text.contains("Sitemap: https://docs.example.test/sitemap.xml")
+
+    let js_integrity: str = csp_hash(site.js.text)
+    let css_integrity: str = csp_hash(site.css.text)
+    assert cache.home.encoded.text.contains("integrity=\"$js_integrity\"")
+    assert cache.home.encoded.text.contains("integrity=\"$css_integrity\"")
+    assert cache.home.csp.contains("'$js_integrity'")
+    assert cache.home.csp.contains("'${csp_hash(fill_origin(site.home_json_ld, origin))}'")
+
+    for i in 0..cache.pages.len() {
+        let p = site.pages[i]
+        let cp = cache.pages[i]
+        let html: str = cp.encoded.text
         assert html.contains("<title>${p.title} — hookd documentation</title>")
-        assert html.contains("<link rel=\"canonical\" href=\"https://hookd.sansar.work/docs/${p.slug}/\">")
+        assert html.contains("<link rel=\"canonical\" href=\"https://docs.example.test/docs/${p.slug}/\">")
         assert html.contains("<h1>${p.title}</h1>")
         assert html.contains("application/ld+json")
         assert html.contains("class=\"doc-toc\"")
         assert html.contains("class=\"pager\"")
         assert html.contains("href=\"/docs/${p.slug}.md\"")
         assert html.contains("rel=\"alternate\" type=\"text/markdown\"")
+        assert html.contains("integrity=\"$js_integrity\"")
+        assert html.contains("integrity=\"$css_integrity\"")
+        assert !html.contains(ORIGIN_TOKEN)
         assert !html.contains("out.push(")
         assert !html.contains("r###")
         assert !html.contains("__FONT_")
-        assert_strict_csp(p.csp, 2u64)
-        assert p.encoded.gz.len() < p.encoded.text.len()
-        let md: str = page_markdown(p)
+        assert_strict_csp(cp.csp, 2u64)
+        assert cp.csp.contains("'${csp_hash(fill_origin(p.json_ld_template, origin))}'")
+        assert cp.encoded.gz.len() < cp.encoded.text.len()
+        let md: str = cache.markdown[i].text
         assert md.starts_with("# ${p.title}\n")
-        assert md.contains("canonical: https://hookd.sansar.work/docs/${p.slug}/")
+        assert md.contains("canonical: https://docs.example.test/docs/${p.slug}/")
         assert md.contains(p.description)
+        assert !md.contains(ORIGIN_TOKEN)
     }
-    let js_integrity: str = csp_hash(site.js.text)
-    let css_integrity: str = csp_hash(site.css.text)
-    assert site.home.text.contains("integrity=\"$js_integrity\"")
-    assert site.home.text.contains("integrity=\"$css_integrity\"")
-    assert site.pages[0].encoded.text.contains("integrity=\"$js_integrity\"")
-    assert site.pages[0].encoded.text.contains("integrity=\"$css_integrity\"")
-    assert site.llms_txt.text.contains("## Guidance for agents")
-    assert site.llms_full.text.contains("# Quick start") && site.llms_full.text.contains("# Complete storefront example")
-    assert site.llms_full.gz.len() < site.llms_full.text.len()
+
+    let alt: OriginCache = build_origin_cache(site, "https://alt.example")
+    assert alt.home.encoded.text.contains("<link rel=\"canonical\" href=\"https://alt.example/\">")
+    assert alt.home.encoded.etag != cache.home.encoded.etag
+    assert alt.pages[0].encoded.text.contains("<link rel=\"canonical\" href=\"https://alt.example/docs/quickstart/\">")
 }
