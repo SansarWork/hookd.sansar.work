@@ -209,7 +209,7 @@ If you would rather read before building, start with [How hookd works](/docs/con
             "Start here",
             r###"## Requirements
 
-`hookd` ships as a single self-contained executable for Linux, macOS, and Windows. Installing a release needs only a shell (`sh` or PowerShell) and `curl`/`wget`, or [mise](https://mise.jdx.dev/) if you manage tools with it. Building from source additionally needs Blood 0.0.26 and Clang 16+.
+`hookd` ships as a single self-contained executable for Linux, macOS, and Windows. Installing a release needs only a shell (`sh` or PowerShell) and `curl`/`wget`, or [mise](https://mise.jdx.dev/) if you manage tools with it. Building from source additionally needs Blood 0.0.28 and Clang 16+.
 
 | Component | Needed for |
 | --- | --- |
@@ -217,7 +217,7 @@ If you would rather read before building, start with [How hookd works](/docs/con
 | `sh` and `curl` or `wget` | The Unix installer. |
 | PowerShell 5.1+ | The Windows installer. |
 | [mise](https://mise.jdx.dev/) | Optional cross-platform tool manager. |
-| Blood 0.0.26, Clang 16+ | Building `hookd` from source. |
+| Blood 0.0.28, Clang 16+ | Building `hookd` from source. |
 | Linux with healthy systemd + Podman | Quadlet commands only. |
 | `curl` | OpenTelemetry OTLP/HTTP export only. |
 | `jq` | Convenience in the shell examples in these docs. |
@@ -327,7 +327,7 @@ If `mise` is new to you, run `mise activate` for your shell or use `mise x -- ho
 | Windows | x86_64 | `hookd-windows-x64.exe` | `install.ps1` or mise |
 | Windows | arm64 | `hookd-windows-arm64.exe` | `install.ps1` or mise |
 
-There is no prebuilt `hookd-macos-x64` asset: GitHub no longer provides Intel macOS runners, and Apple has discontinued Intel Macs. To build one yourself on an Apple Silicon Mac with macOS 15+, Xcode Command Line Tools, and Blood 0.0.26 installed, clone the repository and cross-compile:
+There is no prebuilt `hookd-macos-x64` asset: GitHub no longer provides Intel macOS runners, and Apple has discontinued Intel Macs. To build one yourself on an Apple Silicon Mac with macOS 15+, Xcode Command Line Tools, and Blood 0.0.28 installed, clone the repository and cross-compile:
 
 ```sh
 blood build hookd.main --target macos-x64 --release --opt z --strip-blame -o hookd-macos-x64

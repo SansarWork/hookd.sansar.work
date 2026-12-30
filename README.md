@@ -15,7 +15,7 @@ Server-rendered reference documentation for **hookd**, the small self-hosted web
 
 ## Run it
 
-Requires Blood 0.0.26 and Clang 16+ for the server and tests. Rebuilding CSS from source needs Bun (or Node with the same Tailwind CLI package), and rebuilding the Mermaid flow diagrams needs the `pele` dev dependency. The committed `src/assets.blood` and `src/diagrams.blood` already contain the built output, and the compiled binary has no Node/Bun dependency at runtime.
+Requires Blood 0.0.28 and Clang 16+ for the server and tests. Rebuilding CSS from source needs Bun (or Node with the same Tailwind CLI package), and rebuilding the Mermaid flow diagrams needs the `pele` dev dependency. The committed `src/assets.blood` and `src/diagrams.blood` already contain the built output, and the compiled binary has no Node/Bun dependency at runtime.
 
 ```sh
 # Only when changing Tailwind classes or assets:
@@ -93,7 +93,7 @@ Download an asset from
 
 There is no prebuilt `hookdw-macos-x64` asset: GitHub no longer provides Intel macOS runners, and
 Apple has discontinued Intel Macs. To build one yourself on an Apple Silicon Mac with macOS 15+,
-Xcode Command Line Tools, and Blood 0.0.26 installed, clone the repository and cross-compile:
+Xcode Command Line Tools, and Blood 0.0.28 installed, clone the repository and cross-compile:
 
 ```sh
 blood build hookd.docs.main --target macos-x64 --release --opt z --strip-blame -o hookdw-macos-x64
