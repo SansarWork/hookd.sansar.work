@@ -169,6 +169,15 @@ test "SEO origin resolves per request, validates forwarded hosts, and respects o
         assert home_body.contains("application/ld+json")
         assert home_body.contains("integrity=\"sha256-")
         assert home_body.contains("Webhooks in.")
+        assert home_body.contains("aria-keyshortcuts=\"Control+K Meta+K\"")
+        assert home_body.contains(">Ctrl K</span>")
+        assert home_body.contains("class=\"flow-diagram flow-desktop\"")
+        assert home_body.contains("class=\"flow-dot\"")
+        assert home_body.contains("<animateMotion")
+        assert home_body.contains("hookd-brand-header")
+        assert home_body.contains("hookd-brand-footer")
+        assert home_body.contains("url(#hookd-brand-header)")
+        assert !home_body.contains(" style=\"")
         assert !home_body.contains(ORIGIN_TOKEN)
         assert !home_body.contains("hookd.sansar.work")
         assert !home_body.contains("out.push(")
@@ -356,6 +365,7 @@ test "Markdown, API, LLM exports, and search pages follow the request origin" {
 
         let manifest: http.Response = http.call(.Get, "/site.webmanifest", DOCS_HEADERS)
         assert manifest.status == 200u16 && body_text(manifest).contains("hookd documentation")
+        assert body_text(manifest).contains("oklch(0.135 0 0)")
         assert !body_text(manifest).contains(ORIGIN_TOKEN)
 
         let health: http.Response = http.call(.Get, "/healthz", DOCS_HEADERS)
@@ -419,6 +429,7 @@ test "text assets compress, carry ETags, and support conditional requests" {
         let js: http.Response = http.call(.Get, "/assets/site.js")
         assert js.status == 200u16 && header_has(js, "Content-Type", "text/javascript")
         assert body_text(js).contains("search-dialog")
+        assert body_text(js).contains("commandK")
         let font: http.Response = http.call(.Get, "/assets/fonts/anton.woff2")
         assert font.status == 200u16 && header_has(font, "Content-Type", "font/woff2")
         match font.body {
@@ -429,7 +440,12 @@ test "text assets compress, carry ETags, and support conditional requests" {
         assert og.status == 200u16 && header_has(og, "Content-Type", "image/png")
         let icon: http.Response = http.call(.Get, "/favicon.svg")
         assert icon.status == 200u16 && header_has(icon, "Content-Type", "image/svg+xml")
-        assert body_text(icon).contains("<svg")
+        let icon_body: str = body_text(icon)
+        assert icon_body.contains("<svg")
+        assert icon_body.contains("hookd-brand-favicon")
+        assert icon_body.contains("oklch(0.665 0.242 21)")
+        assert icon_body.contains("oklch(0.58 0.242 23)")
+        assert icon_body.contains("oklch(0.135 0 0)")
     }
 }
 
@@ -493,6 +509,7 @@ test "every origin cache is complete and free of template artifacts" {
         assert html.contains("rel=\"alternate\" type=\"text/markdown\"")
         assert html.contains("integrity=\"$js_integrity\"")
         assert html.contains("integrity=\"$css_integrity\"")
+        assert !html.contains(" style=\"")
         assert !html.contains(ORIGIN_TOKEN)
         assert !html.contains("out.push(")
         assert !html.contains("r###")

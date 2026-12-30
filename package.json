@@ -3,10 +3,12 @@
   "private": true,
   "scripts": {
     "css": "tailwindcss -i ./assets/tailwind.css -o ./assets/style.css --minify",
-    "css:dev": "tailwindcss -i ./assets/tailwind.css -o ./assets/style.css --watch"
+    "css:dev": "tailwindcss -i ./assets/tailwind.css -o ./assets/style.css --watch",
+    "diagrams": "bun scripts/render_diagrams.mjs"
   },
   "devDependencies": {
     "@tailwindcss/cli": "^4.3.5",
+    "pele": "1.13.0",
     "tailwindcss": "^4.3.5"
   }
 }

@@ -175,9 +175,10 @@
   };
 
   const openDialog = () => {
-    if (dialog.open) return;
-    if (typeof dialog.showModal === 'function') dialog.showModal();
-    else dialog.setAttribute('open', '');
+    if (!dialog.open) {
+      if (typeof dialog.showModal === 'function') dialog.showModal();
+      else dialog.setAttribute('open', '');
+    }
     input.focus();
     input.select();
   };
@@ -249,8 +250,9 @@
   document.addEventListener('keydown', (event) => {
     const target = event.target;
     const typing = target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT' || target.isContentEditable);
-    if ((event.key === '/' && !typing && !event.metaKey && !event.ctrlKey && !event.altKey) ||
-        (event.key.toLowerCase() === 'k' && (event.metaKey || event.ctrlKey) && !event.altKey)) {
+    const commandK = (event.ctrlKey || event.metaKey) && !event.altKey &&
+      (event.key.toLowerCase() === 'k' || event.code === 'KeyK');
+    if (commandK || (event.key === '/' && !typing && !event.metaKey && !event.ctrlKey && !event.altKey)) {
       event.preventDefault();
       openDialog();
     }

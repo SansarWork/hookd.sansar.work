@@ -1,31 +1,54 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630">
   <defs>
     <pattern id="grid" width="48" height="48" patternUnits="userSpaceOnUse">
-      <path d="M48 0H0V48" fill="none" stroke="#1c1617" stroke-width="1"/>
+      <path d="M48 0H0V48" fill="none" stroke="#1f1a1a" stroke-width="1"/>
     </pattern>
-    <radialGradient id="glow" cx="86%" cy="10%" r="70%">
-      <stop offset="0" stop-color="#e7002c" stop-opacity=".28"/>
-      <stop offset="1" stop-color="#090909" stop-opacity="0"/>
+    <linearGradient id="hookd-brand-og" x1="6" y1="4" x2="58" y2="60" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#ff324e"/>
+      <stop offset="1" stop-color="#e7002c"/>
+    </linearGradient>
+    <linearGradient id="accent" x1="0" y1="0" x2="1200" y2="0" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#ff324e"/>
+      <stop offset="1" stop-color="#e7002c"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="84%" cy="4%" r="68%">
+      <stop offset="0" stop-color="#ff324e" stop-opacity=".27"/>
+      <stop offset="1" stop-color="#080808" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="glow-low" cx="6%" cy="100%" r="55%">
+      <stop offset="0" stop-color="#e7002c" stop-opacity=".13"/>
+      <stop offset="1" stop-color="#080808" stop-opacity="0"/>
     </radialGradient>
   </defs>
-  <rect width="1200" height="630" fill="#090909"/>
+  <rect width="1200" height="630" fill="#080808"/>
   <rect width="1200" height="630" fill="url(#grid)"/>
   <rect width="1200" height="630" fill="url(#glow)"/>
-  <rect x="0" y="0" width="1200" height="10" fill="#e7002c"/>
-  <g transform="translate(72 72)">
-    <rect x="0" y="0" width="64" height="64" rx="13" fill="#e7002c"/>
-    <g transform="scale(1)">
-      <path d="M13 19h17a9 9 0 0 1 9 9v12" fill="none" stroke="#f3efe6" stroke-width="5.5" stroke-linecap="square"/>
-      <path d="M31 33l8 9 8-9" fill="none" stroke="#f3efe6" stroke-width="5.5" stroke-linecap="square"/>
-      <circle cx="13" cy="19" r="4.5" fill="#f3efe6"/>
-    </g>
-    <text x="86" y="34" font-family="IBM Plex Mono" font-weight="500" font-size="25" fill="#f3efe6" letter-spacing="1">hookd.sansar.work</text>
-    <text x="86" y="58" font-family="IBM Plex Mono" font-size="17" fill="#a69d94" letter-spacing="2">REFERENCE DOCUMENTATION · v0.1.0</text>
+  <rect width="1200" height="630" fill="url(#glow-low)"/>
+  <rect x="0" y="0" width="1200" height="8" fill="url(#accent)"/>
+
+  <g transform="translate(72 60)">
+    <rect x="0" y="0" width="64" height="64" rx="13" fill="url(#hookd-brand-og)" stroke="#ff7f83" stroke-opacity=".38" stroke-width="1.5"/>
+    <path d="M12 18h18a10 10 0 0 1 10 10v13" fill="none" stroke="#f9f5ec" stroke-width="6" stroke-linecap="square"/>
+    <path d="M32 34l10 10 10-10" fill="none" stroke="#f9f5ec" stroke-width="6" stroke-linecap="square"/>
+    <circle cx="12" cy="18" r="5" fill="#f9f5ec"/>
   </g>
-  <text x="68" y="330" font-family="Anton" font-size="166" fill="#f3efe6" letter-spacing="1">WEBHOOKS IN.</text>
-  <text x="68" y="482" font-family="Anton" font-size="166" fill="#ff324e" letter-spacing="1">COMMANDS OUT.</text>
-  <text x="74" y="560" font-family="IBM Plex Mono" font-size="25" fill="#a69d94">Verify. Remember. Run. One small binary in Blood.</text>
-  <rect x="890" y="536" width="240" height="3" fill="#e7002c"/>
-  <text x="1130" y="574" text-anchor="end" font-family="IBM Plex Mono" font-size="19" fill="#f3efe6">GitHub · GitLab · Gitea</text>
-  <text x="1130" y="602" text-anchor="end" font-family="IBM Plex Mono" font-size="19" fill="#f3efe6">Bitbucket · Generic HMAC</text>
+  <text x="152" y="100" font-family="Anton" font-size="38" fill="#f9f5ec" letter-spacing=".5">HOOKD</text>
+  <text x="278" y="99" font-family="IBM Plex Mono" font-size="18" fill="#beb6ae" letter-spacing="1.5">/ DOCUMENTATION · v0.1.0</text>
+
+  <text x="64" y="310" font-family="Anton" font-size="164" fill="#f9f5ec" letter-spacing="1">WEBHOOKS IN.</text>
+  <text x="64" y="464" font-family="Anton" font-size="164" fill="#ff324e" letter-spacing="1">COMMANDS OUT.</text>
+
+  <text x="72" y="560" font-family="IBM Plex Mono" font-size="23" fill="#e3ddd4">Verify. Remember. Run. One small binary in Blood.</text>
+
+  <text x="1128" y="494" text-anchor="end" font-family="IBM Plex Mono" font-size="11.5" fill="#beb6ae" letter-spacing="1.6">HOW A DELIVERY MOVES</text>
+  <rect x="838" y="514" width="78" height="44" rx="10" fill="#161313" stroke="#534343" stroke-width="1.5"/>
+  <text x="877" y="541" text-anchor="middle" font-family="IBM Plex Mono" font-size="14" fill="#f9f5ec">1 Verify</text>
+  <path d="M916 536h10" stroke="#534343" stroke-width="1.5"/>
+  <circle cx="921" cy="536" r="2.6" fill="#ff324e"/>
+  <rect x="930" y="514" width="110" height="44" rx="10" fill="#2a1217" stroke="#ff324e" stroke-width="1.5"/>
+  <text x="985" y="541" text-anchor="middle" font-family="IBM Plex Mono" font-size="14" fill="#f9f5ec">2 Remember</text>
+  <path d="M1040 536h10" stroke="#534343" stroke-width="1.5"/>
+  <circle cx="1045" cy="536" r="2.6" fill="#ff324e"/>
+  <rect x="1054" y="514" width="74" height="44" rx="10" fill="#161313" stroke="#534343" stroke-width="1.5"/>
+  <text x="1091" y="541" text-anchor="middle" font-family="IBM Plex Mono" font-size="14" fill="#f9f5ec">3 Run</text>
 </svg>

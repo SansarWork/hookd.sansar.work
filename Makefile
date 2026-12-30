@@ -1,4 +1,4 @@
-.PHONY: check test build run assets
+.PHONY: check test build run assets brand-assets
 
 check:
 	blood check --all-errors
@@ -13,7 +13,11 @@ build:
 run:
 	blood run
 
+brand-assets:
+	python3 scripts/render_brand_assets.py
+
 assets:
+	bun run diagrams
 	bun run css
 	python3 scripts/sync_assets.py
 	python3 scripts/sync_binary_assets.py
