@@ -1,5 +1,6 @@
 {
   "name": "hookd-docs-site",
+  "license": "MIT",
   "private": true,
   "scripts": {
     "css": "tailwindcss -i ./assets/tailwind.css -o ./assets/style.css --minify",

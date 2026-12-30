@@ -98,6 +98,16 @@ Xcode Command Line Tools, and Blood 0.0.26 installed, clone the repository and c
 blood build hookd.docs.main --target macos-x64 --release --opt z --strip-blame -o hookdw-macos-x64
 ```
 
+## Deployment
+
+The production site at `https://hookd.sansar.work` runs on `sansar` and is
+managed by Ansible in `.deploy/ansible/`. Caddy terminates TLS, forwards
+`/webhook` to the `hookd` daemon on loopback, proxies everything else to the
+website binary, and sends `/otel` to Alloy. Future releases of this repository
+are deployed automatically by `hookd` when GitHub publishes a release. See
+[`.deploy/ansible/README.md`](.deploy/ansible/README.md) for the playbook,
+webhook configuration, service layout, and rollback steps.
+
 ## Dynamic public origin (SEO)
 
 Every absolute URL the site emits is derived from the resolved public origin. Nothing is hardcoded to a deployment domain.
@@ -282,3 +292,7 @@ The browser dialog calls `/api/search?q=` and renders results with `textContent`
 Anton and IBM Plex Mono are distributed under the SIL Open Font License 1.1. Licence texts are in `assets/fonts/anton-OFL.txt` and `assets/fonts/ibm-plex-mono-OFL.txt`.
 
 Tailwind CSS v4 and `@tailwindcss/cli` are MIT-licensed build-time dev dependencies. Their output is embedded into `src/assets.blood` with its license header preserved; the Blood server itself has no Node/Bun runtime dependency.
+
+## License
+
+This project is licensed under the MIT License. See [LICENSE](LICENSE) for the full text.
