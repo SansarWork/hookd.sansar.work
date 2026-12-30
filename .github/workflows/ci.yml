@@ -247,9 +247,7 @@ jobs:
         shell: pwsh
         run: |
           $installer = Join-Path $env:RUNNER_TEMP "install-blood.ps1"
-          Invoke-WebRequest -UseBasicParsing \
-            -Uri "https://raw.githubusercontent.com/anomalyco/blood/v$env:BLOOD_VERSION/tools/install/install.ps1" \
-            -OutFile $installer
+          Invoke-WebRequest -UseBasicParsing -Uri "https://raw.githubusercontent.com/anomalyco/blood/v$env:BLOOD_VERSION/tools/install/install.ps1" -OutFile $installer
           $root = Join-Path $env:RUNNER_TEMP "blood"
           pwsh -NoProfile -File $installer -Version $env:BLOOD_VERSION -InstallRoot $root -NoPathUpdate -SkipDoctor
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
