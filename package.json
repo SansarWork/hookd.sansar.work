@@ -1,0 +1,12 @@
+{
+  "name": "hookd-docs-site",
+  "private": true,
+  "scripts": {
+    "css": "tailwindcss -i ./assets/tailwind.css -o ./assets/style.css --minify",
+    "css:dev": "tailwindcss -i ./assets/tailwind.css -o ./assets/style.css --watch"
+  },
+  "devDependencies": {
+    "@tailwindcss/cli": "^4.3.5",
+    "tailwindcss": "^4.3.5"
+  }
+}

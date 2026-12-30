@@ -218,7 +218,7 @@ test "SEO origin resolves per request, validates forwarded hosts, and respects o
         assert page.status == 200u16
         let page_body: str = body_text(page)
         assert page_body.contains("aria-current=\"page\"")
-        assert page_body.contains("<h1>Quick start</h1>")
+        assert page_body.contains(">Quick start</h1>")
         assert page_body.contains("id=\"what-you-will-build\"")
         assert page_body.contains("<link rel=\"canonical\" href=\"https://docs.example.test/docs/quickstart/\">")
         assert page_body.contains("rel=\"alternate\" type=\"text/markdown\" title=\"Markdown source\" href=\"/docs/quickstart.md\"")
@@ -298,7 +298,7 @@ test "Markdown, API, LLM exports, and search pages follow the request origin" {
         assert search.status == 200u16
         let search_body: str = body_text(search)
         assert search_body.contains("role=\"status\"")
-        assert search_body.contains("result-card")
+        assert search_body.contains("result(s) for &ldquo;replay&rdquo;")
         assert search_body.contains("/docs/operations/")
         assert search_body.contains("<link rel=\"canonical\" href=\"https://docs.example.test/search/\">")
         assert !search_body.contains(ORIGIN_TOKEN)
@@ -390,7 +390,7 @@ test "text assets compress, carry ETags, and support conditional requests" {
         let etag: str = css.header("ETag") ?? ""
         assert etag.len() > 4u64
         let css_text: str = body_text(css)
-        assert css_text.contains("--red-bright")
+        assert css_text.contains("--color-blood-bright") && css_text.contains("oklch(")
         assert !css_text.contains("__FONT_ANTON__")
 
         let gz: http.Response = http.call(.Get, "/assets/site.css", "Accept-Encoding: gzip")
@@ -485,10 +485,10 @@ test "every origin cache is complete and free of template artifacts" {
         let html: str = cp.encoded.text
         assert html.contains("<title>${p.title} — hookd documentation</title>")
         assert html.contains("<link rel=\"canonical\" href=\"https://docs.example.test/docs/${p.slug}/\">")
-        assert html.contains("<h1>${p.title}</h1>")
+        assert html.contains(">${p.title}</h1>")
         assert html.contains("application/ld+json")
-        assert html.contains("class=\"doc-toc\"")
-        assert html.contains("class=\"pager\"")
+        assert html.contains("aria-label=\"On this page\"") && html.contains("aria-label=\"Table of contents\"")
+        assert html.contains("aria-label=\"Previous and next pages\"")
         assert html.contains("href=\"/docs/${p.slug}.md\"")
         assert html.contains("rel=\"alternate\" type=\"text/markdown\"")
         assert html.contains("integrity=\"$js_integrity\"")

@@ -1,4 +1,5 @@
-/// Landing page for the hookd documentation.
+/// Landing page for the hookd documentation. Layout and color live in Tailwind utilities
+/// over the OKLCH Blood palette in assets/tailwind.css.
 namespace hookd.docs
 
 pub fn home_json_ld() -> str {
@@ -7,18 +8,22 @@ pub fn home_json_ld() -> str {
 }
 
 fn home_feature(num: str, title: str, body: str, href: str, more: str) -> str {
-    let out: str = std.text.with_capacity(768u64)
-    out.push("<a class=\"feature-card\" href=\"$href\"><span class=\"feature-num\" aria-hidden=\"true\">$num</span><h3>$title</h3><p>$body</p><span class=\"feature-more\">$more <span aria-hidden=\"true\">→</span></span></a>")
+    let out: str = std.text.with_capacity(1200u64)
+    out.push("<a class=\"flex min-h-[226px] flex-col gap-2 bg-night-soft p-5.5 text-inherit no-underline transition-colors hover:bg-panel-2 hover:text-inherit max-lg:min-h-0\" href=\"$href\">")
+    out.push("<span class=\"font-mono text-[11px] tracking-[0.1em] text-blood-ink\" aria-hidden=\"true\">$num</span>")
+    out.push("<h3 class=\"m-0 text-lg leading-[1.3] font-semibold tracking-[-0.01em] text-ink\">$title</h3>")
+    out.push("<p class=\"m-0 flex-1 text-sm leading-[1.62] text-muted\">$body</p>")
+    out.push("<span class=\"mt-1.5 font-mono text-[11.5px] text-ink-soft\">$more <span aria-hidden=\"true\">→</span></span></a>")
     out
 }
 
 fn home_nav_group(group: NavGroup, specs: Vec<PageSpec>) -> str {
-    let out: str = std.text.with_capacity(2048u64)
-    out.push("<div class=\"map-card\"><p class=\"nav-label\">${escape_html(group.label)}</p><ul>")
+    let out: str = std.text.with_capacity(3200u64)
+    out.push("<div class=\"rounded-xl border border-line bg-night-soft px-4.5 pt-4.5 pb-3\"><p class=\"mb-2 border-b border-line pb-2.5 font-mono text-[10.5px] font-medium tracking-[0.13em] text-ink uppercase\">${escape_html(group.label)}</p><ul class=\"m-0 list-none p-0\">")
     for i in 0..group.slugs.len() {
         let slug: str = group.slugs[i]
         let title: str = page_title_for(slug, specs)
-        out.push("<li><a href=\"/docs/${escape_html(slug)}/\">${escape_html(title)} <span aria-hidden=\"true\">→</span></a></li>")
+        out.push("<li class=\"m-0\"><a class=\"flex items-baseline justify-between gap-2 border-b border-white/5 py-2 text-[13.5px] leading-snug text-muted no-underline last:border-b-0 hover:text-ink\" href=\"/docs/${escape_html(slug)}/\">${escape_html(title)} <span class=\"text-blood-bright opacity-75\" aria-hidden=\"true\">→</span></a></li>")
     }
     out.push("</ul></div>")
     out
@@ -40,125 +45,132 @@ pub fn render_home(
         robots: "index, follow, max-image-preview:large, max-snippet:-1",
     }
     let sample_rendered: Rendered = render_markdown("```yaml\nacme/storefront:\n  - name: deploy-main\n    event: push\n    when:\n      ref: refs/heads/main\n    concurrency: storefront-deploy\n    sh: ./scripts/deploy.sh\n```")
+    let _ = pages
 
-    let out: str = std.text.with_capacity(42000u64)
+    let out: str = std.text.with_capacity(46000u64)
     out.push(render_head(info, urls))
     out.push(render_header())
     out.push(render_search_dialog())
-    out.push("<main id=\"main\" class=\"home\" tabindex=\"-1\">\n")
+    out.push("<main id=\"main\" tabindex=\"-1\" class=\"overflow-hidden\">\n")
 
     // Hero
-    out.push(r###"<section class="hero" aria-labelledby="hero-title">
-  <div class="hero-grid">
-    <div class="hero-copy">
-      <p class="eyebrow hero-eyebrow"><span class="pulse" aria-hidden="true"></span>hookd 0.1.0 · Reference documentation</p>
-      <h1 class="hero-title" id="hero-title"><span class="hero-line">Webhooks in.</span><span class="hero-line hero-red">Commands out.</span></h1>
-      <p class="hero-lead">hookd is a small self-hosted daemon that verifies Git webhooks and runs the shell commands or Podman Quadlets you configure. One binary. One YAML file. No pipeline required.</p>
-      <div class="hero-actions">
-        <a class="btn btn-primary btn-lg" href="/docs/quickstart/">Start the quick start <span aria-hidden="true">→</span></a>
+    out.push(r###"<section class="relative overflow-hidden border-b border-line bg-[radial-gradient(900px_460px_at_84%_4%,oklch(0.58_0.242_23/0.22),transparent_65%),linear-gradient(180deg,oklch(0.15_0.004_18)_0%,oklch(0.14_0_0)_100%)] px-7 pt-[72px] pb-[78px] max-lg:pt-14 max-lg:pb-15 max-md:px-5 before:pointer-events-none before:absolute before:inset-0 before:bg-[linear-gradient(oklch(1_0_0/0.032)_1px,transparent_1px),linear-gradient(90deg,oklch(1_0_0/0.032)_1px,transparent_1px)] before:bg-[size:48px_48px] before:[mask-image:linear-gradient(180deg,oklch(0_0_0/0.9),transparent_86%)]" aria-labelledby="hero-title">
+  <div class="relative mx-auto grid max-w-[1320px] grid-cols-1 items-center gap-[38px] lg:grid-cols-[1.08fr_0.92fr] lg:gap-[clamp(30px,4.2vw,64px)]">
+    <div class="min-w-0">
+      <p class="eyebrow"><span class="mr-2.5 inline-block h-[7px] w-[7px] rounded-full bg-blood-bright align-[1px] shadow-[0_0_0_4px_oklch(0.58_0.242_23/0.18)]" aria-hidden="true"></span>hookd 0.1.0 · Reference documentation</p>
+      <h1 class="m-0 mb-6.5 font-display text-[clamp(44px,14.1vw,108px)] leading-[0.86] font-normal tracking-[-0.005em] text-ink uppercase lg:text-[clamp(48px,7.7vw,108px)]" id="hero-title"><span class="block whitespace-nowrap">Webhooks in.</span><span class="block whitespace-nowrap text-blood-bright">Commands out.</span></h1>
+      <p class="m-0 mb-7 max-w-[57ch] text-[clamp(17px,1.45vw,20px)] leading-[1.6] text-ink-soft">hookd is a small self-hosted daemon that verifies Git webhooks and runs the shell commands or Podman Quadlets you configure. One binary. One YAML file. No pipeline required.</p>
+      <div class="mb-9 flex flex-wrap gap-3">
+        <a class="btn btn-primary btn-lg" href="/docs/quickstart/">Start the quick start <span class="btn-arrow" aria-hidden="true">→</span></a>
         <a class="btn btn-ghost btn-lg" href="/docs/concepts/">How hookd works</a>
       </div>
-      <dl class="hero-facts">
-        <div><dt>Providers</dt><dd>GitHub, GitLab, Gitea, <br>Bitbucket, generic HMAC</dd></div>
-        <div><dt>Runs</dt><dd>POSIX shells, PowerShell, <br>Podman Quadlets</dd></div>
-        <div><dt>Keeps</dt><dd>Dedupe IDs, pending spool, <br>optional replays</dd></div>
+      <dl class="m-0 grid grid-cols-1 gap-3 border-t border-line pt-5.25 sm:grid-cols-3 sm:gap-4.5">
+        <div><dt class="mb-1 font-mono text-[10.5px] tracking-[0.13em] text-blood-ink uppercase">Providers</dt><dd class="m-0 text-[12.5px] leading-[1.55] text-muted">GitHub, GitLab, Gitea, Bitbucket, generic HMAC</dd></div>
+        <div><dt class="mb-1 font-mono text-[10.5px] tracking-[0.13em] text-blood-ink uppercase">Runs</dt><dd class="m-0 text-[12.5px] leading-[1.55] text-muted">POSIX shells, PowerShell, Podman Quadlets</dd></div>
+        <div><dt class="mb-1 font-mono text-[10.5px] tracking-[0.13em] text-blood-ink uppercase">Keeps</dt><dd class="m-0 text-[12.5px] leading-[1.55] text-muted">Dedupe IDs, pending spool, optional replays</dd></div>
       </dl>
     </div>
-    <div class="hero-console" aria-label="Example hookd delivery log">
-      <div class="console-top">
-        <span class="console-dots" aria-hidden="true"><i></i><i></i><i></i></span>
-        <span class="console-title">hookd serve</span>
-        <span class="console-tag">POST /</span>
+    <div class="hero-console min-w-0 overflow-hidden rounded-2xl border border-line-strong bg-linear-to-b from-panel-2 to-code font-mono shadow-[0_30px_75px_oklch(0_0_0/0.58),inset_0_1px_0_oklch(1_0_0/0.045)] max-lg:max-w-[720px]" aria-label="Example hookd delivery log">
+      <div class="flex items-center gap-2.5 border-b border-line bg-white/2 px-4 py-2.75">
+        <span class="inline-flex gap-1.25" aria-hidden="true"><i class="h-2 w-2 rounded-full bg-blood"></i><i class="h-2 w-2 rounded-full bg-line-strong"></i><i class="h-2 w-2 rounded-full bg-line-strong"></i></span>
+        <span class="text-xs text-ink-soft">hookd serve</span>
+        <span class="ml-auto rounded-full border border-blood/45 px-2.25 py-0.75 text-[10.5px] tracking-[0.04em] text-blood-ink">POST /</span>
       </div>
-      <div class="console-accepted"><span class="status-code">202</span><span class="status-word">Accepted</span><span class="status-meta">event=push · repo=acme/storefront</span></div>
-      <div class="ledger">
-        <div class="ledger-row"><span class="ledger-time">12:04:11</span><span class="ledger-event">push</span><span class="ledger-what">deploy-main</span><span class="ledger-result ok">restarted · 3.8s</span></div>
-        <div class="ledger-row"><span class="ledger-time">12:04:19</span><span class="ledger-event">issues.opened</span><span class="ledger-what">triage-issue</span><span class="ledger-result ok">ok · 0.4s</span></div>
-        <div class="ledger-row"><span class="ledger-time">12:05:02</span><span class="ledger-event">release.published</span><span class="ledger-what">release-stable</span><span class="ledger-result ok">notified · 0.2s</span></div>
-        <div class="ledger-row"><span class="ledger-time">12:05:17</span><span class="ledger-event">package.published</span><span class="ledger-what">roll-out-container</span><span class="ledger-result ok">restarted · 2.9s</span></div>
-        <div class="ledger-row dim"><span class="ledger-time">12:06:03</span><span class="ledger-event">release.published</span><span class="ledger-what">release-stable</span><span class="ledger-result skip">filtered · draft</span></div>
+      <div class="flex flex-wrap items-baseline gap-x-2.5 gap-y-1.25 border-b border-line bg-linear-to-r from-blood/13 to-transparent to-74% px-4 py-3">
+        <span class="font-display text-[29px] leading-none text-blood-bright">202</span>
+        <span class="text-[11.5px] font-medium tracking-[0.08em] text-ink uppercase">Accepted</span>
+        <span class="ml-auto text-[11px] break-words text-muted max-md:ml-0 max-md:w-full">event=push · repo=acme/storefront</span>
       </div>
-      <div class="console-yaml"><span class="console-caption">hookd.yaml</span>"###)
+      <div class="py-1.5">
+        <div class="grid grid-cols-[58px_minmax(86px,1.15fr)_minmax(102px,1.15fr)_minmax(102px,auto)] items-center gap-2 border-b border-white/4 px-4 py-1.75 text-[11px] leading-[1.4] last:border-b-0 max-md:grid-cols-[minmax(84px,1.1fr)_minmax(92px,1fr)_auto] max-sm:gap-1.5 max-sm:px-3 max-sm:text-[10.5px]"><span class="text-faint tabular-nums max-md:hidden">12:04:11</span><span class="truncate text-[oklch(0.79_0.105_22)]">push</span><span class="truncate text-ink-soft">deploy-main</span><span class="text-right whitespace-nowrap text-ok">restarted · 3.8s</span></div>
+        <div class="grid grid-cols-[58px_minmax(86px,1.15fr)_minmax(102px,1.15fr)_minmax(102px,auto)] items-center gap-2 border-b border-white/4 px-4 py-1.75 text-[11px] leading-[1.4] last:border-b-0 max-md:grid-cols-[minmax(84px,1.1fr)_minmax(92px,1fr)_auto] max-sm:gap-1.5 max-sm:px-3 max-sm:text-[10.5px]"><span class="text-faint tabular-nums max-md:hidden">12:04:19</span><span class="truncate text-[oklch(0.79_0.105_22)]">issues.opened</span><span class="truncate text-ink-soft">triage-issue</span><span class="text-right whitespace-nowrap text-ok">ok · 0.4s</span></div>
+        <div class="grid grid-cols-[58px_minmax(86px,1.15fr)_minmax(102px,1.15fr)_minmax(102px,auto)] items-center gap-2 border-b border-white/4 px-4 py-1.75 text-[11px] leading-[1.4] last:border-b-0 max-md:grid-cols-[minmax(84px,1.1fr)_minmax(92px,1fr)_auto] max-sm:gap-1.5 max-sm:px-3 max-sm:text-[10.5px]"><span class="text-faint tabular-nums max-md:hidden">12:05:02</span><span class="truncate text-[oklch(0.79_0.105_22)]">release.published</span><span class="truncate text-ink-soft">release-stable</span><span class="text-right whitespace-nowrap text-ok">notified · 0.2s</span></div>
+        <div class="grid grid-cols-[58px_minmax(86px,1.15fr)_minmax(102px,1.15fr)_minmax(102px,auto)] items-center gap-2 border-b border-white/4 px-4 py-1.75 text-[11px] leading-[1.4] last:border-b-0 max-md:grid-cols-[minmax(84px,1.1fr)_minmax(92px,1fr)_auto] max-sm:gap-1.5 max-sm:px-3 max-sm:text-[10.5px]"><span class="text-faint tabular-nums max-md:hidden">12:05:17</span><span class="truncate text-[oklch(0.79_0.105_22)]">package.published</span><span class="truncate text-ink-soft">roll-out-container</span><span class="text-right whitespace-nowrap text-ok">restarted · 2.9s</span></div>
+        <div class="grid grid-cols-[58px_minmax(86px,1.15fr)_minmax(102px,1.15fr)_minmax(102px,auto)] items-center gap-2 border-b border-white/4 px-4 py-1.75 text-[11px] leading-[1.4] opacity-50 last:border-b-0 max-md:grid-cols-[minmax(84px,1.1fr)_minmax(92px,1fr)_auto] max-sm:gap-1.5 max-sm:px-3 max-sm:text-[10.5px]"><span class="text-faint tabular-nums max-md:hidden">12:06:03</span><span class="truncate text-[oklch(0.79_0.105_22)]">release.published</span><span class="truncate text-ink-soft">release-stable</span><span class="text-right whitespace-nowrap text-warn">filtered · draft</span></div>
+      </div>
+      <div class="border-t border-line bg-night-soft px-4 pt-3 pb-3.5"><span class="mb-1.5 block text-[10px] tracking-[0.13em] text-faint uppercase">hookd.yaml</span>"###)
     out.push(sample_rendered.html)
     out.push(r###"</div>
-      <div class="console-foot"><span><i aria-hidden="true"></i> signature verified</span><span><i aria-hidden="true"></i> spooled before 202</span><span><i aria-hidden="true"></i> runs async</span></div>
+      <div class="flex flex-wrap gap-x-3.75 gap-y-1.25 border-t border-line bg-night-soft px-4 py-2.5 text-[10.5px] text-muted"><span><i class="mr-1.25 inline-block h-[5px] w-[5px] rounded-full bg-ok align-[1px]" aria-hidden="true"></i>signature verified</span><span><i class="mr-1.25 inline-block h-[5px] w-[5px] rounded-full bg-ok align-[1px]" aria-hidden="true"></i>spooled before 202</span><span><i class="mr-1.25 inline-block h-[5px] w-[5px] rounded-full bg-ok align-[1px]" aria-hidden="true"></i>runs async</span></div>
     </div>
   </div>
 </section>
 "###)
 
     // Three moves
-    out.push(r###"<section class="home-section" aria-labelledby="moves-title">
-  <div class="section-head">
+    out.push(r###"<section class="mx-auto max-w-[1376px] px-7 py-[clamp(58px,7vw,96px)] max-md:px-5" aria-labelledby="moves-title">
+  <div class="mb-8.5 max-w-[760px]">
     <p class="eyebrow">The model</p>
-    <h2 id="moves-title">The whole job in three moves.</h2>
-    <p class="section-lead">hookd stays deliberately small: accept a verified event, remember it safely, then do exactly what the config says.</p>
+    <h2 class="m-0 mb-3.5 font-display text-[clamp(36px,4.7vw,59px)] leading-[0.96] font-normal tracking-[0.005em] text-ink uppercase text-balance" id="moves-title">The whole job in three moves.</h2>
+    <p class="m-0 text-[17px] leading-[1.62] text-ink-soft">hookd stays deliberately small: accept a verified event, remember it safely, then do exactly what the config says.</p>
   </div>
-  <ol class="moves">
-    <li class="move"><span class="move-num" aria-hidden="true">01</span><h3>Verify</h3><p>Detect GitHub, Gitea, GitLab, Bitbucket, or a generic HMAC sender. Check the signature or token over the raw body before parsing JSON. Configure <code>server.secret_env</code> and bad deliveries get a <code>401</code> with no side effects.</p><a href="/docs/providers/">Providers &amp; signatures <span aria-hidden="true">→</span></a></li>
-    <li class="move"><span class="move-num" aria-hidden="true">02</span><h3>Remember</h3><p>Claim the provider delivery id so retries do not repeat side effects, and write the accepted delivery to a durable SQLite spool beside the config before answering <code>202 Accepted</code>. A restart never loses accepted work silently.</p><a href="/docs/operations/#deduplication-and-the-sqlite-log">Durability &amp; dedupe <span aria-hidden="true">→</span></a></li>
-    <li class="move"><span class="move-num" aria-hidden="true">03</span><h3>Run</h3><p>Match the repository scope, event pattern, and <code>when</code> filters. Run matching shell commands or Podman Quadlets in order on background workers, with named concurrency groups, timeouts, structured logs, metrics, and graceful drain.</p><a href="/docs/commands/">Commands &amp; payloads <span aria-hidden="true">→</span></a></li>
+  <ol class="m-0 grid grid-cols-1 list-none border-t border-line-strong border-b border-line p-0 lg:grid-cols-3">
+    <li class="border-b border-line py-6 lg:border-b-0 lg:border-l lg:px-7 lg:first:border-l-0 lg:first:pl-0 lg:last:pr-0"><span class="mb-3.5 block font-display text-[46px] leading-none tracking-[0.02em] text-blood-bright" aria-hidden="true">01</span><h3 class="m-0 mb-2.5 text-[22px] font-semibold tracking-[-0.015em]">Verify</h3><p class="m-0 mb-4 text-[15px] leading-[1.65] text-muted">Detect GitHub, Gitea, GitLab, Bitbucket, or a generic HMAC sender. Check the signature or token over the raw body before parsing JSON. Configure <code class="inline-code">server.secret_env</code> and bad deliveries get a <code class="inline-code">401</code> with no side effects.</p><a class="font-mono text-xs text-blood-ink no-underline hover:text-white hover:underline" href="/docs/providers/">Providers &amp; signatures <span aria-hidden="true">→</span></a></li>
+    <li class="border-b border-line py-6 lg:border-b-0 lg:border-l lg:px-7 lg:first:border-l-0 lg:first:pl-0 lg:last:pr-0"><span class="mb-3.5 block font-display text-[46px] leading-none tracking-[0.02em] text-blood-bright" aria-hidden="true">02</span><h3 class="m-0 mb-2.5 text-[22px] font-semibold tracking-[-0.015em]">Remember</h3><p class="m-0 mb-4 text-[15px] leading-[1.65] text-muted">Claim the provider delivery id so retries do not repeat side effects, and write the accepted delivery to a durable SQLite spool beside the config before answering <code class="inline-code">202 Accepted</code>. A restart never loses accepted work silently.</p><a class="font-mono text-xs text-blood-ink no-underline hover:text-white hover:underline" href="/docs/operations/#deduplication-and-the-sqlite-log">Durability &amp; dedupe <span aria-hidden="true">→</span></a></li>
+    <li class="border-b border-line py-6 lg:border-b-0 lg:border-l lg:px-7 lg:first:border-l-0 lg:first:pl-0 lg:last:pr-0"><span class="mb-3.5 block font-display text-[46px] leading-none tracking-[0.02em] text-blood-bright" aria-hidden="true">03</span><h3 class="m-0 mb-2.5 text-[22px] font-semibold tracking-[-0.015em]">Run</h3><p class="m-0 mb-4 text-[15px] leading-[1.65] text-muted">Match the repository scope, event pattern, and <code class="inline-code">when</code> filters. Run matching shell commands or Podman Quadlets in order on background workers, with named concurrency groups, timeouts, structured logs, metrics, and graceful drain.</p><a class="font-mono text-xs text-blood-ink no-underline hover:text-white hover:underline" href="/docs/commands/">Commands &amp; payloads <span aria-hidden="true">→</span></a></li>
   </ol>
 </section>
 "###)
 
     // Running example
-    out.push(r###"<section class="home-section example-section" aria-labelledby="example-title">
-  <div class="example-copy">
+    out.push(r###"<section class="mx-auto grid max-w-[1376px] grid-cols-1 items-center gap-[clamp(28px,5vw,66px)] px-7 py-[clamp(58px,7vw,96px)] max-md:px-5 lg:grid-cols-[0.92fr_1.08fr]" aria-labelledby="example-title">
+  <div class="min-w-0">
     <p class="eyebrow">One running example</p>
-    <h2 id="example-title">Meet <code>acme/storefront</code>.</h2>
-    <p class="section-lead">Every guide extends the same small shop: a storefront repository on GitHub that deploys on a push to <code>main</code>, triages new issues, announces stable releases, and rolls out container images with a Podman Quadlet.</p>
-    <ul class="check-list">
-      <li><strong>Push to <code>main</code></strong> → run <code>scripts/deploy.sh</code> under the <code>storefront-deploy</code> lock.</li>
-      <li><strong>Issue opened or reopened</strong> → pass the raw payload to <code>triage-issue.sh</code>.</li>
-      <li><strong>Stable release published</strong> → ignore drafts and prereleases, then notify.</li>
-      <li><strong>Container package published</strong> → write <code>quadlets/storefront.container</code>, reload systemd, restart the service.</li>
+    <h2 class="m-0 mb-3.5 font-display text-[clamp(36px,4.7vw,59px)] leading-[0.96] font-normal tracking-[0.005em] text-ink uppercase text-balance" id="example-title">Meet <code class="font-mono text-[0.58em] font-medium tracking-[-0.02em] text-blood-bright normal-case align-[0.08em]">acme/storefront</code>.</h2>
+    <p class="m-0 text-[17px] leading-[1.62] text-ink-soft">Every guide extends the same small shop: a storefront repository on GitHub that deploys on a push to <code class="inline-code">main</code>, triages new issues, announces stable releases, and rolls out container images with a Podman Quadlet.</p>
+    <ul class="mt-5.5 mb-7 list-none p-0">
+      <li class="relative my-2.5 pl-5.75 text-[15px] leading-[1.6] text-ink-soft before:absolute before:top-[0.62em] before:left-px before:h-2 before:w-2 before:rotate-45 before:bg-blood"><strong class="font-semibold text-ink">Push to <code class="inline-code">main</code></strong> → run <code class="inline-code">scripts/deploy.sh</code> under the <code class="inline-code">storefront-deploy</code> lock.</li>
+      <li class="relative my-2.5 pl-5.75 text-[15px] leading-[1.6] text-ink-soft before:absolute before:top-[0.62em] before:left-px before:h-2 before:w-2 before:rotate-45 before:bg-blood"><strong class="font-semibold text-ink">Issue opened or reopened</strong> → pass the raw payload to <code class="inline-code">triage-issue.sh</code>.</li>
+      <li class="relative my-2.5 pl-5.75 text-[15px] leading-[1.6] text-ink-soft before:absolute before:top-[0.62em] before:left-px before:h-2 before:w-2 before:rotate-45 before:bg-blood"><strong class="font-semibold text-ink">Stable release published</strong> → ignore drafts and prereleases, then notify.</li>
+      <li class="relative my-2.5 pl-5.75 text-[15px] leading-[1.6] text-ink-soft before:absolute before:top-[0.62em] before:left-px before:h-2 before:w-2 before:rotate-45 before:bg-blood"><strong class="font-semibold text-ink">Container package published</strong> → write <code class="inline-code">quadlets/storefront.container</code>, reload systemd, restart the service.</li>
     </ul>
-    <div class="example-actions"><a class="btn btn-primary" href="/docs/quickstart/">Build it in the quick start <span aria-hidden="true">→</span></a><a class="btn btn-ghost" href="/docs/recipes/">See the complete config</a></div>
+    <div class="flex flex-wrap gap-2.5"><a class="btn btn-primary" href="/docs/quickstart/">Build it in the quick start <span class="btn-arrow" aria-hidden="true">→</span></a><a class="btn btn-ghost" href="/docs/recipes/">See the complete config</a></div>
   </div>
-  <div class="example-code">
-    <div class="code-label"><span>hookd.yaml</span><span>excerpt</span></div>
+  <div class="example-code min-w-0 overflow-hidden rounded-[14px] border border-line-strong bg-code shadow-[0_22px_55px_oklch(0_0_0/0.35)]">
+    <div class="flex justify-between gap-3 border-b border-line bg-panel px-4 py-2.75 font-mono text-[10.5px] tracking-[0.11em] text-muted uppercase"><span>hookd.yaml</span><span class="text-blood-ink">excerpt</span></div>
 "###)
     out.push(sample_rendered.html)
-    out.push("  </div>\n</section>\n")
+    out.push(r###"  </div>
+</section>
+"###)
 
     // Features
-    out.push("<section class=\"home-section\" aria-labelledby=\"features-title\"><div class=\"section-head\"><p class=\"eyebrow\">What is inside</p><h2 id=\"features-title\">Small daemon. Serious edges covered.</h2><p class=\"section-lead\">Enough operational rigor for a host that real deployments depend on, without turning into a workflow engine.</p></div><div class=\"feature-grid\">")
-    out.push(home_feature("01", "Provider-aware verification", "GitHub <code>X-Hub-Signature-256</code>, Gitea hex HMAC, GitLab tokens and Standard Webhooks, Bitbucket, and generic HMAC — all in constant time.", "/docs/providers/", "Providers"))
-    out.push(home_feature("02", "Filters that read like config", "Match events by name, action, wildcard, or per-event <code>when</code> trees over payload fields. Drafts, tags, and package types are just fields.", "/docs/events/", "Events & filters"))
-    out.push(home_feature("03", "Durable before accepted", "A verified delivery is claimed and spooled in SQLite before <code>202</code>. Startup recovery applies <code>skip</code> or <code>run</code> per command.", "/docs/operations/#recover-pending-deliveries-on-start", "Pending recovery"))
-    out.push(home_feature("04", "At-most-once delivery ids", "Provider delivery ids are remembered for 30 days. Redeliveries answer <code>200</code> with <code>duplicate: true</code> and run nothing.", "/docs/operations/#deduplication-and-the-sqlite-log", "Deduplication"))
-    out.push(home_feature("05", "Named concurrency groups", "Commands sharing a group serialize across deliveries and repositories. Different groups still run in parallel up to <code>server.workers</code>.", "/docs/commands/#control-concurrency", "Concurrency"))
+    out.push("<section class=\"mx-auto max-w-[1376px] px-7 py-[clamp(58px,7vw,96px)] max-md:px-5\" aria-labelledby=\"features-title\"><div class=\"mb-8.5 max-w-[760px]\"><p class=\"eyebrow\">What is inside</p><h2 class=\"m-0 mb-3.5 font-display text-[clamp(36px,4.7vw,59px)] leading-[0.96] font-normal tracking-[0.005em] text-ink uppercase text-balance\" id=\"features-title\">Small daemon. Serious edges covered.</h2><p class=\"m-0 text-[17px] leading-[1.62] text-ink-soft\">Enough operational rigor for a host that real deployments depend on, without turning into a workflow engine.</p></div><div class=\"grid grid-cols-1 gap-px overflow-hidden rounded-[14px] border border-line bg-line md:grid-cols-2 lg:grid-cols-3\">")
+    out.push(home_feature("01", "Provider-aware verification", "GitHub <code class=\"inline-code\">X-Hub-Signature-256</code>, Gitea hex HMAC, GitLab tokens and Standard Webhooks, Bitbucket, and generic HMAC — all in constant time.", "/docs/providers/", "Providers"))
+    out.push(home_feature("02", "Filters that read like config", "Match events by name, action, wildcard, or per-event <code class=\"inline-code\">when</code> trees over payload fields. Drafts, tags, and package types are just fields.", "/docs/events/", "Events & filters"))
+    out.push(home_feature("03", "Durable before accepted", "A verified delivery is claimed and spooled in SQLite before <code class=\"inline-code\">202</code>. Startup recovery applies <code class=\"inline-code\">skip</code> or <code class=\"inline-code\">run</code> per command.", "/docs/operations/#recover-pending-deliveries-on-start", "Pending recovery"))
+    out.push(home_feature("04", "At-most-once delivery ids", "Provider delivery ids are remembered for 30 days. Redeliveries answer <code class=\"inline-code\">200</code> with <code class=\"inline-code\">duplicate: true</code> and run nothing.", "/docs/operations/#deduplication-and-the-sqlite-log", "Deduplication"))
+    out.push(home_feature("05", "Named concurrency groups", "Commands sharing a group serialize across deliveries and repositories. Different groups still run in parallel up to <code class=\"inline-code\">server.workers</code>.", "/docs/commands/#control-concurrency", "Concurrency"))
     out.push(home_feature("06", "Quadlets, not shell glue", "Write a Podman Quadlet, reload systemd, and start or restart the generated service — inline or from a unit file, root or rootless.", "/docs/quadlets/", "Podman Quadlets"))
     out.push(home_feature("07", "Capture, inspect, replay", "Opt in to storing real payloads in SQLite with an ISO 8601 retention window. List failures, then replay a delivery with the current config.", "/docs/operations/#capture-and-replay-deliveries", "Capture & replay"))
     out.push(home_feature("08", "Health, metrics, traces", "Loopback-friendly liveness and readiness probes, opt-in Prometheus metrics, structured JSON logs, and OTLP traces and metrics.", "/docs/operations/", "Observability"))
-    out.push(home_feature("09", "Reload without dropping traffic", "<code>SIGHUP</code> validates and atomically swaps the config. Listener settings stay put; invalid reloads keep the last good config.", "/docs/operations/#reload-configuration-with-sighup", "Hot reload"))
+    out.push(home_feature("09", "Reload without dropping traffic", "<code class=\"inline-code\">SIGHUP</code> validates and atomically swaps the config. Listener settings stay put; invalid reloads keep the last good config.", "/docs/operations/#reload-configuration-with-sighup", "Hot reload"))
     out.push("</div></section>\n")
 
     // Docs map
-    out.push("<section class=\"home-section map-section\" aria-labelledby=\"map-title\"><div class=\"section-head\"><p class=\"eyebrow\">Documentation map</p><h2 id=\"map-title\">Read it in the order that fits.</h2><p class=\"section-lead\">Humans can start at the top and work down. LLMs can take the index or the whole manual in one request.</p></div><div class=\"map-grid\">")
+    out.push("<section class=\"mx-auto max-w-[1376px] px-7 py-[clamp(58px,7vw,96px)] max-md:px-5\" aria-labelledby=\"map-title\"><div class=\"mb-8.5 max-w-[760px]\"><p class=\"eyebrow\">Documentation map</p><h2 class=\"m-0 mb-3.5 font-display text-[clamp(36px,4.7vw,59px)] leading-[0.96] font-normal tracking-[0.005em] text-ink uppercase text-balance\" id=\"map-title\">Read it in the order that fits.</h2><p class=\"m-0 text-[17px] leading-[1.62] text-ink-soft\">Humans can start at the top and work down. LLMs can take the index or the whole manual in one request.</p></div><div class=\"grid grid-cols-1 gap-4.5 sm:grid-cols-2 xl:grid-cols-5\">")
     for gi in 0..groups.len() {
         out.push(home_nav_group(groups[gi], specs))
     }
-    out.push(r###"<div class="map-card map-card-llm"><p class="nav-label">Machine-readable</p><ul>
-      <li><a href="/llms.txt"><code>/llms.txt</code> <span aria-hidden="true">→</span></a></li>
-      <li><a href="/llms-full.txt"><code>/llms-full.txt</code> <span aria-hidden="true">→</span></a></li>
-      <li><a href="/docs/for-llms/">Guide for LLMs <span aria-hidden="true">→</span></a></li>
-      <li><a href="/sitemap.xml"><code>/sitemap.xml</code> <span aria-hidden="true">→</span></a></li>
+    out.push(r###"<div class="rounded-xl border border-blood/40 bg-[radial-gradient(300px_150px_at_100%_0%,oklch(0.58_0.242_23/0.16),transparent_70%),oklch(0.155_0.006_18)] px-4.5 pt-4.5 pb-3"><p class="mb-2 border-b border-line pb-2.5 font-mono text-[10.5px] font-medium tracking-[0.13em] text-ink uppercase">Machine-readable</p><ul class="m-0 list-none p-0">
+      <li class="m-0"><a class="flex items-baseline justify-between gap-2 border-b border-white/5 py-2 text-[13.5px] leading-snug text-ink-soft no-underline last:border-b-0 hover:text-ink" href="/llms.txt"><code class="font-mono text-xs">/llms.txt</code> <span class="text-blood-bright opacity-75" aria-hidden="true">→</span></a></li>
+      <li class="m-0"><a class="flex items-baseline justify-between gap-2 border-b border-white/5 py-2 text-[13.5px] leading-snug text-ink-soft no-underline last:border-b-0 hover:text-ink" href="/llms-full.txt"><code class="font-mono text-xs">/llms-full.txt</code> <span class="text-blood-bright opacity-75" aria-hidden="true">→</span></a></li>
+      <li class="m-0"><a class="flex items-baseline justify-between gap-2 border-b border-white/5 py-2 text-[13.5px] leading-snug text-ink-soft no-underline last:border-b-0 hover:text-ink" href="/docs/for-llms/">Guide for LLMs <span class="text-blood-bright opacity-75" aria-hidden="true">→</span></a></li>
+      <li class="m-0"><a class="flex items-baseline justify-between gap-2 border-b border-white/5 py-2 text-[13.5px] leading-snug text-ink-soft no-underline last:border-b-0 hover:text-ink" href="/sitemap.xml"><code class="font-mono text-xs">/sitemap.xml</code> <span class="text-blood-bright opacity-75" aria-hidden="true">→</span></a></li>
     </ul></div></div></section>
 "###)
 
     // LLM strip
-    out.push(r###"<section class="home-section llm-home" aria-labelledby="llm-title">
-  <div class="llm-home-copy">
+    out.push(r###"<section class="mx-auto grid max-w-[1376px] grid-cols-1 items-center gap-[clamp(24px,5vw,58px)] border-t border-line px-7 py-[clamp(58px,7vw,96px)] max-md:px-5 lg:grid-cols-[1.1fr_0.9fr]" aria-labelledby="llm-title">
+  <div>
     <p class="eyebrow">Humans first, LLMs next</p>
-    <h2 id="llm-title">Your agent can read the same docs.</h2>
-    <p>Every page is server-rendered HTML with semantic headings and a canonical URL. The same source also produces raw Markdown, a compact index, and one complete plain-text manual so coding agents do not have to scrape the UI.</p>
+    <h2 class="m-0 mb-3.5 font-display text-[clamp(36px,4.7vw,59px)] leading-[0.96] font-normal tracking-[0.005em] text-ink uppercase text-balance" id="llm-title">Your agent can read the same docs.</h2>
+    <p class="m-0 text-base leading-[1.65] text-ink-soft">Every page is server-rendered HTML with semantic headings and a canonical URL. The same source also produces raw Markdown, a compact index, and one complete plain-text manual so coding agents do not have to scrape the UI.</p>
   </div>
-  <div class="llm-home-links">
-    <a href="/llms.txt"><span>Index</span><code>/llms.txt</code></a>
-    <a href="/llms-full.txt"><span>Full manual</span><code>/llms-full.txt</code></a>
-    <a href="/docs/quickstart.md"><span>One page</span><code>/docs/&lt;slug&gt;.md</code></a>
+  <div class="grid gap-2.5">
+    <a class="flex items-center justify-between gap-3.5 rounded-[10px] border border-line-strong bg-night-soft px-4 py-3.5 text-ink no-underline transition-colors hover:border-blood hover:bg-panel-2 max-md:flex-col max-md:items-start max-md:gap-1" href="/llms.txt"><span class="font-mono text-[10.5px] tracking-[0.1em] text-muted uppercase">Index</span><code class="text-right font-mono text-xs text-blood-ink max-md:text-left">/llms.txt</code></a>
+    <a class="flex items-center justify-between gap-3.5 rounded-[10px] border border-line-strong bg-night-soft px-4 py-3.5 text-ink no-underline transition-colors hover:border-blood hover:bg-panel-2 max-md:flex-col max-md:items-start max-md:gap-1" href="/llms-full.txt"><span class="font-mono text-[10.5px] tracking-[0.1em] text-muted uppercase">Full manual</span><code class="text-right font-mono text-xs text-blood-ink max-md:text-left">/llms-full.txt</code></a>
+    <a class="flex items-center justify-between gap-3.5 rounded-[10px] border border-line-strong bg-night-soft px-4 py-3.5 text-ink no-underline transition-colors hover:border-blood hover:bg-panel-2 max-md:flex-col max-md:items-start max-md:gap-1" href="/docs/quickstart.md"><span class="font-mono text-[10.5px] tracking-[0.1em] text-muted uppercase">One page</span><code class="text-right font-mono text-xs text-blood-ink max-md:text-left">/docs/&lt;slug&gt;.md</code></a>
   </div>
 </section>
 </main>

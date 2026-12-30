@@ -1,9 +1,6 @@
 /* hookd docs: progressive enhancement for copy buttons and fuzzy search. */
 (() => {
   'use strict';
-  const root = document.documentElement;
-  root.classList.add('js');
-
   // Code block labels and copy buttons
   const LANG_LABELS = {
     yaml: 'YAML', yml: 'YAML', sh: 'Shell', bash: 'Shell', shell: 'Shell', json: 'JSON',
@@ -26,7 +23,8 @@
     area.remove();
     if (!ok) throw new Error('copy failed');
   }
-  document.querySelectorAll('.codeblock').forEach((block) => {
+  const enhanceBlock = (block) => {
+    if (block.closest('.hero-console, .example-code')) return;
     if (block.querySelector('.code-head')) return;
     const pre = block.querySelector('pre');
     const code = pre && pre.querySelector('code');
@@ -48,7 +46,7 @@
       try {
         await copyText(code.textContent || '');
         btn.textContent = 'Copied';
-        btn.classList.add('copied');
+        btn.dataset.copied = 'true';
         btn.setAttribute('aria-label', label + ' code copied');
       } catch (_err) {
         btn.textContent = 'Copy failed';
@@ -56,13 +54,27 @@
       window.clearTimeout(resetTimer);
       resetTimer = window.setTimeout(() => {
         btn.textContent = 'Copy';
-        btn.classList.remove('copied');
+        delete btn.dataset.copied;
         btn.setAttribute('aria-label', 'Copy ' + label + ' code');
       }, 1800);
     });
     head.append(lang, btn);
     block.insertBefore(head, pre);
-  });
+  };
+  // Add copy chrome one block per idle slice so long pages never block interaction.
+  const blocks = Array.from(document.querySelectorAll('.codeblock'));
+  let blockIndex = 0;
+  const nextBlock = () => {
+    if (blockIndex >= blocks.length) return;
+    enhanceBlock(blocks[blockIndex++]);
+    scheduleBlock();
+  };
+  const scheduleBlock = () => {
+    if (blockIndex >= blocks.length) return;
+    if ('requestIdleCallback' in window) window.requestIdleCallback(nextBlock, { timeout: 600 });
+    else window.setTimeout(nextBlock, 0);
+  };
+  scheduleBlock();
 
   // Search dialog
   const dialog = document.getElementById('search-dialog');
@@ -90,7 +102,6 @@
     const nodes = resultsEl.children;
     for (let i = 0; i < nodes.length; i++) {
       const on = i === index;
-      nodes[i].classList.toggle('is-active', on);
       nodes[i].setAttribute('aria-selected', on ? 'true' : 'false');
     }
     if (index >= 0 && nodes[index]) {

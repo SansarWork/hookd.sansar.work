@@ -5,15 +5,20 @@ Server-rendered reference documentation for **hookd**, the small self-hosted web
 - **SSR in Blood.** The native binary renders pages from Blood data and lazily builds a gzipped, ETagged cache per resolved public host, then serves cached responses in about a millisecond.
 - **Fuzzy search.** `/api/search?q=...` ranks page overviews and sections with `pkg/fuzzy`; the browser dialog is progressive enhancement, and `/search/?q=...` works without JavaScript.
 - **SEO and sharing, host-independent.** Canonical URLs, Open Graph/Twitter cards, JSON-LD (`TechArticle`, `BreadcrumbList`, `WebSite`, `SoftwareApplication`), `sitemap.xml`, `robots.txt`, and `llms*.txt` resolve their origin from the request (`X-Forwarded-Proto`/`X-Forwarded-Host`/`Host`) or an explicit `--origin`/`HOOKD_DOCS_ORIGIN` override, so the same binary can be hosted on any domain.
+- **Tailwind CSS v4, production-built.** Layout and color are Tailwind utilities over an OKLCH `@theme`; the CLI scans the Blood templates and JS, purges unused rules, and emits a minified stylesheet that gets embedded into the binary. No Node/Bun runtime is needed to serve the site.
+- **Blood crimson in OKLCH.** The palette is authored entirely in OKLCH. The primary red is a pure, high-chroma crimson (`oklch(0.58 0.242 23)`), with an electric ember (`oklch(0.665 0.242 21)`) for display type, tuned to read like Blood’s signature rather than a soft coral.
 - **Accessible and fast.** Semantic landmarks, skip link, keyboard-complete search combobox in a native `<dialog>`, visible focus styles, reduced-motion support, zero framework JS, self-hosted fonts, hashed/immutable assets, subresource integrity on CSS/JS, gzip and ETag/304 responses, and a hash-locked CSP with Trusted Types.
 - **One running example.** Every guide extends `acme/storefront`: push-to-deploy, issue triage, stable releases, and a Podman Quadlet rollout.
 - **LLM-readable.** `/llms.txt`, `/llms-full.txt`, and `/docs/<slug>.md` are generated from the same page bodies as the HTML.
 
 ## Run it
 
-Requires Blood 0.0.26 and Clang 16+.
+Requires Blood 0.0.26 and Clang 16+ for the server and tests. Rebuilding CSS from source needs Bun (or Node with the same Tailwind CLI package); the committed `src/assets.blood` already contains the built stylesheet, and the compiled binary has no Node/Bun dependency at runtime.
 
 ```sh
+# Only when changing Tailwind classes or assets:
+bun install
+
 blood check --all-errors
 blood test
 blood build hookd.docs.main -o target/hookd-docs --release --opt z --strip-blame
@@ -133,15 +138,18 @@ src/template.blood         Shared HTML shell, docs page, docs index, search page
 src/home.blood             Landing page
 src/exports.blood          llms.txt, llms-full.txt, sitemap, robots, manifest, page Markdown
 src/site.blood             Site templates, fuzzy search, HTTP routes, per-origin cache, headers
-src/assets.blood           Generated from assets/style.css, assets/app.js, assets/favicon.svg
+src/assets.blood           Generated from the built Tailwind CSS, assets/app.js, and favicon.svg
 src/binary_assets.blood    Generated from fonts and PNGs under assets/
 src/site_tests.blood       Catalog, Markdown, search, origin resolution, CSP, cache, export tests
-assets/style.css           Stylesheet source
-assets/app.js              Progressive enhancement: search dialog + copy buttons
-assets/favicon.svg         Favicon source
-assets/og.svg, og.png      Social card source and render (1200x630)
+package.json, bun.lock     Tailwind CSS v4 + @tailwindcss/cli dev tooling
+assets/tailwind.css        Tailwind source: @theme OKLCH palette, base, prose/code components
+assets/style.css           Generated production stylesheet (Tailwind CLI --minify, content-scanned)
+assets/app.js              Progressive enhancement: search dialog + copy buttons (Tailwind utility classes)
+assets/favicon.svg         Favicon source in OKLCH (served directly)
+assets/og.svg, og.png      Social card source (sRGB equivalents) and render (1200x630)
+assets/icon-180.png, icon-512.png  Raster touch/PWA icons rendered from the sRGB-equivalent mark
 assets/fonts/              Anton + IBM Plex Mono (SIL OFL, licence files included)
-scripts/sync_assets.py     Embeds CSS/JS/SVG into src/assets.blood
+scripts/sync_assets.py     Embeds built CSS/JS/SVG into src/assets.blood
 scripts/sync_binary_assets.py  Embeds fonts/PNGs into src/binary_assets.blood
 ```
 
@@ -164,28 +172,55 @@ Current catalog:
 
 ### Editing styles or JavaScript
 
-`src/assets.blood` and `src/binary_assets.blood` are generated. Edit `assets/style.css` or `assets/app.js`, then run:
+`assets/style.css`, `src/assets.blood`, and `src/binary_assets.blood` are generated. Edit the Tailwind source or templates — not the minified CSS:
+
+- **Design tokens:** `@theme` in `assets/tailwind.css` defines the OKLCH palette, fonts, and syntax-highlight colors.
+- **Utilities:** header, footer, hero, cards, docs shell, pager, TOC, search, and 404 markup use Tailwind utility classes directly in `src/template.blood`, `src/home.blood`, and `assets/app.js`.
+- **Long-form prose:** `.prose` and `.tok-*` in `@layer components` style Markdown output and syntax spans with `@apply` over the same theme tokens.
+- **Scanning:** `@source "../src/**/*.blood"` and `@source "../assets/app.js"` tell Tailwind where classes live. Only used utilities are emitted.
+
+After editing, run:
 
 ```sh
-make assets
+bun install     # once, for tailwindcss + @tailwindcss/cli
+make assets     # bun run css -> Tailwind scans + minifies -> sync scripts embed into Blood
 make check test
 ```
 
-CSS font URLs use `__FONT_ANTON__`, `__FONT_400__`, and `__FONT_500__` placeholders; the site substitutes content hashes at startup so fonts can be cached immutably.
+`package.json` exposes `bun run css` (production `--minify`) and `bun run css:dev` (watch). The production stylesheet is content-scanned, minified, and embedded into the executable; the generated CSS header carries Tailwind's MIT notice. CSS font URLs use `__FONT_ANTON__`, `__FONT_400__`, and `__FONT_500__` placeholders; the site substitutes content hashes at startup so fonts can be cached immutably.
 
-If you change `assets/og.svg`, `assets/favicon.svg`, or a font, re-render the PNGs before `make assets`:
+### Palette (OKLCH)
+
+No authored CSS, template, or SVG uses hex/rgb colors. Key tokens in `assets/tailwind.css`:
+
+| Token | Value | Use |
+| --- | --- | --- |
+| `--color-night` | `oklch(0.14 0 0)` | Page background, theme color. |
+| `--color-ink` | `oklch(0.953 0.013 86.8)` | Warm paper-white headings and text. |
+| `--color-muted` | `oklch(0.70 0.016 64.2)` | Secondary copy. |
+| `--color-blood` | `oklch(0.58 0.242 23)` | Primary crimson: marks, buttons, active borders, brand tile. |
+| `--color-blood-deep` | `oklch(0.52 0.22 23)` | Hover/pressed crimson. |
+| `--color-blood-bright` | `oklch(0.665 0.242 21)` | Electric ember for hero display type and highlights. |
+| `--color-blood-ink` | `oklch(0.755 0.185 21)` | Readable crimson text on dark backgrounds (AA contrast). |
+
+Tailwind’s minifier keeps these theme custom properties in OKLCH; it may lower some generated gradient fallbacks to sRGB hex for compatibility, while the authored source stays entirely OKLCH.
+
+### Raster brand assets
+
+`favicon.svg` uses OKLCH directly for the browser. `librsvg` does not parse `oklch()`, so the PNG icons are pre-rendered from its sRGB equivalents (`#090909` background, `#e7002c` crimson, `#f3efe6` ink), and `assets/og.svg` uses those sRGB equivalents for the same reason. Re-render the OG card with:
 
 ```sh
 rsvg-convert -w 1200 -h 630 assets/og.svg -o assets/og.png
-rsvg-convert -w 180 -h 180 assets/favicon.svg -o assets/icon-180.png
-rsvg-convert -w 512 -h 512 assets/favicon.svg -o assets/icon-512.png
+python3 scripts/sync_binary_assets.py
 ```
+
+If you change the mark in `favicon.svg`, update the matching sRGB values used for the raster icons before regenerating `icon-180.png` and `icon-512.png`.
 
 ## Caching, compression, and security headers
 
 - HTML/markdown/LLM exports: rendered templates carry an origin placeholder; the first request for a given origin builds its gzipped, strongly ETagged bundle (about 45 ms in release builds) and caches it (up to 8 origins). Later responses take about a millisecond. `If-None-Match` returns `304`; `Cache-Control: public, max-age=0, must-revalidate` (or `no-store` for search and 404).
 - Search pages render per request, substitute the request origin, and compress/gzip on the fly.
-- Hashed CSS/JS/fonts/PNG URLs: `Cache-Control: public, max-age=31536000, immutable`; fonts and PNGs also carry ETags.
+- The production CSS is content-scanned and minified by Tailwind, gzip-compressed once by the server, and embedded in the binary. Hashed CSS/JS/fonts/PNG URLs use `Cache-Control: public, max-age=31536000, immutable`; fonts and PNGs also carry ETags.
 - `Vary: Accept-Encoding` on static resources; origin-dependent responses also send `Vary: Accept-Encoding, Host, X-Forwarded-Host, X-Forwarded-Proto` alongside origin-keyed ETags and CSP headers so shared caches never mix per-host variants.
 - Every response gets `X-Content-Type-Options`, `Referrer-Policy`, `X-Frame-Options`, `Permissions-Policy`, `Cross-Origin-Opener-Policy`, and HSTS.
 - HTML responses get the strictest practical CSP for this site:
@@ -206,3 +241,5 @@ The browser dialog calls `/api/search?q=` and renders results with `textContent`
 ## Third-party assets
 
 Anton and IBM Plex Mono are distributed under the SIL Open Font License 1.1. Licence texts are in `assets/fonts/anton-OFL.txt` and `assets/fonts/ibm-plex-mono-OFL.txt`.
+
+Tailwind CSS v4 and `@tailwindcss/cli` are MIT-licensed build-time dev dependencies. Their output is embedded into `src/assets.blood` with its license header preserved; the Blood server itself has no Node/Bun runtime dependency.

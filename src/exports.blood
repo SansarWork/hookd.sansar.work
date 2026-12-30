@@ -87,5 +87,5 @@ pub fn build_robots_txt() -> str {
 }
 
 pub fn build_manifest(urls: AssetUrls) -> str {
-    "{\n  \"name\": \"hookd documentation\",\n  \"short_name\": \"hookd docs\",\n  \"description\": \"Reference documentation for the hookd webhook runner.\",\n  \"start_url\": \"/\",\n  \"display\": \"browser\",\n  \"background_color\": \"#090909\",\n  \"theme_color\": \"#090909\",\n  \"icons\": [\n    {\"src\": \"${urls.icon_180}\", \"sizes\": \"180x180\", \"type\": \"image/png\"},\n    {\"src\": \"${urls.icon_512}\", \"sizes\": \"512x512\", \"type\": \"image/png\"},\n    {\"src\": \"${urls.favicon}\", \"sizes\": \"any\", \"type\": \"image/svg+xml\"}\n  ]\n}\n"
+    "{\n  \"name\": \"hookd documentation\",\n  \"short_name\": \"hookd docs\",\n  \"description\": \"Reference documentation for the hookd webhook runner.\",\n  \"start_url\": \"/\",\n  \"display\": \"browser\",\n  \"background_color\": \"oklch(0.14 0 0)\",\n  \"theme_color\": \"oklch(0.14 0 0)\",\n  \"icons\": [\n    {\"src\": \"${urls.icon_180}\", \"sizes\": \"180x180\", \"type\": \"image/png\"},\n    {\"src\": \"${urls.icon_512}\", \"sizes\": \"512x512\", \"type\": \"image/png\"},\n    {\"src\": \"${urls.favicon}\", \"sizes\": \"any\", \"type\": \"image/svg+xml\"}\n  ]\n}\n"
 }

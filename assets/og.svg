@@ -1,31 +1,31 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630">
   <defs>
     <pattern id="grid" width="48" height="48" patternUnits="userSpaceOnUse">
-      <path d="M48 0H0V48" fill="none" stroke="#1d1717" stroke-width="1"/>
+      <path d="M48 0H0V48" fill="none" stroke="#1c1617" stroke-width="1"/>
     </pattern>
     <radialGradient id="glow" cx="86%" cy="10%" r="70%">
-      <stop offset="0" stop-color="#dc1f3a" stop-opacity=".28"/>
+      <stop offset="0" stop-color="#e7002c" stop-opacity=".28"/>
       <stop offset="1" stop-color="#090909" stop-opacity="0"/>
     </radialGradient>
   </defs>
   <rect width="1200" height="630" fill="#090909"/>
   <rect width="1200" height="630" fill="url(#grid)"/>
   <rect width="1200" height="630" fill="url(#glow)"/>
-  <rect x="0" y="0" width="1200" height="10" fill="#dc1f3a"/>
+  <rect x="0" y="0" width="1200" height="10" fill="#e7002c"/>
   <g transform="translate(72 72)">
-    <rect x="0" y="0" width="64" height="64" rx="13" fill="#dc1f3a"/>
+    <rect x="0" y="0" width="64" height="64" rx="13" fill="#e7002c"/>
     <g transform="scale(1)">
-      <path d="M13 19h17a9 9 0 0 1 9 9v12" fill="none" stroke="#fff6ee" stroke-width="5.5" stroke-linecap="square"/>
-      <path d="M31 33l8 9 8-9" fill="none" stroke="#fff6ee" stroke-width="5.5" stroke-linecap="square"/>
-      <circle cx="13" cy="19" r="4.5" fill="#fff6ee"/>
+      <path d="M13 19h17a9 9 0 0 1 9 9v12" fill="none" stroke="#f3efe6" stroke-width="5.5" stroke-linecap="square"/>
+      <path d="M31 33l8 9 8-9" fill="none" stroke="#f3efe6" stroke-width="5.5" stroke-linecap="square"/>
+      <circle cx="13" cy="19" r="4.5" fill="#f3efe6"/>
     </g>
     <text x="86" y="34" font-family="IBM Plex Mono" font-weight="500" font-size="25" fill="#f3efe6" letter-spacing="1">hookd.sansar.work</text>
-    <text x="86" y="58" font-family="IBM Plex Mono" font-size="17" fill="#b0a69f" letter-spacing="2">REFERENCE DOCUMENTATION · v0.1.0</text>
+    <text x="86" y="58" font-family="IBM Plex Mono" font-size="17" fill="#a69d94" letter-spacing="2">REFERENCE DOCUMENTATION · v0.1.0</text>
   </g>
   <text x="68" y="330" font-family="Anton" font-size="166" fill="#f3efe6" letter-spacing="1">WEBHOOKS IN.</text>
-  <text x="68" y="482" font-family="Anton" font-size="166" fill="#ff4057" letter-spacing="1">COMMANDS OUT.</text>
-  <text x="74" y="560" font-family="IBM Plex Mono" font-size="25" fill="#b0a69f">Verify. Remember. Run. One small binary in Blood.</text>
-  <rect x="890" y="536" width="240" height="3" fill="#dc1f3a"/>
+  <text x="68" y="482" font-family="Anton" font-size="166" fill="#ff324e" letter-spacing="1">COMMANDS OUT.</text>
+  <text x="74" y="560" font-family="IBM Plex Mono" font-size="25" fill="#a69d94">Verify. Remember. Run. One small binary in Blood.</text>
+  <rect x="890" y="536" width="240" height="3" fill="#e7002c"/>
   <text x="1130" y="574" text-anchor="end" font-family="IBM Plex Mono" font-size="19" fill="#f3efe6">GitHub · GitLab · Gitea</text>
   <text x="1130" y="602" text-anchor="end" font-family="IBM Plex Mono" font-size="19" fill="#f3efe6">Bitbucket · Generic HMAC</text>
 </svg>

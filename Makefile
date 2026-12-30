@@ -14,5 +14,12 @@ run:
 	blood run
 
 assets:
+	bun run css
 	python3 scripts/sync_assets.py
 	python3 scripts/sync_binary_assets.py
+
+ci:
+	make assets
+	make check
+	make test
+	make build
