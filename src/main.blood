@@ -2,11 +2,11 @@
 namespace hookd.docs
 
 priv fn print_help() -> () needs { std.sys.Stdio } fails { std.sys.IoError } {
-    std.sys.Stdio.write_out("hookd docs ${DOCS_VERSION} - reference documentation site\n\nUSAGE:\n  hookd-docs [--host HOST] [--port PORT] [--origin URL]\n  hookd-docs --help | --version\n\nOPTIONS:\n  --host HOST    Bind address: 127.0.0.1 (default), localhost, or 0.0.0.0\n  --port PORT    TCP port (default 8080)\n  --origin URL   Fixed public origin for canonical URLs, e.g. https://docs.example.com\n                 (default: resolve per request from X-Forwarded-Proto/X-Forwarded-Host/Host)\n  -h, --help     Show this help\n  -v, --version  Print the site version\n\nEnvironment:\n  HOOKD_DOCS_ORIGIN  Default for --origin (a CLI --origin overrides it).\n\nThe listener speaks plain HTTP. Terminate TLS at a reverse proxy and keep\nthis process on loopback unless you have a reason not to. The proxy should\nset X-Forwarded-Proto and X-Forwarded-Host (or preserve Host), or set --origin.\n")?
+    std.sys.Stdio.write_out("hookd docs ${SITE_VERSION} - reference documentation site\n\nUSAGE:\n  hookd-docs [--host HOST] [--port PORT] [--origin URL]\n  hookd-docs --help | --version\n\nOPTIONS:\n  --host HOST    Bind address: 127.0.0.1 (default), localhost, or 0.0.0.0\n  --port PORT    TCP port (default 8080)\n  --origin URL   Fixed public origin for canonical URLs, e.g. https://docs.example.com\n                 (default: resolve per request from X-Forwarded-Proto/X-Forwarded-Host/Host)\n  -h, --help     Show this help\n  -v, --version  Print the site version\n\nEnvironment:\n  HOOKD_DOCS_ORIGIN  Default for --origin (a CLI --origin overrides it).\n\nThe listener speaks plain HTTP. Terminate TLS at a reverse proxy and keep\nthis process on loopback unless you have a reason not to. The proxy should\nset X-Forwarded-Proto and X-Forwarded-Host (or preserve Host), or set --origin.\n")?
 }
 
 pub fn main() -> u8 {
-    provide { std.sys.Host } {
+    provide { http.Client.Host, tls.Unaudited, HookdVersion.Live } {
         let args: Vec<str> = std.os.args()
         let host: str = "127.0.0.1"
         let port: u16 = 8080u16
@@ -20,7 +20,7 @@ pub fn main() -> u8 {
                 return 0u8
             }
             if arg == "-v" || arg == "--version" {
-                try { std.sys.Stdio.write_out("hookd docs ${DOCS_VERSION}\n")? } catch { std.sys.IoError { .. } => return 1u8 }
+                try { std.sys.Stdio.write_out("hookd docs ${SITE_VERSION}\n")? } catch { std.sys.IoError { .. } => return 1u8 }
                 return 0u8
             }
             if arg == "--host" {
@@ -90,7 +90,7 @@ pub fn main() -> u8 {
                 defer { std.sys.Net.close(move listener) ?? () }
                 let signals: std.sys.SignalWatcher = std.sys.Signals.open([.Int, .Term])?
                 defer signals.close() ?? ()
-                std.sys.Stdio.eprintln("hookd docs ${DOCS_VERSION}: listening on http://$host:$port (plain HTTP; terminate TLS at a reverse proxy)")
+                std.sys.Stdio.eprintln("hookd docs ${SITE_VERSION}: listening on http://$host:$port (plain HTTP; terminate TLS at a reverse proxy)")
                 if origin_override.is_empty() {
                     std.sys.Stdio.eprintln("hookd docs: canonical origin resolved dynamically per request (X-Forwarded-Proto/X-Forwarded-Host/Host)")
                 } else {

@@ -1,16 +1,19 @@
-.PHONY: check test build run assets brand-assets
+.PHONY: version check test build run assets brand-assets ci
 
-check:
+version:
+	python3 scripts/sync_version.py
+
+check: version
 	blood check --all-errors
 
-test:
+test: version
 	blood test
 
-build:
+build: version
 	mkdir -p target
 	blood build hookd.docs.main -o target/hookd-docs --release --opt z --strip-blame
 
-run:
+run: version
 	blood run
 
 brand-assets:

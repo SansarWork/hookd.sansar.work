@@ -249,6 +249,16 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Join-Path $root "bin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
 
+      - name: Sync site version from package.blood (Linux/macOS)
+        if: runner.os != 'Windows'
+        shell: bash
+        run: python3 scripts/sync_version.py
+
+      - name: Sync site version from package.blood (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: python scripts/sync_version.py
+
       - name: Build release executable (Linux/macOS)
         if: runner.os != 'Windows'
         shell: bash

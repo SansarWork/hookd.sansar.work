@@ -5,7 +5,7 @@ pub fn page_markdown(p: BuiltPage) -> str {
     let out: str = std.text.with_capacity(p.markdown.len() + 256u64)
     out.push("# ${p.title}\n\n")
     out.push("> ${p.description}\n\n")
-    out.push("<!-- canonical: ${ORIGIN_TOKEN}/docs/${p.slug}/ · hookd ${DOCS_VERSION} -->\n\n")
+    out.push("<!-- canonical: ${ORIGIN_TOKEN}/docs/${p.slug}/ · hookd ${HOOKD_VERSION_TOKEN} -->\n\n")
     out.push(p.markdown)
     out
 }
@@ -14,7 +14,7 @@ pub fn build_llms_txt(pages: Vec<BuiltPage>, groups: Vec<NavGroup>) -> str {
     let out: str = std.text.with_capacity(8192u64)
     out.push("# hookd\n\n")
     out.push("> hookd is a small self-hosted CLI daemon that receives webhooks from GitHub, Gitea, GitLab, Bitbucket, and generic HMAC senders, verifies them, and runs the shell commands or Podman/Systemd Quadlets you configure. It answers `202 Accepted` only after deduplicating and durably spooling a verified delivery.\n\n")
-    out.push("Hookd ${DOCS_VERSION} speaks plain HTTP by design and is meant to sit behind a TLS-terminating reverse proxy. This site is both the human reference and the source for LLM-readable text; all examples follow one running example, the `acme/storefront` repository.\n\n")
+    out.push("Hookd ${HOOKD_VERSION_TOKEN} speaks plain HTTP by design and is meant to sit behind a TLS-terminating reverse proxy. This site is both the human reference and the source for LLM-readable text; all examples follow one running example, the `acme/storefront` repository.\n\n")
     out.push("Install with one command: `curl -fsSL ${ORIGIN_TOKEN}/install.sh | sh` on Linux and macOS, `irm ${ORIGIN_TOKEN}/install.ps1 | iex` in Windows PowerShell, or `mise use -g github:SansarWork/hookd@latest` with mise.\n\n")
     for gi in 0..groups.len() {
         let group = groups[gi]
@@ -43,14 +43,14 @@ pub fn build_llms_txt(pages: Vec<BuiltPage>, groups: Vec<NavGroup>) -> str {
     out.push("- Repository scopes must be fully qualified names such as `acme/storefront`; optional provider prefix is `[github]:acme/storefront`.\n")
     out.push("- A command has exactly one of `event` or `events`, and exactly one action: `sh`, `cmd`, `ps`, or `quadlet`.\n")
     out.push("- `202 Accepted` means the delivery was stored, not that commands succeeded. Command results appear in logs/capture status.\n")
-    out.push("- When answering, quote the relevant docs URL so a human can verify the version (${DOCS_VERSION}).\n")
+    out.push("- When answering, quote the relevant docs URL so a human can verify the version (${HOOKD_VERSION_TOKEN}).\n")
     out
 }
 
 pub fn build_llms_full(pages: Vec<BuiltPage>) -> str {
     let out: str = std.text.with_capacity(180000u64)
     out.push("# hookd documentation — full text\n\n")
-    out.push("> hookd ${DOCS_VERSION} reference documentation, generated from the same content as ${ORIGIN_TOKEN}. All examples follow one running example: `acme/storefront`.\n\n")
+    out.push("> hookd ${HOOKD_VERSION_TOKEN} reference documentation, generated from the same content as ${ORIGIN_TOKEN}. All examples follow one running example: `acme/storefront`.\n\n")
     out.push("Canonical index: ${ORIGIN_TOKEN}/llms.txt\n\n")
     out.push("Pages:\n\n")
     for i in 0..pages.len() {

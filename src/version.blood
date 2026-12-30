@@ -1,0 +1,83 @@
+/// Dynamic hookd release version lookup, cached for 60 seconds.
+namespace hookd.docs
+
+pub const HOOKD_VERSION_UNKNOWN: str = "unknown"
+pub const HOOKD_VERSION_CACHE_NS: u64 = 60_000_000_000u64
+pub const HOOKD_RELEASE_API: str = "https://api.github.com/repos/SansarWork/hookd/releases/latest"
+
+@derive(std.Json)
+priv struct LatestRelease {
+    pub tag_name: str
+}
+
+priv struct HookdVersionCache {
+    version: str
+    expires_at_ns: u64
+}
+
+pub shareable service HookdVersion {
+    fn latest() -> str;
+}
+
+fn release_tag_to_version(tag: str) -> Option<str> {
+    let trimmed: str = std.text.trim(tag)
+    if trimmed.is_empty() {
+        return .None
+    }
+    let version: str = if trimmed.starts_with("v") {
+        trimmed[1..trimmed.len()].clone()
+    } else {
+        trimmed.clone()
+    }
+    if version.is_empty() {
+        .None
+    } else {
+        .Some(version)
+    }
+}
+
+priv fn fetch_hookd_version() -> Option<str> needs { http.Client } {
+    let req: http.ClientRequest = http.ClientRequest.get(HOOKD_RELEASE_API)
+        .with_timeout(http.ClientTimeout { connect_ms: 3_000u64, headers_ms: 5_000u64, total_ms: 5_000u64, idle_ms: 5_000u64 })
+        .with_max_response_bytes(262_144u64)
+    try {
+        let resp: http.ClientResponse = http.Client.execute(req)?
+        if !resp.is_ok() {
+            return .None
+        }
+        let release: LatestRelease = resp.json<LatestRelease>()?
+        release_tag_to_version(release.tag_name)
+    } catch {
+        http.ClientError.Request { .. } | http.ClientError.Response { .. } => .None,
+    }
+}
+
+/// Live hookd release lookup from the public GitHub releases API.
+/// Successful and failed lookups are cached for 60 seconds; failures keep the last known version.
+pub layer HookdVersion.Live: HookdVersion needs { http.Client, std.sys.Clock } {
+    let cache: std.sync.Mutex<HookdVersionCache> = std.sync.Mutex.new<HookdVersionCache>(
+        HookdVersionCache { version: HOOKD_VERSION_UNKNOWN, expires_at_ns: 0u64 },
+    )
+
+    fn latest() -> str {
+        std.sync.Mutex.with<HookdVersionCache, str>(cache, { mut state =>
+            let now_ns: u64 = std.sys.Clock.now()
+            if now_ns < state.expires_at_ns {
+                return state.version.clone()
+            }
+            let fetched: Option<str> = fetch_hookd_version()
+            if fetched is .Some(version) {
+                state.version = version.clone()
+            }
+            state.expires_at_ns = now_ns + HOOKD_VERSION_CACHE_NS
+            state.version.clone()
+        })
+    }
+}
+
+/// Deterministic hookd version provider for tests and offline layouts.
+pub layer HookdVersion.Static(move version: str): HookdVersion {
+    fn latest() -> str {
+        version.clone()
+    }
+}

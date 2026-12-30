@@ -17,6 +17,8 @@ Server-rendered reference documentation for **hookd**, the small self-hosted web
 
 Requires Blood 0.0.28 and Clang 16+ for the server and tests. Rebuilding CSS from source needs Bun (or Node with the same Tailwind CLI package), and rebuilding the Mermaid flow diagrams needs the `pele` dev dependency. The committed `src/assets.blood` and `src/diagrams.blood` already contain the built output, and the compiled binary has no Node/Bun dependency at runtime.
 
+`src/site_version.blood` is generated from the `version` field in `package.blood` by `scripts/sync_version.py`; `make version` regenerates it, and `make check`, `make test`, and `make build` do so automatically. The documented hookd version is not compiled in: at runtime the server reads the latest release tag from the public GitHub `SansarWork/hookd` repository API and caches the lookup (including failures) for 60 seconds.
+
 ```sh
 # Only when changing Tailwind classes or assets:
 bun install
@@ -30,7 +32,7 @@ blood build hookd.docs.main -o target/hookd-docs --release --opt z --strip-blame
 Or use `make check`, `make test`, `make build`, and `./target/hookd-docs`.
 
 ```text
-hookd docs 0.1.0 - reference documentation site
+hookd docs 0.0.2 - reference documentation site
 
 USAGE:
   hookd-docs [--host HOST] [--port PORT] [--origin URL]
@@ -167,7 +169,9 @@ Behind TLS termination, either let the proxy set `X-Forwarded-Proto` and `X-Forw
 ## Project layout
 
 ```text
-package.blood              Blood package + http, md, syntax, fuzzy dependencies
+package.blood              Blood package + http, tls, md, syntax, fuzzy dependencies
+src/site_version.blood     Generated website version from package.blood
+src/version.blood          Live GitHub hookd release lookup, 60s cache, static test layer
 src/main.blood             CLI flags, --origin / HOOKD_DOCS_ORIGIN, HTTP server lifecycle
 src/origin.blood           Request origin resolution/validation + per-origin cache builder
 src/content*.blood         All documentation content as Markdown page specs
@@ -194,6 +198,7 @@ scripts/render_diagrams.mjs  Renders Mermaid flowcharts with Pele and adds SMIL 
 scripts/render_brand_assets.py  Renders brand PNG icons + OG card from the OKLCH/sRGB SVG sources
 scripts/sync_assets.py     Embeds built CSS/JS/SVG and both installers into src/assets.blood
 scripts/sync_binary_assets.py  Embeds fonts/PNGs into src/binary_assets.blood
+scripts/sync_version.py    Generates src/site_version.blood from package.blood
 ```
 
 ## Editing the docs

@@ -5,7 +5,8 @@ pub const ORIGIN_TOKEN: str = "__SITE_ORIGIN__"
 pub const ORIGIN_CACHE_LIMIT: u64 = 8u64
 pub const SITE_NAME: str = "hookd"
 pub const SITE_TAGLINE: str = "Webhooks in. Commands out."
-pub const DOCS_VERSION: str = "0.1.0"
+/// Placeholder filled with the latest hookd release version at response time.
+pub const HOOKD_VERSION_TOKEN: str = "__HOOKD_VERSION__"
 pub const DOCS_DATE: str = "2026-12-29"
 
 pub struct PageSpec {
@@ -63,6 +64,7 @@ pub struct CachedPage {
 /// Everything that depends on the resolved public origin, built lazily per host.
 pub struct OriginCache {
     pub origin: str
+    pub hookd_version: str
     pub home: CachedPage
     pub docs_index: CachedPage
     pub pages: Vec<CachedPage>

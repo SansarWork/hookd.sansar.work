@@ -2,8 +2,8 @@
 /// robots.txt, and LLM exports) and per-origin rendered caches.
 namespace hookd.docs
 
-pub fn fill_origin(template: str, origin: str) -> str {
-    template.replace(ORIGIN_TOKEN, origin)
+pub fn fill_tokens(template: str, origin: str, hookd_version: str) -> str {
+    template.replace(ORIGIN_TOKEN, origin).replace(HOOKD_VERSION_TOKEN, hookd_version)
 }
 
 fn first_csv(value: str) -> str {
@@ -120,30 +120,31 @@ pub fn resolve_request_origin(req: http.Request, origin_override: str) -> str {
 }
 
 /// Builds all origin-dependent rendered representations once for a resolved origin.
-pub fn build_origin_cache(site: Site, origin: str) -> OriginCache {
+pub fn build_origin_cache(site: Site, origin: str, hookd_version: str) -> OriginCache {
     let pages: Vec<CachedPage> = []
     let markdown: Vec<Encoded> = []
     for i in 0..site.pages.len() {
         let p = site.pages[i]
-        let html: str = fill_origin(p.html_template, origin)
-        let ld: str = fill_origin(p.json_ld_template, origin)
+        let html: str = fill_tokens(p.html_template, origin, hookd_version)
+        let ld: str = fill_tokens(p.json_ld_template, origin, hookd_version)
         let csp: str = csp_for_json_ld(ld, site.js_integrity)
         pages.push(CachedPage { encoded: encode_text(html), csp })
-        markdown.push(encode_text(fill_origin(page_markdown(p), origin)))
+        markdown.push(encode_text(fill_tokens(page_markdown(p), origin, hookd_version)))
     }
 
-    let home_html: str = fill_origin(site.home_html, origin)
-    let home_csp: str = csp_for_json_ld(fill_origin(site.home_json_ld, origin), site.js_integrity)
-    let docs_html: str = fill_origin(site.docs_index_html, origin)
-    let docs_csp: str = csp_for_json_ld(fill_origin(site.docs_index_json_ld, origin), site.js_integrity)
-    let llms_txt: Encoded = encode_text(fill_origin(site.llms_txt_template, origin))
-    let llms_full: Encoded = encode_text(fill_origin(site.llms_full_template, origin))
-    let sitemap: Encoded = encode_text(fill_origin(site.sitemap_template, origin))
-    let robots: Encoded = encode_text(fill_origin(site.robots_template, origin))
-    let manifest: Encoded = encode_text(fill_origin(site.manifest_template, origin))
+    let home_html: str = fill_tokens(site.home_html, origin, hookd_version)
+    let home_csp: str = csp_for_json_ld(fill_tokens(site.home_json_ld, origin, hookd_version), site.js_integrity)
+    let docs_html: str = fill_tokens(site.docs_index_html, origin, hookd_version)
+    let docs_csp: str = csp_for_json_ld(fill_tokens(site.docs_index_json_ld, origin, hookd_version), site.js_integrity)
+    let llms_txt: Encoded = encode_text(fill_tokens(site.llms_txt_template, origin, hookd_version))
+    let llms_full: Encoded = encode_text(fill_tokens(site.llms_full_template, origin, hookd_version))
+    let sitemap: Encoded = encode_text(fill_tokens(site.sitemap_template, origin, hookd_version))
+    let robots: Encoded = encode_text(fill_tokens(site.robots_template, origin, hookd_version))
+    let manifest: Encoded = encode_text(fill_tokens(site.manifest_template, origin, hookd_version))
 
     OriginCache {
         origin: origin.clone(),
+        hookd_version: hookd_version.clone(),
         home: CachedPage { encoded: encode_text(home_html), csp: home_csp },
         docs_index: CachedPage { encoded: encode_text(docs_html), csp: docs_csp },
         pages,
@@ -156,15 +157,15 @@ pub fn build_origin_cache(site: Site, origin: str) -> OriginCache {
     }
 }
 
-/// Search snippets are built from page text, which may contain origin placeholders.
-pub fn search_hits_for_origin(hits: Vec<SearchHit>, origin: str) -> Vec<SearchHit> {
+/// Search snippets are built from page text, which may contain origin and version placeholders.
+pub fn search_hits_for_origin(hits: Vec<SearchHit>, origin: str, hookd_version: str) -> Vec<SearchHit> {
     let out: Vec<SearchHit> = []
     for h in hits {
         out.push(SearchHit {
             title: h.title.clone(),
             section: h.section.clone(),
             url: h.url.clone(),
-            snippet: fill_origin(h.snippet, origin),
+            snippet: fill_tokens(h.snippet, origin, hookd_version),
         })
     }
     out

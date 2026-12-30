@@ -7,12 +7,12 @@ pub struct Site {
     pub groups: Vec<NavGroup>
     pub records: Vec<SearchRecord>
     pub urls: AssetUrls
-    /// HTML and JSON-LD templates with ORIGIN_TOKEN placeholders.
+    /// HTML and JSON-LD templates with ORIGIN_TOKEN and HOOKD_VERSION_TOKEN placeholders.
     pub home_html: str
     pub home_json_ld: str
     pub docs_index_html: str
     pub docs_index_json_ld: str
-    pub not_found: Encoded
+    pub not_found: str
     pub llms_txt_template: str
     pub llms_full_template: str
     pub sitemap_template: str
@@ -305,7 +305,7 @@ pub fn build_site() -> Site {
         home_json_ld: home_ld,
         docs_index_html: docs_html,
         docs_index_json_ld: docs_ld,
-        not_found: encode_text(nf_html),
+        not_found: nf_html,
         llms_txt_template: llms_txt_text,
         llms_full_template: llms_full_text,
         sitemap_template: sitemap_text,
@@ -477,8 +477,10 @@ fn health_response(status_text: str) -> http.Response {
     json_headers(http.Response.text(200u16, body), "no-store")
 }
 
-fn respond_not_found_static(req: http.Request, site: Site) -> http.Response {
-    let r: http.Response = respond_encoded(req, site.not_found, "text/html; charset=utf-8", "no-store", site.not_found_csp, true, false)
+fn respond_not_found_static(req: http.Request, site: Site, hookd_version: str) -> http.Response {
+    let html: str = fill_tokens(site.not_found, "", hookd_version)
+    let enc: Encoded = encode_text(html)
+    let r: http.Response = respond_encoded(req, enc, "text/html; charset=utf-8", "no-store", site.not_found_csp, true, false)
     r.status = 404u16
     r
 }
@@ -568,7 +570,7 @@ fn dispatch_origin_route(
     http.Response.status(404u16)
 }
 
-pub layer DocsSite(move origin_override: str): http.App {
+pub layer DocsSite(move origin_override: str): http.App needs { HookdVersion } {
     let site: Site = build_site()
     let cache: std.sync.Shared<std.sync.Mutex<Map<str, OriginCache>>> = std.sync.Shared.new_mutex<Map<str, OriginCache>>(Map.new())
 
@@ -626,7 +628,7 @@ pub layer DocsSite(move origin_override: str): http.App {
         if id == R_PAGE_REDIRECT || id == R_PAGE || id == R_MARKDOWN {
             let slug: str = req.param(0u64) ?? ""
             if find_page_index(site, slug) is .None {
-                return respond_not_found_static(req, site)
+                return respond_not_found_static(req, site, HookdVersion.latest())
             }
             if id == R_PAGE_REDIRECT {
                 return respond_redirect("/docs/${slug}/")
@@ -634,17 +636,19 @@ pub layer DocsSite(move origin_override: str): http.App {
         }
         if id == R_SEARCH {
             let origin: str = resolve_request_origin(req, origin_override)
+            let hookd_version: str = HookdVersion.latest()
             let q: str = clamp_query(query_value(req, "q") ?? "", 120u64)
             let raw_hits: Vec<SearchHit> = search_records(site.records, q, 20u64)
-            let hits: Vec<SearchHit> = search_hits_for_origin(raw_hits, origin)
-            let html: str = fill_origin(render_search_page(q, hits, site.urls), origin)
+            let hits: Vec<SearchHit> = search_hits_for_origin(raw_hits, origin, hookd_version)
+            let html: str = fill_tokens(render_search_page(q, hits, site.urls), origin, hookd_version)
             return respond_encoded(req, encode_text(html), "text/html; charset=utf-8", "no-store", site.search_csp, true, true)
         }
         if id == R_API_SEARCH {
             let origin: str = resolve_request_origin(req, origin_override)
+            let hookd_version: str = HookdVersion.latest()
             let q: str = clamp_query(query_value(req, "q") ?? "", 120u64)
             let raw_hits: Vec<SearchHit> = search_records(site.records, q, 8u64)
-            let hits: Vec<SearchHit> = search_hits_for_origin(raw_hits, origin)
+            let hits: Vec<SearchHit> = search_hits_for_origin(raw_hits, origin, hookd_version)
             let results: Vec<ApiResult> = []
             for h in hits {
                 results.push(ApiResult { title: h.title.clone(), section: h.section.clone(), url: h.url.clone(), snippet: h.snippet.clone() })
@@ -695,21 +699,25 @@ pub layer DocsSite(move origin_override: str): http.App {
         if id == R_NOT_FOUND || id == R_NOT_FOUND_POST || id == R_NOT_FOUND_PUT
             || id == R_NOT_FOUND_PATCH || id == R_NOT_FOUND_DELETE || id == R_NOT_FOUND_OPTIONS
         {
-            return respond_not_found_static(req, site)
+            return respond_not_found_static(req, site, HookdVersion.latest())
         }
 
         // Everything below emits origin-dependent SEO/LLM output. Resolve the public
         // origin from the request, then use the lazily built per-origin cache.
         let origin: str = resolve_request_origin(req, origin_override)
+        let hookd_version: str = HookdVersion.latest()
         let slug: str = if id == R_PAGE || id == R_MARKDOWN { req.param(0u64) ?? "" } else { "" }
         std.sync.Shared.with_mutex<Map<str, OriginCache>, http.Response>(cache, { mut m =>
-            if !m.contains(origin) {
-                let bundle: OriginCache = build_origin_cache(site, origin)
-                if m.len() < ORIGIN_CACHE_LIMIT {
-                    m.insert(origin.clone(), bundle)
-                } else {
+            let fresh: bool = match m.get_view(origin) {
+                .Some(bundle) => bundle.hookd_version == hookd_version,
+                .None => false,
+            }
+            if !fresh {
+                let bundle: OriginCache = build_origin_cache(site, origin.clone(), hookd_version.clone())
+                if !m.contains(origin) && m.len() >= ORIGIN_CACHE_LIMIT {
                     return dispatch_origin_route(req, id, slug, bundle, site)
                 }
+                m.insert(origin.clone(), bundle)
             }
             match m.get_view(origin) {
                 .Some(bundle) => dispatch_origin_route(req, id, slug, bundle, site),

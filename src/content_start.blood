@@ -46,7 +46,7 @@ Confirm the binary works:
 
 ```sh
 hookd --version
-# hookd 0.1.0
+# hookd __HOOKD_VERSION__
 ```
 
 ## 2. Create the storefront workspace
@@ -249,13 +249,13 @@ Choose another directory or pin a release (arguments are passed after `-s --` wh
 curl -fsSL __SITE_ORIGIN__/install.sh | sh -s -- --dir "$HOME/bin"
 
 # Install a specific release
-curl -fsSL __SITE_ORIGIN__/install.sh | sh -s -- --version 0.0.1
+curl -fsSL __SITE_ORIGIN__/install.sh | sh -s -- --version __HOOKD_VERSION__
 ```
 
 The same options work as environment variables, which is convenient for CI:
 
 ```sh
-curl -fsSL __SITE_ORIGIN__/install.sh | HOOKD_VERSION=0.0.1 HOOKD_INSTALL_DIR="$HOME/bin" sh
+curl -fsSL __SITE_ORIGIN__/install.sh | HOOKD_VERSION=__HOOKD_VERSION__ HOOKD_INSTALL_DIR="$HOME/bin" sh
 ```
 
 To install system-wide to `/usr/local/bin` (with sudo):
@@ -277,7 +277,7 @@ The script selects `hookd-windows-x64.exe` or `hookd-windows-arm64.exe`, verifie
 Pin a release or customize the install with environment variables before the one-liner:
 
 ```powershell
-$env:HOOKD_VERSION = "0.0.1"
+$env:HOOKD_VERSION = "__HOOKD_VERSION__"
 $env:HOOKD_INSTALL_DIR = "$HOME\bin"
 irm __SITE_ORIGIN__/install.ps1 | iex
 ```
@@ -286,7 +286,7 @@ When running the script from a file, the equivalent parameters are `-Version`, `
 
 ```powershell
 Invoke-WebRequest -UseBasicParsing -Uri __SITE_ORIGIN__/install.ps1 -OutFile install.ps1
-.\install.ps1 -Version 0.0.1 -InstallDir C:\Tools\hookd
+.\install.ps1 -Version __HOOKD_VERSION__ -InstallDir C:\Tools\hookd
 ```
 
 ### mise (mise en place)
@@ -297,11 +297,11 @@ Invoke-WebRequest -UseBasicParsing -Uri __SITE_ORIGIN__/install.ps1 -OutFile ins
 mise use -g github:SansarWork/hookd@latest
 ```
 
-`mise use -g` writes the tool to your global mise config and puts a `hookd` shim on your `PATH`. To pin hookd per project instead, run `mise use github:SansarWork/hookd@0.0.1` in the project directory; the resulting `mise.toml` is:
+`mise use -g` writes the tool to your global mise config and puts a `hookd` shim on your `PATH`. To pin hookd per project instead, run `mise use github:SansarWork/hookd@__HOOKD_VERSION__` in the project directory; the resulting `mise.toml` is:
 
 ```toml
 [tools]
-"github:SansarWork/hookd" = "0.0.1"
+"github:SansarWork/hookd" = "__HOOKD_VERSION__"
 ```
 
 Other useful commands:
