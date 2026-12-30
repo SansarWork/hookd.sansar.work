@@ -177,6 +177,9 @@ test "SEO origin resolves per request, validates forwarded hosts, and respects o
         assert home_body.contains("hookd-brand-header")
         assert home_body.contains("hookd-brand-footer")
         assert home_body.contains("url(#hookd-brand-header)")
+        assert home_body.contains("curl -fsSL https://docs.example.test/install.sh | sh")
+        assert home_body.contains("irm https://docs.example.test/install.ps1 | iex")
+        assert home_body.contains("mise use -g github:SansarWork/hookd@latest")
         assert !home_body.contains(" style=\"")
         assert !home_body.contains(ORIGIN_TOKEN)
         assert !home_body.contains("hookd.sansar.work")
@@ -229,11 +232,34 @@ test "SEO origin resolves per request, validates forwarded hosts, and respects o
         assert page_body.contains("aria-current=\"page\"")
         assert page_body.contains(">Quick start</h1>")
         assert page_body.contains("id=\"what-you-will-build\"")
+        assert page_body.contains("id=\"1-install-hookd\"")
         assert page_body.contains("<link rel=\"canonical\" href=\"https://docs.example.test/docs/quickstart/\">")
         assert page_body.contains("rel=\"alternate\" type=\"text/markdown\" title=\"Markdown source\" href=\"/docs/quickstart.md\"")
         assert page_body.contains("On this page")
         assert page_body.contains("Skip to content")
         assert !page_body.contains(ORIGIN_TOKEN)
+        let quick_md: str = body_text(http.call(.Get, "/docs/quickstart.md", DOCS_HEADERS))
+        assert quick_md.contains("curl -fsSL https://docs.example.test/install.sh | sh")
+        assert quick_md.contains("irm https://docs.example.test/install.ps1 | iex")
+        assert quick_md.contains("mise use -g github:SansarWork/hookd@latest")
+
+        let install_page: http.Response = http.call(.Get, "/docs/installation/", DOCS_HEADERS)
+        assert install_page.status == 200u16
+        let install_body: str = body_text(install_page)
+        assert install_body.contains("Install with one command")
+        assert install_body.contains("install.sh")
+        assert install_body.contains("install.ps1")
+        assert install_body.contains("mise (mise en place)")
+        assert install_body.contains("hookd-linux-x64-musl")
+        assert !install_body.contains(ORIGIN_TOKEN)
+        let install_md: str = body_text(http.call(.Get, "/docs/installation.md", DOCS_HEADERS))
+        assert install_md.contains("curl -fsSL https://docs.example.test/install.sh | sh")
+        assert install_md.contains("irm https://docs.example.test/install.ps1 | iex")
+        assert install_md.contains("mise use -g github:SansarWork/hookd@latest")
+        assert install_md.contains("hookd-linux-x64-musl")
+        assert install_md.contains("hookd-windows-arm64.exe")
+        assert !install_md.contains(ORIGIN_TOKEN)
+        assert !install_md.contains("hookd.sansar.work")
 
         let redirect: http.Response = http.call(.Get, "/docs/quickstart", DOCS_HEADERS)
         assert redirect.status == 308u16 && (redirect.header("Location") ?? "") == "/docs/quickstart/"
@@ -446,6 +472,35 @@ test "text assets compress, carry ETags, and support conditional requests" {
         assert icon_body.contains("oklch(0.665 0.242 21)")
         assert icon_body.contains("oklch(0.58 0.242 23)")
         assert icon_body.contains("oklch(0.135 0 0)")
+
+        let sh_script: http.Response = http.call(.Get, "/install.sh")
+        assert sh_script.status == 200u16
+        assert header_has(sh_script, "Content-Type", "text/plain")
+        assert !header_has(sh_script, "Content-Security-Policy", "default-src")
+        let sh_body: str = body_text(sh_script)
+        assert sh_body.starts_with("#!/bin/sh\n")
+        assert sh_body.contains("hookd-linux-")
+        assert sh_body.contains("-musl")
+        assert sh_body.contains("hookd-macos-arm64")
+        assert sh_body.contains("sha256sum")
+        assert sh_body.contains("install.ps1")
+        assert !sh_body.contains(ORIGIN_TOKEN)
+        assert !sh_body.contains("hookd.sansar.work")
+        let sh_etag: str = sh_script.header("ETag") ?? ""
+        let sh_304: http.Response = http.call(.Get, "/install.sh", "If-None-Match: $sh_etag")
+        assert sh_304.status == 304u16
+        let sh_gz: http.Response = http.call(.Get, "/install.sh", "Accept-Encoding: gzip")
+        assert (sh_gz.header("Content-Encoding") ?? "") == "gzip"
+
+        let ps1_script: http.Response = http.call(.Get, "/install.ps1")
+        assert ps1_script.status == 200u16
+        assert header_has(ps1_script, "Content-Type", "text/plain")
+        let ps1_body: str = body_text(ps1_script)
+        assert ps1_body.contains("hookd-windows-x64.exe")
+        assert ps1_body.contains("hookd-windows-arm64.exe")
+        assert ps1_body.contains("Get-FileHash")
+        assert !ps1_body.contains(ORIGIN_TOKEN)
+        assert !ps1_body.contains("hookd.sansar.work")
     }
 }
 

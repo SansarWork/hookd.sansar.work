@@ -15,6 +15,7 @@ pub fn build_llms_txt(pages: Vec<BuiltPage>, groups: Vec<NavGroup>) -> str {
     out.push("# hookd\n\n")
     out.push("> hookd is a small self-hosted CLI daemon that receives webhooks from GitHub, Gitea, GitLab, Bitbucket, and generic HMAC senders, verifies them, and runs the shell commands or Podman/Systemd Quadlets you configure. It answers `202 Accepted` only after deduplicating and durably spooling a verified delivery.\n\n")
     out.push("Hookd ${DOCS_VERSION} speaks plain HTTP by design and is meant to sit behind a TLS-terminating reverse proxy. This site is both the human reference and the source for LLM-readable text; all examples follow one running example, the `acme/storefront` repository.\n\n")
+    out.push("Install with one command: `curl -fsSL ${ORIGIN_TOKEN}/install.sh | sh` on Linux and macOS, `irm ${ORIGIN_TOKEN}/install.ps1 | iex` in Windows PowerShell, or `mise use -g github:SansarWork/hookd@latest` with mise.\n\n")
     for gi in 0..groups.len() {
         let group = groups[gi]
         out.push("## ${group.label}\n\n")

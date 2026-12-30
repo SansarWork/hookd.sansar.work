@@ -10,6 +10,7 @@ Server-rendered reference documentation for **hookd**, the small self-hosted web
 - **Animated flow diagram, zero runtime cost.** The landing page's delivery flow is written in Mermaid, rendered by [Pele](https://pele.run/) at build time, and embedded as accessible inline SVG. SMIL packets animate the edges; `prefers-reduced-motion` hides them. No diagram library ships to browsers.
 - **Accessible and fast.** Semantic landmarks, skip link, keyboard-complete search combobox in a native `<dialog>` (opened with `Ctrl+K`, `⌘K`, or `/`), visible focus styles, high-contrast OKLCH text, generous section spacing, reduced-motion support, zero framework JS, self-hosted fonts, hashed/immutable assets, subresource integrity on CSS/JS, gzip and ETag/304 responses, and a hash-locked CSP with Trusted Types.
 - **One running example.** Every guide extends `acme/storefront`: push-to-deploy, issue triage, stable releases, and a Podman Quadlet rollout.
+- **One-command installers.** `/install.sh` and `/install.ps1` serve checksum-verified release installers for Linux, macOS, and Windows; the home page and installation guide also cover mise (mise en place).
 - **LLM-readable.** `/llms.txt`, `/llms-full.txt`, and `/docs/<slug>.md` are generated from the same page bodies as the HTML.
 
 ## Run it
@@ -160,6 +161,7 @@ Behind TLS termination, either let the proxy set `X-Forwarded-Proto` and `X-Forw
 | `/llms-full.txt` | Every page as one Markdown document. |
 | `/sitemap.xml`, `/robots.txt`, `/site.webmanifest` | Crawler and browser metadata. |
 | `/favicon.svg`, `/assets/*` | Embedded icons, fonts, stylesheet, script, and OG image. |
+| `/install.sh`, `/install.ps1` | Checksum-verified hookd installers for Linux/macOS and Windows. |
 | `/healthz`, `/readyz` | `{"ok":true,"status":"ok"|"ready"}` probes. |
 
 ## Project layout
@@ -187,9 +189,10 @@ assets/favicon.svg         Favicon source in OKLCH (served directly)
 assets/og.svg, og.png      Social card source (sRGB equivalents) and render (1200x630)
 assets/icon-180.png, icon-512.png  Raster touch/PWA icons rendered from the sRGB-equivalent crimson mark
 assets/fonts/              Anton + IBM Plex Mono (SIL OFL, licence files included)
+install.sh, install.ps1    Installer scripts served at /install.sh and /install.ps1
 scripts/render_diagrams.mjs  Renders Mermaid flowcharts with Pele and adds SMIL packets -> src/diagrams.blood
 scripts/render_brand_assets.py  Renders brand PNG icons + OG card from the OKLCH/sRGB SVG sources
-scripts/sync_assets.py     Embeds built CSS/JS/SVG into src/assets.blood
+scripts/sync_assets.py     Embeds built CSS/JS/SVG and both installers into src/assets.blood
 scripts/sync_binary_assets.py  Embeds fonts/PNGs into src/binary_assets.blood
 ```
 

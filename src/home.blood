@@ -43,6 +43,15 @@ fn home_path(num: str, title: str, blurb: str, links_html: str, href: str, more:
     out
 }
 
+fn home_install_row(label: str, detail: str, lang: str, command: str) -> str {
+    let out: str = std.text.with_capacity(1800u64)
+    out.push("<div class=\"grid gap-3 rounded-xl border border-line bg-night-soft/60 p-4 md:grid-cols-[240px_minmax(0,1fr)] md:items-center md:gap-5\">")
+    out.push("<div class=\"min-w-0\"><p class=\"m-0 font-mono text-[11px] leading-[1.4] font-medium tracking-[0.11em] text-blood-ink uppercase\">$label</p><p class=\"m-0 mt-1.5 text-[13px] leading-[1.55] text-muted\">$detail</p></div>")
+    out.push("<div class=\"codeblock m-0 min-w-0\" data-lang=\"$lang\"><pre><code>$command</code></pre></div>")
+    out.push("</div>")
+    out
+}
+
 pub fn render_home(
     specs: Vec<PageSpec>,
     pages: Vec<BuiltPage>,
@@ -95,6 +104,24 @@ pub fn render_home(
       <a class="btn btn-ghost btn-lg" href="#how-it-works">See how it works <span class="btn-arrow" aria-hidden="true">↓</span></a>
     </div>
     <p class="mt-8 mb-0 text-balance font-mono text-[12px] leading-[1.6] tracking-[0.02em] text-muted">GitHub · GitLab · Gitea · Bitbucket · generic HMAC</p>
+  </div>
+
+  <div class="relative mx-auto max-w-[1200px] px-6 pb-12 md:px-8" id="install">
+    <div class="rounded-2xl border border-line bg-panel p-5 text-left shadow-[0_24px_70px_oklch(0_0_0/0.32)] md:p-6">
+      <div class="mb-4 flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <p class="eyebrow m-0">Install</p>
+          <h2 class="m-0 text-[22px] leading-[1.25] font-semibold tracking-[-0.012em] text-ink">One command. One binary.</h2>
+        </div>
+        <a class="text-link" href="/docs/installation/">All platforms &amp; options <span aria-hidden="true">→</span></a>
+      </div>
+      <div class="grid gap-3">
+"###)
+    out.push(home_install_row("Linux &amp; macOS", "x64/arm64, glibc or musl, macOS 15+ Apple silicon. Verifies SHA-256 and installs to <code class=\"inline-code\">~/.local/bin</code>.", "sh", "curl -fsSL __SITE_ORIGIN__/install.sh | sh"))
+    out.push(home_install_row("Windows", "x64 or arm64. Verifies SHA-256, installs <code class=\"inline-code\">hookd.exe</code>, and adds it to your user PATH.", "powershell", "irm __SITE_ORIGIN__/install.ps1 | iex"))
+    out.push(home_install_row("mise (mise en place)", "Linux, macOS, and Windows wherever mise is installed. Pins versions in <code class=\"inline-code\">mise.toml</code>.", "sh", "mise use -g github:SansarWork/hookd@latest"))
+    out.push(r###"      </div>
+    </div>
   </div>
 
   <div class="relative mx-auto max-w-[1200px] scroll-mt-24 px-6 pb-14 md:px-8 md:pb-16" id="how-it-works">

@@ -10,7 +10,7 @@ pub fn start_pages() -> Vec<PageSpec> {
             "Start here",
             r###"## What you will build
 
-In about ten minutes you will have a working webhook runner for **`acme/storefront`**, the storefront repository used in every example in these docs. You will build `hookd`, write a short `hookd.yaml`, simulate two events locally, start the listener, and point a real provider webhook at it.
+In about ten minutes you will have a working webhook runner for **`acme/storefront`**, the storefront repository used in every example in these docs. You will install `hookd`, write a short `hookd.yaml`, simulate two events locally, start the listener, and point a real provider webhook at it.
 
 By the end:
 
@@ -18,27 +18,36 @@ By the end:
 - an opened or reopened issue matches `triage-issue`;
 - every delivery is verified, deduplicated, spooled to SQLite, and answered with `202 Accepted` before commands run.
 
-> **Before you start:** you need the `hookd` source tree, the Blood toolchain, and `clang`. A tunnel such as ngrok, smee, or `gh webhook forward` is useful for step 5. Production deployment is covered in [Deploy behind a reverse proxy](/docs/deployment/).
+> **Before you start:** you need a shell (and PowerShell on Windows) and `curl`. A tunnel such as ngrok, smee, or `gh webhook forward` is useful for step 5. Production deployment is covered in [Deploy behind a reverse proxy](/docs/deployment/).
 
-## 1. Build hookd
+## 1. Install hookd
 
-From the hookd source directory, run the checks and build the release binary:
+On Linux or macOS, install the latest release with one command:
 
 ```sh
-blood check
-blood test
-blood build hookd.main -o hookd --release --opt z --strip-blame
-install -m 0755 hookd ~/.local/bin/hookd
+curl -fsSL __SITE_ORIGIN__/install.sh | sh
 ```
 
-Make sure `~/.local/bin` is on your `PATH`, then confirm the binary works:
+On Windows, run this in PowerShell:
+
+```powershell
+irm __SITE_ORIGIN__/install.ps1 | iex
+```
+
+Or install across platforms with mise (mise en place):
+
+```sh
+mise use -g github:SansarWork/hookd@latest
+```
+
+The installers verify the release checksum and place the binary on your user `PATH`. See [Install and run](/docs/installation/) for custom directories, version pins, and checksum verification. If you prefer to build from source with Blood and Clang, follow [Build from source](/docs/installation/#build-from-source).
+
+Confirm the binary works:
 
 ```sh
 hookd --version
 # hookd 0.1.0
 ```
-
-`--opt z` optimizes for binary size and `--strip-blame` drops debug source tables. `make build` in the source tree runs the same build command.
 
 ## 2. Create the storefront workspace
 
@@ -196,21 +205,144 @@ If you would rather read before building, start with [How hookd works](/docs/con
         page(
             "installation",
             "Install and run",
-            "Build hookd from source, understand config and database discovery, learn the command map, and enable shell completions.",
+            "Install hookd with one command on Linux, macOS, or Windows, or with mise (mise en place), then configure paths, commands, completions, and services.",
             "Start here",
             r###"## Requirements
 
-`hookd` builds with Blood and Clang. The toolchain and all package dependencies are pinned in the hookd source tree (`package.blood` and `package.lock`).
+`hookd` ships as a single self-contained executable for Linux, macOS, and Windows. Installing a release needs only a shell (`sh` or PowerShell) and `curl`/`wget`, or [mise](https://mise.jdx.dev/) if you manage tools with it. Building from source additionally needs Blood 0.0.26 and Clang 16+.
 
 | Component | Needed for |
 | --- | --- |
-| Blood 0.0.26, Clang 16+ | Building `hookd` from source. |
 | Linux, macOS, or Windows | Running the listener and shell commands. |
+| `sh` and `curl` or `wget` | The Unix installer. |
+| PowerShell 5.1+ | The Windows installer. |
+| [mise](https://mise.jdx.dev/) | Optional cross-platform tool manager. |
+| Blood 0.0.26, Clang 16+ | Building `hookd` from source. |
 | Linux with healthy systemd + Podman | Quadlet commands only. |
 | `curl` | OpenTelemetry OTLP/HTTP export only. |
 | `jq` | Convenience in the shell examples in these docs. |
 
 The executable is self-contained apart from the host tools it already invokes: shells, `systemctl` for Quadlets, and `curl` when OTLP telemetry is enabled. `hookd` speaks plain HTTP; TLS is provided by a reverse proxy in production.
+
+## Install with one command
+
+### Linux and macOS
+
+```sh
+curl -fsSL __SITE_ORIGIN__/install.sh | sh
+```
+
+The script detects Linux or macOS, x64 or arm64, and glibc or musl on Linux, downloads the matching asset from GitHub Releases, verifies it against the release's `<asset>.sha256` file, and installs `hookd` to `~/.local/bin/hookd` with mode `0755`. It prints the installed version and a reminder if `~/.local/bin` is not on your `PATH`.
+
+If `~/.local/bin` is not on your `PATH`, add it to your shell profile:
+
+```sh
+export PATH="$HOME/.local/bin:$PATH"
+```
+
+Choose another directory or pin a release (arguments are passed after `-s --` when piping to `sh`):
+
+```sh
+# Install to a custom directory
+curl -fsSL __SITE_ORIGIN__/install.sh | sh -s -- --dir "$HOME/bin"
+
+# Install a specific release
+curl -fsSL __SITE_ORIGIN__/install.sh | sh -s -- --version 0.0.1
+```
+
+The same options work as environment variables, which is convenient for CI:
+
+```sh
+curl -fsSL __SITE_ORIGIN__/install.sh | HOOKD_VERSION=0.0.1 HOOKD_INSTALL_DIR="$HOME/bin" sh
+```
+
+To install system-wide to `/usr/local/bin` (with sudo):
+
+```sh
+curl -fsSL __SITE_ORIGIN__/install.sh | sudo sh -s -- --dir /usr/local/bin
+```
+
+### Windows (PowerShell)
+
+Run this in PowerShell (Windows PowerShell 5.1 or PowerShell 7+):
+
+```powershell
+irm __SITE_ORIGIN__/install.ps1 | iex
+```
+
+The script selects `hookd-windows-x64.exe` or `hookd-windows-arm64.exe`, verifies its SHA-256 checksum, installs `hookd.exe` to `$HOME\.local\bin`, and adds that directory to your user `PATH`. Open a new terminal after the install so the updated `PATH` is visible.
+
+Pin a release or customize the install with environment variables before the one-liner:
+
+```powershell
+$env:HOOKD_VERSION = "0.0.1"
+$env:HOOKD_INSTALL_DIR = "$HOME\bin"
+irm __SITE_ORIGIN__/install.ps1 | iex
+```
+
+When running the script from a file, the equivalent parameters are `-Version`, `-InstallDir`, and `-NoPathUpdate`:
+
+```powershell
+Invoke-WebRequest -UseBasicParsing -Uri __SITE_ORIGIN__/install.ps1 -OutFile install.ps1
+.\install.ps1 -Version 0.0.1 -InstallDir C:\Tools\hookd
+```
+
+### mise (mise en place)
+
+[mise](https://mise.jdx.dev/) is a cross-platform dev tool manager (the successor to rtx, whose tagline is "mise en place"). hookd's GitHub release assets work with mise's built-in `github:` backend, so one command installs and activates it on Linux, macOS, and Windows:
+
+```sh
+mise use -g github:SansarWork/hookd@latest
+```
+
+`mise use -g` writes the tool to your global mise config and puts a `hookd` shim on your `PATH`. To pin hookd per project instead, run `mise use github:SansarWork/hookd@0.0.1` in the project directory; the resulting `mise.toml` is:
+
+```toml
+[tools]
+"github:SansarWork/hookd" = "0.0.1"
+```
+
+Other useful commands:
+
+```sh
+mise install                        # install tools declared in mise.toml
+mise ls github:SansarWork/hookd     # show the installed version and path
+mise upgrade github:SansarWork/hookd
+mise uninstall github:SansarWork/hookd
+```
+
+If `mise` is new to you, run `mise activate` for your shell or use `mise x -- hookd ...` for one-off commands. Use `mise ls-remote github:SansarWork/hookd` to list published versions. (mise removed its older `ubi:` backend; `github:` is the supported equivalent.)
+
+## Supported platforms
+
+| Platform | CPU | Asset | Installer |
+| --- | --- | --- | --- |
+| Linux (glibc) | x86_64 | `hookd-linux-x64` | `install.sh` or mise |
+| Linux (musl, static) | x86_64 | `hookd-linux-x64-musl` | `install.sh` or mise |
+| Linux (glibc) | arm64 | `hookd-linux-arm64` | `install.sh` or mise |
+| Linux (musl, static) | arm64 | `hookd-linux-arm64-musl` | `install.sh` or mise |
+| macOS 15+ | arm64 (Apple silicon) | `hookd-macos-arm64` | `install.sh` or mise |
+| Windows | x86_64 | `hookd-windows-x64.exe` | `install.ps1` or mise |
+| Windows | arm64 | `hookd-windows-arm64.exe` | `install.ps1` or mise |
+
+There is no prebuilt `hookd-macos-x64` asset: GitHub no longer provides Intel macOS runners, and Apple has discontinued Intel Macs. To build one yourself on an Apple Silicon Mac with macOS 15+, Xcode Command Line Tools, and Blood 0.0.26 installed, clone the repository and cross-compile:
+
+```sh
+blood build hookd.main --target macos-x64 --release --opt z --strip-blame -o hookd-macos-x64
+```
+
+## Manual download and checksum verification
+
+Every asset is published at `https://github.com/SansarWork/hookd/releases/latest/download/<asset>` with a matching `<asset>.sha256` file and a combined `SHA256SUMS.txt`. For example, on Linux x64:
+
+```sh
+curl -fsSL -O https://github.com/SansarWork/hookd/releases/latest/download/hookd-linux-x64
+curl -fsSL -O https://github.com/SansarWork/hookd/releases/latest/download/hookd-linux-x64.sha256
+sha256sum -c hookd-linux-x64.sha256
+install -m 0755 hookd-linux-x64 ~/.local/bin/hookd
+```
+
+On macOS use `shasum -a 256 -c hookd-macos-arm64.sha256`; on Windows use `Get-FileHash .\hookd-windows-x64.exe -Algorithm SHA256` and compare it with the `.sha256` file. Both one-line installers do this verification automatically.
 
 ## Build from source
 

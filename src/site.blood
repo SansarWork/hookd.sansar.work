@@ -32,6 +32,9 @@ pub struct Site {
     pub og_png: Vec<u8>
     pub icon_180: Vec<u8>
     pub icon_512: Vec<u8>
+    /// Installer scripts served at /install.sh and /install.ps1.
+    pub install_sh: Encoded
+    pub install_ps1: Encoded
 }
 
 pub fn short_hash_bytes(raw: [u8]) -> str {
@@ -320,6 +323,8 @@ pub fn build_site() -> Site {
         og_png,
         icon_180,
         icon_512,
+        install_sh: encode_text(INSTALL_SH),
+        install_ps1: encode_text(INSTALL_PS1),
     }
 }
 pub fn find_page_index(site: Site, slug: str) -> Option<u64> {
@@ -510,6 +515,8 @@ const R_NOT_FOUND_PUT: u32 = 28u32
 const R_NOT_FOUND_PATCH: u32 = 29u32
 const R_NOT_FOUND_DELETE: u32 = 30u32
 const R_NOT_FOUND_OPTIONS: u32 = 31u32
+const R_INSTALL_SH: u32 = 32u32
+const R_INSTALL_PS1: u32 = 33u32
 
 priv const CACHE_HTML: str = "public, max-age=0, must-revalidate"
 priv const CACHE_IMMUTABLE: str = "public, max-age=31536000, immutable"
@@ -592,6 +599,8 @@ pub layer DocsSite(move origin_override: str): http.App {
         b.add(.Get, "/assets/icon-512.png", R_ICON_512)?
         b.add(.Get, "/healthz", R_HEALTHZ)?
         b.add(.Get, "/readyz", R_READYZ)?
+        b.add(.Get, "/install.sh", R_INSTALL_SH)?
+        b.add(.Get, "/install.ps1", R_INSTALL_PS1)?
         b.add(.Get, "/*path", R_NOT_FOUND)?
         b.add(.Post, "/*path", R_NOT_FOUND_POST)?
         b.add(.Put, "/*path", R_NOT_FOUND_PUT)?
@@ -676,6 +685,12 @@ pub layer DocsSite(move origin_override: str): http.App {
         }
         if id == R_READYZ {
             return health_response("ready")
+        }
+        if id == R_INSTALL_SH {
+            return respond_encoded(req, site.install_sh, "text/plain; charset=utf-8", CACHE_DOC_TEXT, "", false, false)
+        }
+        if id == R_INSTALL_PS1 {
+            return respond_encoded(req, site.install_ps1, "text/plain; charset=utf-8", CACHE_DOC_TEXT, "", false, false)
         }
         if id == R_NOT_FOUND || id == R_NOT_FOUND_POST || id == R_NOT_FOUND_PUT
             || id == R_NOT_FOUND_PATCH || id == R_NOT_FOUND_DELETE || id == R_NOT_FOUND_OPTIONS
