@@ -1,0 +1,369 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+# Serialize runs on main so two pushes cannot race to create the same release.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  # Compiler version used to check, test, and build every release artifact.
+  BLOOD_VERSION: "0.0.26"
+
+jobs:
+  prepare:
+    name: Resolve version and release status
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      tag: ${{ steps.version.outputs.tag }}
+      release_exists: ${{ steps.check.outputs.release_exists }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Extract version from package.blood
+        id: version
+        shell: bash
+        run: |
+          set -euo pipefail
+          version=$(sed -nE 's/.*version:[[:space:]]*"([^"]+)".*/\1/p' package.blood | head -n 1)
+          if [[ -z "$version" ]]; then
+            echo "::error::no version field found in package.blood" >&2
+            exit 1
+          fi
+          tag="v${version}"
+          printf 'version=%s\n' "$version" >> "$GITHUB_OUTPUT"
+          printf 'tag=%s\n' "$tag" >> "$GITHUB_OUTPUT"
+          echo "Package version: $version (tag $tag)"
+
+      - name: Check whether the release already exists
+        id: check
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag="${{ steps.version.outputs.tag }}"
+          status=$(curl -sS -o "$RUNNER_TEMP/release.json" -w '%{http_code}' \
+            -H "Accept: application/vnd.github+json" \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/releases/tags/$tag")
+          case "$status" in
+            200)
+              echo "release_exists=true" >> "$GITHUB_OUTPUT"
+              echo "Release $tag already exists; skipping release builds." | tee -a "$GITHUB_STEP_SUMMARY"
+              ;;
+            404)
+              echo "release_exists=false" >> "$GITHUB_OUTPUT"
+              echo "Release $tag does not exist; building release artifacts." | tee -a "$GITHUB_STEP_SUMMARY"
+              ;;
+            *)
+              echo "GitHub API returned HTTP $status while checking release $tag" >&2
+              cat "$RUNNER_TEMP/release.json" >&2
+              exit 1
+              ;;
+          esac
+
+  checks:
+    name: Check, test, and build (Linux x64)
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Install build dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends clang lld file
+
+      - name: Install Blood compiler
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl -fsSL "https://raw.githubusercontent.com/anomalyco/blood/v${BLOOD_VERSION}/tools/install/install.sh" \
+            -o "$RUNNER_TEMP/install-blood.sh"
+          sh "$RUNNER_TEMP/install-blood.sh" --version "$BLOOD_VERSION" --root "$HOME/.blood"
+          echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
+
+      - name: Check
+        shell: bash
+        run: make check
+
+      - name: Test
+        shell: bash
+        run: make test
+
+      - name: Build Linux x64 release executable
+        shell: bash
+        run: make build
+
+  build:
+    name: Build ${{ matrix.filename }}
+    needs: prepare
+    if: ${{ needs.prepare.outputs.release_exists != 'true' }}
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: linux-x64
+            runner: ubuntu-24.04
+            target: linux-x64
+            filename: hookdw-linux-x64
+          - name: linux-x64-musl
+            runner: ubuntu-24.04
+            target: x86_64-unknown-linux-musl
+            filename: hookdw-linux-x64-musl
+          - name: linux-arm64
+            runner: ubuntu-24.04-arm
+            target: linux-arm64
+            filename: hookdw-linux-arm64
+          - name: linux-arm64-musl
+            runner: ubuntu-24.04-arm
+            target: aarch64-unknown-linux-musl
+            filename: hookdw-linux-arm64-musl
+          - name: macos-x64
+            runner: macos-15
+            target: macos-x64
+            filename: hookdw-macos-x64
+          - name: macos-arm64
+            runner: macos-15
+            target: macos-arm64
+            filename: hookdw-macos-arm64
+          - name: windows-x64
+            runner: windows-2025
+            target: windows-x64
+            filename: hookdw-windows-x64.exe
+          - name: windows-arm64
+            runner: windows-2025
+            target: windows-arm64
+            filename: hookdw-windows-arm64.exe
+    steps:
+      - name: Configure Git LF endings (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          git config --global core.autocrlf false
+          git config --global core.eol lf
+
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Install Linux build dependencies
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends clang lld musl-tools musl-dev file
+
+      - name: Set up MSVC and Windows SDK
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $vswhere = "C:\Program Files (x86)\Microsoft Visual Studio\Installer\vswhere.exe"
+          if (-not (Test-Path -LiteralPath $vswhere)) {
+            throw "vswhere.exe not found at $vswhere"
+          }
+          $vsPath = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          if ([string]::IsNullOrWhiteSpace($vsPath)) {
+            throw "No Visual Studio installation with VC.Tools.x86.x64 found."
+          }
+          $devShellDll = Join-Path $vsPath "Common7\Tools\Microsoft.VisualStudio.DevShell.dll"
+          Import-Module $devShellDll
+          $beforePath = $env:PATH -split ';'
+          Enter-VsDevShell -VsInstallPath $vsPath -Arch amd64 -HostArch amd64 -SkipAutomaticLocation | Out-Null
+          $beforeSet = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+          foreach ($p in $beforePath) { if ($p) { [void]$beforeSet.Add($p) } }
+          foreach ($p in ($env:PATH -split ';')) {
+            if ($p -and -not $beforeSet.Contains($p)) {
+              $p | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+            }
+          }
+          foreach ($v in @("INCLUDE", "LIB", "LIBPATH", "WindowsSdkDir", "WindowsSDKVersion", "VCToolsInstallDir", "VCINSTALLDIR", "UniversalCRTSdkDir", "UCRTVersion")) {
+            $val = [System.Environment]::GetEnvironmentVariable($v)
+            if (-not [string]::IsNullOrWhiteSpace($val)) {
+              "$v=$val" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+            }
+          }
+
+      - name: Ensure LLVM tools are available (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          if (-not (Get-Command clang.exe -ErrorAction SilentlyContinue) -or -not (Get-Command lld-link.exe -ErrorAction SilentlyContinue)) {
+            $dirs = @(
+              "C:\Program Files\LLVM\bin",
+              "C:\Program Files (x86)\LLVM\bin"
+            )
+            $vswhere = "C:\Program Files (x86)\Microsoft Visual Studio\Installer\vswhere.exe"
+            if (Test-Path -LiteralPath $vswhere) {
+              $vsPath = & $vswhere -latest -products * -property installationPath
+              if (-not [string]::IsNullOrWhiteSpace($vsPath)) {
+                $dirs += (Join-Path $vsPath "VC\Tools\Llvm\x64\bin")
+                $dirs += (Join-Path $vsPath "VC\Tools\Llvm\bin")
+              }
+            }
+            foreach ($d in $dirs) {
+              if ((Test-Path -LiteralPath (Join-Path $d "clang.exe")) -and (Test-Path -LiteralPath (Join-Path $d "lld-link.exe"))) {
+                $d | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+                $env:PATH = "$d;$env:PATH"
+                break
+              }
+            }
+          }
+          if (-not (Get-Command clang.exe -ErrorAction SilentlyContinue)) { throw "clang.exe not found on PATH" }
+          if (-not (Get-Command lld-link.exe -ErrorAction SilentlyContinue)) { throw "lld-link.exe not found on PATH" }
+          & clang.exe --version | Select-Object -First 1
+          & lld-link.exe --version | Select-Object -First 1
+
+      - name: Install Blood compiler (Linux/macOS)
+        if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl -fsSL "https://raw.githubusercontent.com/anomalyco/blood/v${BLOOD_VERSION}/tools/install/install.sh" \
+            -o "$RUNNER_TEMP/install-blood.sh"
+          sh "$RUNNER_TEMP/install-blood.sh" --version "$BLOOD_VERSION" --root "$HOME/.blood"
+          echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
+
+      - name: Install Blood compiler (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $installer = Join-Path $env:RUNNER_TEMP "install-blood.ps1"
+          Invoke-WebRequest -UseBasicParsing \
+            -Uri "https://raw.githubusercontent.com/anomalyco/blood/v$env:BLOOD_VERSION/tools/install/install.ps1" \
+            -OutFile $installer
+          $root = Join-Path $env:RUNNER_TEMP "blood"
+          pwsh -NoProfile -File $installer -Version $env:BLOOD_VERSION -InstallRoot $root -NoPathUpdate -SkipDoctor
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Join-Path $root "bin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+
+      - name: Build release executable (Linux/macOS)
+        if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          blood build hookd.docs.main \
+            --target "${{ matrix.target }}" \
+            --release --opt z --strip-blame \
+            -o "dist/${{ matrix.filename }}"
+          test -s "dist/${{ matrix.filename }}"
+          file "dist/${{ matrix.filename }}"
+
+      - name: Build release executable (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          & blood build hookd.docs.main `
+            --target "${{ matrix.target }}" `
+            --release --opt z --strip-blame `
+            -o "dist/${{ matrix.filename }}"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $out = Join-Path "dist" "${{ matrix.filename }}"
+          if (-not (Test-Path -LiteralPath $out) -or (Get-Item -LiteralPath $out).Length -le 0) {
+            throw "Missing or empty build output: $out"
+          }
+
+      - name: Upload release artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.filename }}
+          path: dist/${{ matrix.filename }}
+          if-no-files-found: error
+          retention-days: 1
+
+  publish:
+    name: Publish GitHub release
+    needs: [prepare, checks, build]
+    if: ${{ needs.prepare.outputs.release_exists != 'true' }}
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - name: Download release artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: dist
+          pattern: hookdw-*
+          merge-multiple: true
+
+      - name: Generate checksums
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd dist
+          files=(
+            hookdw-linux-x64
+            hookdw-linux-x64-musl
+            hookdw-linux-arm64
+            hookdw-linux-arm64-musl
+            hookdw-macos-x64
+            hookdw-macos-arm64
+            hookdw-windows-x64.exe
+            hookdw-windows-arm64.exe
+          )
+          for f in "${files[@]}"; do
+            if [[ ! -s "$f" ]]; then
+              echo "::error::missing or empty release artifact: $f" >&2
+              exit 1
+            fi
+            sha256sum "$f" > "$f.sha256"
+          done
+          sha256sum "${files[@]}" > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: Create GitHub release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.prepare.outputs.tag }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: |
+          set -euo pipefail
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Release $TAG already exists; nothing to publish."
+            exit 0
+          fi
+          notes=$(cat <<EOF
+          Automated release for hookd docs ${VERSION}, built from commit ${GITHUB_SHA}.
+
+          Assets:
+
+          - \`hookdw-linux-x64\` (glibc)
+          - \`hookdw-linux-x64-musl\` (musl, static)
+          - \`hookdw-linux-arm64\` (glibc)
+          - \`hookdw-linux-arm64-musl\` (musl, static)
+          - \`hookdw-macos-x64\`
+          - \`hookdw-macos-arm64\`
+          - \`hookdw-windows-x64.exe\`
+          - \`hookdw-windows-arm64.exe\`
+          - \`SHA256SUMS.txt\` and per-asset \`*.sha256\` files
+
+          Verify a download with \`sha256sum -c <asset>.sha256\`.
+          EOF
+          )
+          gh release create "$TAG" dist/* \
+            --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" \
+            --title "hookd docs ${TAG}" \
+            --notes "$notes" \
+            --latest

@@ -72,6 +72,25 @@ location / {
 
 The binary sends gzip itself when the client accepts it, so proxy compression is optional. Proxy headers are optional too: if your proxy does not set them, pin the public origin with `--origin`.
 
+## Releases
+
+Pushes to `main` run `make check`, `make test`, and a Linux x64 build, then publish a GitHub release tagged `v<version>` from `package.blood` unless that release already exists. Release assets use fixed `<prefix>-<platform>-<cpu>[-<libc>][.exe]` names:
+
+| Asset | Platform | CPU |
+|---|---|---|
+| `hookdw-linux-x64` | Linux (glibc) | x86_64 |
+| `hookdw-linux-x64-musl` | Linux (musl, static) | x86_64 |
+| `hookdw-linux-arm64` | Linux (glibc) | arm64 |
+| `hookdw-linux-arm64-musl` | Linux (musl, static) | arm64 |
+| `hookdw-macos-x64` | macOS 15+ | x86_64 |
+| `hookdw-macos-arm64` | macOS 15+ | arm64 (Apple silicon) |
+| `hookdw-windows-x64.exe` | Windows | x86_64 |
+| `hookdw-windows-arm64.exe` | Windows | arm64 |
+
+Download an asset from
+`https://github.com/<owner>/<repo>/releases/latest/download/<asset>`. Every asset has a matching
+`<asset>.sha256` file, and `SHA256SUMS.txt` lists all asset hashes.
+
 ## Dynamic public origin (SEO)
 
 Every absolute URL the site emits is derived from the resolved public origin. Nothing is hardcoded to a deployment domain.
