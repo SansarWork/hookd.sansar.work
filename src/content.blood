@@ -28,22 +28,22 @@ pub fn nav_groups() -> Vec<NavGroup> {
     [
         NavGroup {
             label: "Start here",
-            blurb: "Build the listener, understand the delivery model, and get one simulated event passing.",
+            blurb: "Go from zero to a verified bare-metal GitOps hook: install the under-5 MB binary, understand the delivery model, and pass one simulated event.",
             slugs: ["quickstart", "installation", "concepts"],
         },
         NavGroup {
             label: "Guides",
-            blurb: "Grow the acme/storefront setup from a short config into a production deployment with scripts, Quadlets, and observability.",
+            blurb: "Grow the acme/storefront setup from a short config into a production bare-metal GitOps deployment with checkout scripts, Quadlets, and observability.",
             slugs: ["configuration", "events", "commands", "quadlets", "deployment", "operations", "recipes"],
         },
         NavGroup {
             label: "Reference",
-            blurb: "Exact CLI options, field defaults, provider headers, and diagnostic codes when you need to look something up.",
+            blurb: "Exact CLI options (including hookd upgrade), field defaults, provider headers, and diagnostic codes when you need to look something up.",
             slugs: ["cli", "configuration-reference", "providers", "diagnostics"],
         },
         NavGroup {
             label: "For LLMs",
-            blurb: "How agents should fetch, search, and cite this documentation.",
+            blurb: "How agents should fetch, search, cite, and apply this documentation without guessing at config fields or GitOps patterns.",
             slugs: ["for-llms"],
         },
     ]

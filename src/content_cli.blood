@@ -6,17 +6,33 @@ pub fn reference_cli_pages() -> Vec<PageSpec> {
         page(
             "cli",
             "CLI reference",
-            "Every hookd command, option, default, exit code, and shell completion recipe, with examples using the acme/storefront setup.",
+            "Every hookd command, option, default, exit code, and shell completion recipe, including self-upgrade, with examples using the acme/storefront setup.",
             "Reference",
-            r###"## Invocation
+            r###"Everything hookd needs to run a bare-metal GitOps host is in this one executable under 5 MB. Use this page to look up a subcommand, option, exit code, or completion recipe; for a guided path, start with the [Quick start](/docs/quickstart/).
+
+## Commands at a glance
+
+Run `hookd --help` for the summary or `hookd <command> --help` for command-specific help. There are no command aliases and no separate `help` or `version` subcommands.
+
+| Command | What it does |
+| --- | --- |
+| `serve` | Listen for webhooks, verify and spool deliveries, run matching commands or Quadlets, reload on `SIGHUP`, drain on `SIGINT`/`SIGTERM`. |
+| `test` | Simulate one event locally and run matching commands synchronously. |
+| `deliveries` | List captured deliveries from the SQLite log, newest first, optionally filtered by status. |
+| `replay` | Re-run a captured delivery synchronously with the current config. |
+| `list` | Validate the config and host, then print server settings, log path, secret source, and commands. |
+| `check` | Validate the config file and host environment; non-zero exit on errors. |
+| `init [PATH]` | Write the annotated example `hookd.yaml`. |
+| `completions <shell>` | Print a bash, zsh, or fish completion script. |
+| `upgrade` | Download, verify, and install the latest GitHub release asset over the running executable. |
+
+## Invocation
 
 ```text
 hookd <command> [options]
 hookd -h | --help
 hookd -v | --version
 ```
-
-Run `hookd --help` for the summary, or `hookd <command> --help` for a command's own help. There are no command aliases and no separate `help` or `version` subcommands.
 
 Global options:
 
@@ -162,7 +178,7 @@ hookd replay --delivery 17
 hookd completions <bash|zsh|fish>
 ```
 
-Prints a completion script to stdout. It completes subcommands, options, file paths, provider and status values, and common event names.
+Prints a completion script to stdout. It completes subcommands (including `upgrade`), options, file paths, provider and status values, and common event names.
 
 ```sh
 source <(hookd completions bash)
@@ -174,6 +190,30 @@ hookd completions fish | source
 ```
 
 An invalid or missing shell prints a `HOOKD-CLI*` diagnostic and exits non-zero.
+
+## `hookd upgrade`
+
+```text
+hookd upgrade
+```
+
+Downloads the latest `SansarWork/hookd` GitHub release asset for the current platform, verifies its SHA-256 checksum, and replaces the running executable in place.
+
+| Detail | Behavior |
+| --- | --- |
+| Arguments | None. `-h` shows help; any other option or positional argument is a usage error (exit `2`). |
+| Platform asset | Linux x64/arm64 (`hookd-linux-*` or static `-musl` selected from the executable's ELF interpreter), or Windows x64/arm64 (`hookd-windows-*.exe`). macOS has no release asset and reports `HOOKD-UPG001`. |
+| Transport | Uses the system `curl` program, so `curl` must be on `PATH`. |
+| Already current | Downloads `<asset>.sha256`, compares it with the running executable's SHA-256, and prints that hookd is up to date (exit `0`) without downloading the binary. |
+| Update | Downloads the asset, verifies it against the published SHA-256, and atomically replaces the real path. Symlinks are preserved (the target is replaced, not the link), and executable permissions are retained. |
+| Failure | Leaves the current executable untouched; prints a `HOOKD-UPG*` diagnostic and exits `1`. |
+| After updating | Restart the hookd service so it runs the new binary. |
+
+```sh
+hookd upgrade
+# hookd __HOOKD_VERSION__ is already up to date (sha256 ...)
+# or: upgraded hookd at /usr/local/bin/hookd (sha256 ...)
+```
 
 ## Environment variables
 
@@ -190,9 +230,11 @@ An invalid or missing shell prints a `HOOKD-CLI*` diagnostic and exits non-zero.
         page(
             "diagnostics",
             "Diagnostics and troubleshooting",
-            "Decode HOOKD diagnostic error codes, read source-located messages, and fix the most common webhook, filter, config, and runtime problems.",
+            "Decode HOOKD diagnostic error codes, including upgrade failures, read source-located messages, and fix common webhook, filter, config, and runtime problems.",
             "Reference",
-            r###"## How to read a diagnostic
+            r###"hookd reports configuration, runtime, CLI, and upgrade problems with stable codes, an exact location, and a fix hint. Use this page when `check`, `serve`, `test`, `replay`, `deliveries`, or `upgrade` complains on your GitOps host.
+
+## How to read a diagnostic
 
 Validation errors go to stderr in a consistent four-part shape: a code, a location, the problem, and an optional hint.
 
@@ -256,6 +298,15 @@ Config diagnostics are shared by `check`, `list`, `serve`, `test`, `deliveries`,
 | `HOOKD-CLI009` | Missing required option or argument, such as `--event` for `test` or a shell for `completions`. |
 | `HOOKD-CLI010` | Unexpected empty command-line argument. |
 
+## Upgrade codes
+
+| Code | Meaning |
+| --- | --- |
+| `HOOKD-UPG001` | No hookd release asset is available for the current OS/CPU platform (for example macOS, which builds from source). |
+| `HOOKD-UPG002` | Cannot download the latest release checksum or asset from GitHub, or the response failed. Check network access and that `curl` is on `PATH`. |
+| `HOOKD-UPG003` | The release checksum file is malformed or the downloaded asset failed SHA-256 verification; the current executable is untouched. |
+| `HOOKD-UPG004` | Cannot locate, read, or atomically replace the running executable. Check the resolved target path and write permissions. |
+
 ## Troubleshooting by symptom
 
 | Symptom | Likely cause and fix |
@@ -279,6 +330,11 @@ Config diagnostics are shared by `check`, `list`, `serve`, `test`, `deliveries`,
 | Command failed or timed out | Read `command_result` logs (`status`, `timed_out`, `stderr`) or JSON logs; check `timeout_secs`, cwd, script permissions, and that the script exits non-zero on failure. A lock wait does not count toward `timeout_secs`. |
 | Config change with `SIGHUP` did not apply | Listener/process fields (`host`, `port`, `workers`, `queue_depth`, `retry_after_secs`, `drain_secs`, `max_body_bytes`) require a restart. Invalid reloads keep the old config and log the diagnostic. |
 | Reload failed and old config stayed active | Intended behavior. Read the diagnostic where the reload was logged, fix the file, and send `SIGHUP` again. |
+| `hookd upgrade` says already up to date | The running executable's SHA-256 already matches the latest release asset; `hookd upgrade` skipped the download. Exit `0`. |
+| `hookd upgrade` fails with `HOOKD-UPG001` | The current platform has no release asset (macOS has none). Build hookd from source or install manually. |
+| `hookd upgrade` fails with `HOOKD-UPG002` | Network failure, missing release asset, or `curl` is not on `PATH`. Check connectivity and install `curl`, then retry. |
+| `hookd upgrade` fails with `HOOKD-UPG003` or `HOOKD-UPG004` | Checksum failed or the executable could not be replaced; the current binary is untouched. Retry `hookd upgrade`, or check permissions on the resolved executable path. |
+| Update installed but old behavior persists | Restart the hookd service so the running process loads the new binary. |
 | OTLP telemetry silently inactive | No `OTEL_*` variable configured, or an invalid setting disabled the signal with a warning. Metrics require `http/protobuf`; OTLP export also needs `curl` on `PATH`. |
 | Prometheus `/metrics` returns `404` | `server.metrics` is omitted or disabled. Enable it with `metrics: { enabled: true, endpoint: /metrics }`. |
 | Captured payloads are missing after a while | `capture.retention` pruned them (default `P2W`). Adjust retention if you need longer history. |

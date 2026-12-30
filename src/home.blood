@@ -4,8 +4,8 @@
 namespace hookd.docs
 
 pub fn home_json_ld() -> str {
-    let desc: str = "hookd verifies Git webhooks, remembers every accepted delivery in SQLite, and runs the shell commands or Podman Quadlets you configure."
-    "{\"@context\":\"https://schema.org\",\"@graph\":[{\"@type\":\"WebSite\",\"name\":\"hookd documentation\",\"url\":\"$ORIGIN_TOKEN/\",\"description\":\"$desc\",\"inLanguage\":\"en\",\"potentialAction\":{\"@type\":\"SearchAction\",\"target\":{\"@type\":\"EntryPoint\",\"urlTemplate\":\"$ORIGIN_TOKEN/search/?q={search_term_string}\"},\"query-input\":\"required name=search_term_string\"}},{\"@type\":\"SoftwareApplication\",\"name\":\"hookd\",\"applicationCategory\":\"DeveloperApplication\",\"operatingSystem\":\"Linux, macOS, Windows\",\"softwareVersion\":\"$HOOKD_VERSION_TOKEN\",\"url\":\"$ORIGIN_TOKEN/\",\"description\":\"$desc\",\"featureList\":[\"GitHub, Gitea, GitLab, Bitbucket, and generic HMAC webhook verification\",\"Durable SQLite pending spool and delivery deduplication\",\"Event patterns, payload when filters, and per-event conditions\",\"Shell commands and Podman/Systemd Quadlet deployment\",\"Capture, replay, health endpoints, Prometheus metrics, and OpenTelemetry\"],\"offers\":{\"@type\":\"Offer\",\"price\":\"0\",\"priceCurrency\":\"USD\"}}]}"
+    let desc: str = "hookd is event-driven GitOps for bare metal, VMs, edge boxes, and laptops: one under-5 MB executable verifies signed Git webhooks, spools deliveries in SQLite, and runs shell commands or Podman Quadlets."
+    "{\"@context\":\"https://schema.org\",\"@graph\":[{\"@type\":\"WebSite\",\"name\":\"hookd documentation\",\"url\":\"$ORIGIN_TOKEN/\",\"description\":\"$desc\",\"inLanguage\":\"en\",\"potentialAction\":{\"@type\":\"SearchAction\",\"target\":{\"@type\":\"EntryPoint\",\"urlTemplate\":\"$ORIGIN_TOKEN/search/?q={search_term_string}\"},\"query-input\":\"required name=search_term_string\"}},{\"@type\":\"SoftwareApplication\",\"name\":\"hookd\",\"applicationCategory\":\"DeveloperApplication\",\"operatingSystem\":\"Linux, Windows (macOS from source)\",\"softwareVersion\":\"$HOOKD_VERSION_TOKEN\",\"url\":\"$ORIGIN_TOKEN/\",\"description\":\"$desc\",\"featureList\":[\"GitOps for bare metal without Kubernetes in one self-contained executable under 5 MB\",\"GitHub, Gitea, GitLab, Bitbucket, and generic HMAC webhook verification\",\"Durable SQLite pending spool and delivery deduplication\",\"Event patterns, payload when filters, and per-event conditions\",\"Shell commands and Podman/Systemd Quadlet deployment\",\"Capture, replay, health endpoints, Prometheus metrics, OpenTelemetry, and self-upgrade\"],\"offers\":{\"@type\":\"Offer\",\"price\":\"0\",\"priceCurrency\":\"USD\"}}]}"
 }
 
 fn home_feature(icon: str, title: str, body: str, href: str, more: str) -> str {
@@ -59,8 +59,8 @@ pub fn render_home(
     urls: AssetUrls,
 ) -> str {
     let info: HeadInfo = HeadInfo {
-        title: "hookd — Webhooks in. Commands out. | Reference documentation",
-        description: "hookd is a small self-hosted webhook daemon that verifies Git webhooks, remembers accepted deliveries in SQLite, and runs the shell commands or Podman Quadlets you configure. Reference docs, practical guides, and LLM-readable text.",
+        title: "hookd — GitOps for bare metal in one under-5 MB binary | Reference documentation",
+        description: "hookd turns signed Git webhooks into GitOps deploys on bare metal, VMs, and edge hosts — no Kubernetes. One under-5 MB executable verifies, spools, filters, locks, and runs shell commands or Podman Quadlets. Reference docs, practical guides, and LLM-readable text.",
         canonical: absolute("/"),
         og_type: "website",
         json_ld: home_json_ld(),
@@ -90,14 +90,14 @@ pub fn render_home(
   <div class="relative mx-auto max-w-[1200px] px-6 pt-20 pb-14 text-center md:px-8 md:pt-24">
     <p class="eyebrow inline-flex items-center gap-2.5 rounded-full border border-line bg-panel/70 px-4 py-2 text-[11.5px] tracking-[0.12em]">
       <span class="inline-block h-2 w-2 rounded-full bg-blood-bright shadow-[0_0_0_4px_oklch(0.58_0.242_23/0.2)]" aria-hidden="true"></span>
-      hookd __HOOKD_VERSION__ · Documentation
+      hookd __HOOKD_VERSION__ · GitOps for bare metal
     </p>
     <h1 class="mx-auto mt-7 mb-0 max-w-[1040px] font-display text-[clamp(54px,9.4vw,118px)] leading-[0.88] font-normal tracking-[-0.004em] text-ink uppercase" id="hero-title">
       <span class="block">Webhooks in.</span>
-      <span class="block text-blood-bright">Commands out.</span>
+      <span class="block text-blood-bright">GitOps out.</span>
     </h1>
-    <p class="mx-auto mt-7 mb-0 max-w-[62ch] text-[clamp(17px,1.55vw,20.5px)] leading-[1.62] text-ink-soft">
-      hookd verifies Git webhooks, remembers every accepted delivery in SQLite, and runs the shell command or Podman Quadlet you configured. One binary. One YAML file. No pipeline required.
+    <p class="mx-auto mt-7 mb-0 max-w-[64ch] text-[clamp(17px,1.55vw,20.5px)] leading-[1.62] text-ink-soft">
+      Git is the source of truth. hookd turns signed Git webhooks into deploys on bare metal, VMs, edge boxes, and laptops — no cluster, no control plane. One executable under 5 MB verifies, remembers, locks, and runs your shell commands or Podman Quadlets.
     </p>
     <div class="mt-9 flex flex-wrap items-center justify-center gap-3">
       <a class="btn btn-primary btn-lg" href="/docs/quickstart/">Start the quick start <span class="btn-arrow" aria-hidden="true">→</span></a>
@@ -117,9 +117,9 @@ pub fn render_home(
       </div>
       <div class="grid gap-3">
 "###)
-    out.push(home_install_row("Linux &amp; macOS", "Latest release for x64/arm64, glibc or musl, or macOS 15+ Apple silicon. Verified SHA-256; installs to <code class=\"inline-code\">~/.local/bin</code>.", "sh", "curl -fsSL __SITE_ORIGIN__/install.sh | sh"))
+    out.push(home_install_row("Linux", "Latest release for x64/arm64, glibc or statically linked musl. Verified SHA-256; installs to <code class=\"inline-code\">~/.local/bin</code>.", "sh", "curl -fsSL __SITE_ORIGIN__/install.sh | sh"))
     out.push(home_install_row("Windows", "Latest release for x64 or arm64. Verified SHA-256, installs <code class=\"inline-code\">hookd.exe</code>, and adds it to your user PATH.", "powershell", "irm __SITE_ORIGIN__/install.ps1 | iex"))
-    out.push(home_install_row("mise (mise en place)", "Linux, macOS, and Windows wherever mise is installed. Pins versions in <code class=\"inline-code\">mise.toml</code>.", "sh", "mise use -g github:SansarWork/hookd@latest"))
+    out.push(home_install_row("mise (mise en place)", "Linux and Windows wherever mise is installed. Pins versions in <code class=\"inline-code\">mise.toml</code>.", "sh", "mise use -g github:SansarWork/hookd@latest"))
     out.push(r###"      </div>
     </div>
   </div>
@@ -151,13 +151,13 @@ pub fn render_home(
   <header class="mb-10 max-w-[700px]">
     <p class="eyebrow">The model</p>
     <h2 class="section-title" id="model-title">Three steps. No hidden queue.</h2>
-    <p class="section-lead mt-4">hookd stays deliberately small: verify the sender, make the delivery durable, then run exactly what your config matches.</p>
+    <p class="section-lead mt-4">hookd stays deliberately small: verify the sender, make the delivery durable, then apply the desired state from Git with a script or Quadlet.</p>
   </header>
   <ol class="m-0 grid list-none gap-5 p-0 lg:grid-cols-3">
 "###)
     out.push(home_step("01", "Verify", "Detect GitHub, Gitea, GitLab, Bitbucket, or a generic HMAC sender. Check the signature or token over the raw body before the JSON is parsed.", "Bad deliveries get 401. No command can run.", "/docs/providers/", "Providers &amp; signatures"))
     out.push(home_step("02", "Remember", "Claim the provider delivery ID so retries do nothing, and write the accepted delivery to a SQLite spool before answering <code class=\"inline-code\">202 Accepted</code>.", "A restart never loses accepted work silently.", "/docs/operations/#deduplication-and-the-sqlite-log", "Durability &amp; dedupe"))
-    out.push(home_step("03", "Run", "Match the repository scope, event pattern, and payload <code class=\"inline-code\">when</code> filters. Shell commands and Podman Quadlets run on background workers with named locks and timeouts.", "Deploys serialize; unrelated work runs in parallel.", "/docs/commands/", "Commands &amp; payloads"))
+    out.push(home_step("03", "Run", "Match the repository scope, event pattern, and payload <code class=\"inline-code\">when</code> filters. Git checkout scripts and Podman Quadlets run on background workers with named locks and timeouts.", "Deploys serialize; unrelated work runs in parallel.", "/docs/commands/", "Commands &amp; payloads"))
     out.push("</ol>\n</section>\n")
 
     // Feature cards
@@ -166,7 +166,7 @@ pub fn render_home(
     <header class="mb-10 max-w-[700px]">
       <p class="eyebrow">What you get</p>
       <h2 class="section-title" id="features-title">Serious edge cases, quietly handled.</h2>
-      <p class="section-lead mt-4">The operational pieces you would otherwise script around, built into one small daemon.</p>
+      <p class="section-lead mt-4">Everything a bare-metal GitOps host needs, without a cluster, hidden queue, or platform runtime.</p>
     </header>
     <div class="grid gap-5 md:grid-cols-2 lg:grid-cols-3">
 "###)
@@ -175,7 +175,7 @@ pub fn render_home(
     out.push(home_feature(icon_db, "Durable before accepted", "The delivery is claimed and written to SQLite before <code class=\"inline-code\">202</code>. Restart recovery follows your <code class=\"inline-code\">skip</code> or <code class=\"inline-code\">run</code> policy.", "/docs/operations/#recover-pending-deliveries-on-start", "Durable recovery"))
     out.push(home_feature(icon_lock, "Calm under concurrency", "Named lock groups serialize deploys across deliveries; unrelated groups keep running in parallel. Timeouts and queue backpressure are built in.", "/docs/commands/#control-concurrency", "Commands &amp; concurrency"))
     out.push(home_feature(icon_box, "Quadlets, without shell glue", "Write a Podman or systemd Quadlet, reload systemd, and start or restart the generated service — inline or from a unit file, root or rootless.", "/docs/quadlets/", "Podman Quadlets"))
-    out.push(home_feature(icon_pulse, "Built-in observability", "Health probes, Prometheus metrics, structured JSON logs, OTLP traces, plus opt-in payload capture and replay for real deliveries.", "/docs/operations/", "Operations &amp; replay"))
+    out.push(home_feature(icon_pulse, "Built-in observability and self-upgrade", "Health probes, Prometheus metrics, structured JSON logs, OTLP traces, opt-in capture/replay, and <code class=\"inline-code\">hookd upgrade</code> for verified in-place updates.", "/docs/operations/", "Operations &amp; replay"))
     out.push("</div>\n</div>\n</section>\n")
 
     // Running example
@@ -184,7 +184,7 @@ pub fn render_home(
     <div class="min-w-0">
       <p class="eyebrow">One running example</p>
       <h2 class="section-title" id="example-title">Meet <code class="font-mono text-[0.52em] font-medium tracking-[-0.02em] text-blood-bright normal-case align-[0.12em]">acme/storefront</code>.</h2>
-      <p class="section-lead mt-4">Every guide extends the same small shop: a GitHub repository that deploys on push, triages issues, announces releases, and rolls out containers with a Podman Quadlet.</p>
+      <p class="section-lead mt-4">Every guide extends the same small shop: a GitHub repository that checks out Git on push, triages issues, announces releases, and rolls out containers with a Podman Quadlet — the whole loop on one bare-metal host.</p>
       <ul class="mt-7 mb-8 grid list-none gap-3 p-0">
         <li class="flex items-start gap-3 text-[15px] leading-[1.65] text-ink-soft"><span class="mt-[0.65em] h-1.5 w-1.5 flex-none rotate-45 bg-blood-bright" aria-hidden="true"></span><span><strong class="font-semibold text-ink">Push to <code class="inline-code">main</code></strong> — deploy under the <code class="inline-code">storefront-deploy</code> lock.</span></li>
         <li class="flex items-start gap-3 text-[15px] leading-[1.65] text-ink-soft"><span class="mt-[0.65em] h-1.5 w-1.5 flex-none rotate-45 bg-blood-bright" aria-hidden="true"></span><span><strong class="font-semibold text-ink">Issue opened or reopened</strong> — pass the raw payload to the triage script.</span></li>

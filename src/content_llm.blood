@@ -6,7 +6,7 @@ pub fn llm_pages() -> Vec<PageSpec> {
         page(
             "for-llms",
             "For LLMs",
-            "How language models and coding agents should fetch, search, cite, and apply hookd documentation without guessing at config fields.",
+            "How language models and coding agents should fetch, search, cite, and apply hookd documentation without guessing at config fields or GitOps patterns.",
             "For LLMs",
             r###"## Documentation in two forms
 
@@ -33,6 +33,7 @@ For setup or coding tasks, read in this order and stop when you have what you ne
 3. The task-specific guide: [Events and filters](/docs/events/), [Commands and payloads](/docs/commands/), [Podman Quadlets](/docs/quadlets/), or [Deploy behind a reverse proxy](/docs/deployment/).
 4. [Diagnostics and troubleshooting](/docs/diagnostics/) — decode `HOOKD-*` codes and fix failed matches or startup.
 5. [Operations](/docs/operations/) — deduplication, pending recovery, capture/replay, logs, metrics, and OpenTelemetry.
+6. [CLI reference](/docs/cli/) — every subcommand, including `hookd upgrade`, options, and exit codes.
 
 If you can only make one request, fetch `__SITE_ORIGIN__/llms-full.txt`. If you can make two, follow it with a dry-run check in the user's actual environment.
 
@@ -52,8 +53,10 @@ before suggesting `hookd serve`. Cite the canonical docs URL for each non-obviou
 
 Keep these facts straight; they prevent the most common model-generated config mistakes:
 
+- **Product:** hookd is event-driven GitOps for bare metal, VMs, edge boxes, and laptops. One self-contained executable under 5 MB verifies signed Git webhooks, deduplicates and spools deliveries in SQLite, and runs configured shell commands or Podman Quadlets. It is not a Kubernetes controller and does not poll for drift; deploy scripts should be idempotent and check out the desired Git commit.
 - **Version:** this documentation covers hookd **__HOOKD_VERSION__**. Config keys are not guessed; unknown keys fail with `HOOKD-CFG002`. If the user has a different version, ask them to run `hookd --version`.
-- **Install:** no compiler is needed. On Linux/macOS use `curl -fsSL __SITE_ORIGIN__/install.sh | sh`; on Windows PowerShell use `irm __SITE_ORIGIN__/install.ps1 | iex`; any platform with [mise](https://mise.jdx.dev/) can use `mise use -g github:SansarWork/hookd@latest`. Installers fetch the latest stable release and compute `~/.local/bin` (`$HOME\.local\bin` on Windows) by default, verify the release SHA-256, and let `--version`/`--dir` (or `-Version`/`-InstallDir`) override the version or directory. Build with Blood and Clang only when asked.
+- **Install:** no compiler is needed on Linux or Windows. On Linux use `curl -fsSL __SITE_ORIGIN__/install.sh | sh`; on Windows PowerShell use `irm __SITE_ORIGIN__/install.ps1 | iex`; with [mise](https://mise.jdx.dev/) on Linux or Windows use `mise use -g github:SansarWork/hookd@latest`. Installers fetch the latest stable release and compute `~/.local/bin` (`$HOME\.local\bin` on Windows) by default, verify the release SHA-256, and let `--version`/`--dir` (or `-Version`/`-InstallDir`) override the version or directory. There is **no prebuilt macOS release asset**; build from source on macOS with Blood and Xcode Command Line Tools.
+- **Upgrade:** `hookd upgrade` updates the running executable in place from the latest GitHub release after SHA-256 verification, preserving symlinks and executable permissions. It takes no options or arguments, needs `curl` on `PATH`, and reports already-up-to-date without re-downloading. Restart the service afterward. It fails with `HOOKD-UPG001` on macOS.
 - **Top-level shape:** config has `server:` plus fully qualified repository scopes (`acme/storefront`, `group/sub/repo`, `"[gitlab]:group/project"`). The old top-level `commands:` is rejected (`HOOKD-CFG007`).
 - **Scope is mandatory and exact:** repository keys have at least two `/`-separated segments and match ASCII case-insensitively; missing `repository.full_name` matches nothing. Wildcards are allowed. Provider prefixes are `[github]`, `[gitea]`, `[gitlab]`, `[bitbucket]`, `[generic]`.
 - **Command shape:** exactly one of `event` or `events`; exactly one action of `sh`, `cmd`, `ps`, or `quadlet`. The legacy `run:` key is rejected (`HOOKD-CFG007`). `sh` is POSIX/Git Bash, `cmd` and `ps` are Windows-only, `quadlet` is Linux+systemd only.
@@ -62,10 +65,10 @@ Keep these facts straight; they prevent the most common model-generated config m
 - **202 is not success:** a verified, non-duplicate delivery is spooled and answered `202` before commands run. A duplicate delivery id returns `200` with `"accepted":false,"duplicate":true`. Commands failing later do not change the HTTP response. Use logs, command results, or capture status to judge execution.
 - **Dedupe:** provider delivery ids are remembered for 30 days in SQLite beside the config. Deliveries without an id are not deduplicated. `hookd test` does not touch the database or check signatures. `hookd replay` runs from a capture, bypasses auth/dedupe, and leaves capture status unchanged.
 - **Pending work:** accepted deliveries that have not started when the process stops stay pending. On restart, per-command `pending_strategy` (`inherit`/`skip`/`run`) and `server.pending_strategy` (default `skip`) decide whether to rerun. `run` can repeat side effects; recommend idempotent scripts or `skip`.
-- **Secrets:** set `server.secret_env` (preferred) or `server.secret`, never both. Missing env at startup is `HOOKD-CFG009`. GitHub requires `X-Hub-Signature-256: sha256=<hex>`; Gitea uses bare hex; GitLab accepts `X-Gitlab-Token` or Standard Webhooks; Bitbucket uses `X-Hub-Signature`; generic accepts hex or base64 HMAC-SHA256. An empty secret disables verification.
+- **Secrets:** set `server.secret_env` (preferred) or `server.secret`, never both. Missing env at startup is `HOOKD-CFG009`. GitHub requires `X-Hub-Signature-256: sha256=<hex>`; Gitea uses bare hex; GitLab accepts `X-Gitlab-Token` or Standard Webhooks; Bitbucket uses `X-Hub-Signature`; generic accepts hex or base64 HMAC-SHA256. An empty secret disables verification. Configured secrets are redacted from logs and reports.
 - **Network:** hookd speaks plain HTTP only. Bind `127.0.0.1` and put Caddy/nginx/TLS in front; do not suggest TLS settings inside `hookd.yaml` or `serve`.
 - **Quadlets:** root uses the system manager by default; non-root uses `systemctl --user` unless `quadlet.user: false`. Inline content requires `name`; `file:` takes any supported extension or `name` overrides the stem; `service` overrides the generated unit. Host validation runs for every Quadlet command even during `check`/`test`.
-- **Health and metrics:** health (`/healthz`, `/readyz`) is on by default; Prometheus `/metrics` is off unless `server.metrics.enabled: true`. OTLP is enabled by `OTEL_*` env vars and needs `curl` on `PATH`. Logs are not exported over OTLP.
+- **Health and metrics:** health (`/healthz`, `/readyz`) is on by default and configurable under `server.health`; Prometheus `/metrics` is off unless `server.metrics.enabled: true`. OTLP is enabled by `OTEL_*` env vars and needs `curl` on `PATH`. Logs are not exported over OTLP.
 
 ## Search API
 
@@ -80,7 +83,7 @@ Keep these facts straight; they prevent the most common model-generated config m
       "title": "Deploy with Podman Quadlets",
       "section": "Guides overview",
       "url": "/docs/quadlets/",
-      "snippet": "Use hookd Quadlet commands to write Podman units, reload systemd, and start or restart the storefront service on webhook events."
+      "snippet": "Use hookd Quadlet commands to write Podman units, reload systemd, and start or restart services from Git events on bare-metal Linux."
     }
   ]
 }
@@ -105,6 +108,7 @@ Do not invent:
 - expression-language functions in `when` (there are none; only field conditions and the four combinators);
 - TLS, authentication, or rate-limit options on the listener (there are none; use a reverse proxy);
 - automatic retries of failed commands (there are none; use `pending_strategy: run` only for idempotent startup recovery, or replay captures);
+- background automatic upgrades (use the explicit `hookd upgrade` command; it does not schedule itself);
 - OTLP log export (logs stay on stderr);
 - command success in the webhook HTTP response (only acceptance is synchronous);
 - new top-level config keys, provider names, or shell keys beyond those listed in the configuration reference.

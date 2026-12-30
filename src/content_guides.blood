@@ -6,11 +6,13 @@ pub fn guide_pages_a() -> Vec<PageSpec> {
         page(
             "configuration",
             "Configure hookd",
-            "Learn the shape of hookd.yaml, how repository scopes and commands fit together, and how validation catches mistakes before startup.",
+            "Learn the shape of hookd.yaml for bare-metal GitOps, how repository scopes and commands fit together, and how validation catches mistakes early.",
             "Guides",
-            r###"## A config file has two jobs
+            r###"## GitOps policy in one YAML file
 
-`hookd.yaml` tells hookd **where and how to listen** and **what to run when a delivery arrives**. Those jobs map to two kinds of top-level keys:
+`hookd.yaml` is the declarative half of a bare-metal GitOps setup. Commit it beside your scripts and Quadlet units: it says **where hookd listens**, **which repository events matter**, and **what to run** when they arrive. A typical deploy command then applies the rest of the desired state from Git with a small idempotent script.
+
+The file has two jobs, mapped to two kinds of top-level keys:
 
 - `server:` is one mapping of listener, secret, execution, and observability settings.
 - Every other top-level key is a **repository scope** whose value is a list of commands.
@@ -51,7 +53,7 @@ Server settings have sensible defaults, so write only what you want to change. T
 
 **Recovery and capture.** `pending_strategy` defaults to `skip` for accepted deliveries that had not started before a restart. `capture.enabled` is off by default; enable it to save full payloads for `hookd deliveries` and `hookd replay`, with retention set by `capture.retention` (ISO 8601, default `P2W`).
 
-**Probes and metrics.** `health` is enabled by default at `/healthz` and `/readyz`; set `health.enabled: false` to register no health routes. `metrics` is opt-in: set `metrics: { enabled: true, endpoint: /metrics }` to add a Prometheus scrape endpoint.
+**Probes, metrics, and logs.** `health` is enabled by default at `/healthz` and `/readyz`; set `health.enabled: false` to register no health routes. `metrics` is opt-in: set `metrics: { enabled: true, endpoint: /metrics }` to add a Prometheus scrape endpoint. `log_format` is `text` by default; set `json` for one JSON object per line on stderr (a top-level `log_format` key and `serve --log-format` are also accepted).
 
 A more production-shaped server block for the storefront host looks like this:
 
@@ -169,9 +171,13 @@ The full list of codes lives in [Diagnostics and troubleshooting](/docs/diagnost
         page(
             "events",
             "Events and filters",
-            "Match provider events by name, action, wildcard, and payload fields, with practical recipes for pushes, tags, releases, and packages.",
+            "Match Git provider events by name, action, wildcard, and payload when conditions, with practical recipes for pushes, tags, releases, and packages.",
             "Guides",
-            r###"## From headers and payload to an event
+            r###"## Git changes become hookd events
+
+Git hosts announce everything that matters for GitOps: a branch moved, a tag was pushed, a stable release was published, or a container image landed. hookd turns those signals into a qualified event and lets `when` filters inspect the payload before your scripts run.
+
+## From headers and payload to an event
 
 For each delivery, hookd combines an **event name** from the provider with an optional top-level **action** from the JSON payload. When an action exists, the qualified event is `name.action`; otherwise it is just `name`.
 
@@ -204,7 +210,7 @@ A command may set either `event` (one pattern) or `events` (one or more patterns
 
 ## Filter payload fields with `when`
 
-Event names and actions cannot see most of the payload. Push branches live in `ref`; draft state lives in `release.draft`; package kinds live in `package.package_type`. The `when` mapping filters on those fields.
+Event names and actions cannot see most of the payload. Push branches live in `ref`; draft state lives in `release.draft`; package kinds live in `package.package_type`. The `when` mapping filters on those fields — the difference between deploying every push and deploying only `main`.
 
 ```yaml
 - name: deploy-main
@@ -368,7 +374,11 @@ jq '{action, draft: .release.draft, prerelease: .release.prerelease, tag: .relea
             "Commands and payloads",
             "Run shell scripts safely from hookd, read the raw payload, control concurrency and timeouts, and decide how pending work recovers after a restart.",
             "Guides",
-            r###"## Choose how a command runs
+            r###"## Where GitOps logic runs
+
+In a bare-metal GitOps setup, commands are the small idempotent scripts that apply Git's desired state on the host. hookd picks the interpreter, injects event metadata, enforces timeouts and locks, and records the result. Keep the application-specific logic in scripts rather than giant inline YAML.
+
+## Choose how a command runs
 
 Every command picks exactly one action key. Setting two action keys is a conflict (`HOOKD-CFG006`); the removed `run:` key is rejected with `HOOKD-CFG007`.
 
@@ -385,16 +395,16 @@ All shell keys accept single-line scalars and multi-line YAML block scalars (`|`
 - `sh:` on Windows without Git Bash fails with `HOOKD-CFG013`.
 - Quadlet commands on non-Linux or without a healthy systemd manager fail with `HOOKD-CFG011` or `HOOKD-CFG012`.
 
-The storefront deploy command uses `sh`:
+The storefront deploy command uses `sh` and points at a Git-synchronizing script:
 
 ```yaml
 - name: deploy-main
   event: push
   when:
     ref: refs/heads/main
-  sh: |
-    echo "deploying $HOOKD_REPOSITORY at $HOOKD_REF for $HOOKD_SENDER"
-    ./scripts/deploy.sh
+  concurrency: storefront-deploy
+  timeout_secs: 600
+  sh: ./scripts/deploy.sh
 ```
 
 Windows deployments can use the same repository scope with `ps:`:
@@ -408,6 +418,15 @@ Windows deployments can use the same repository scope with `ps:`:
     Write-Host "deploying $env:HOOKD_REPOSITORY"
     ./scripts/deploy.ps1
 ```
+
+## Windows hosts
+
+Windows supports webhook serving, shell commands, and the rest of the CLI and config except Quadlets:
+
+- `cmd:` runs through `cmd.exe`; `ps:` runs through `powershell.exe` (falling back to `pwsh.exe`); `sh:` uses Git Bash (`sh.exe` or `bash.exe`) and fails with `HOOKD-CFG013` if Git Bash is missing.
+- Windows-style paths are accepted for `--config`, `--payload`, `server.cwd`, command `cwd`, and other path fields; CLI values are not Unix-path-normalized.
+- Payload temp files use the host temp directory (`TEMP`, `TMP`, `TMPDIR`, then `%SystemRoot%\Temp`) with an unpredictable name and owner-only permissions.
+- Quadlet commands and their options are rejected on Windows (and macOS) with `HOOKD-CFG011`.
 
 ## Environment passed to commands
 
@@ -483,7 +502,7 @@ A command's `timeout_secs` overrides `server.timeout_secs`. `0` means no limit. 
 
 ## Control concurrency
 
-By default, up to `server.workers` deliveries run in parallel, while commands inside one delivery run sequentially. Add `concurrency: <group>` to serialize commands that must not overlap:
+By default, up to `server.workers` deliveries run in parallel, while commands inside one delivery run sequentially. Add `concurrency: <group>` to serialize commands that must not overlap — the key guardrail when a push deploy and an image rollout touch the same host:
 
 ```yaml
 acme/storefront:
@@ -553,22 +572,24 @@ For local runs:
 
 ## Write scripts that behave well
 
-Scripts are where storefront-specific logic belongs. Three habits make them dependable with hookd:
+Scripts are where storefront-specific logic belongs. Three habits make them dependable with hookd and with GitOps repetition:
 
 1. **Fail loudly.** Start with `set -eu` (or your language's equivalent) so hookd sees a non-zero exit and records `failed`.
 2. **Read data, do not source it.** Use `jq -r` or a JSON parser on `$HOOKD_PAYLOAD_PATH`; never `eval` payload content or build shell commands from unquoted fields.
 3. **Make successful re-runs harmless.** Pulls, image updates, unit writes, and notifications should tolerate being repeated once, since `pending_strategy: run` and manual replays can repeat a delivery.
 
-A minimal storefront deploy script:
+A minimal storefront deploy script that applies Git's desired state:
 
 ```sh
 #!/bin/sh
 # /srv/storefront/scripts/deploy.sh
 set -eu
 cd /srv/storefront
-printf 'deploying %s at %s (delivery %s)\n' \
-  "${HOOKD_REPOSITORY:-unknown}" "${HOOKD_REF:-unknown}" "${HOOKD_DELIVERY:-none}"
-# Replace this line with the real build, migration, or restart steps.
+git fetch --prune origin
+git checkout --detach origin/main
+printf 'deployed %s for %s (%s)\n' \
+  "$(git rev-parse --short HEAD)" "${HOOKD_REPOSITORY:-acme/storefront}" "${HOOKD_EVENT:-push}"
+# Add build, migration, or restart steps here.
 ```
 
 A minimal release notifier:

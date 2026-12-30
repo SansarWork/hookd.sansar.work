@@ -13,9 +13,9 @@ pub fn page_markdown(p: BuiltPage) -> str {
 pub fn build_llms_txt(pages: Vec<BuiltPage>, groups: Vec<NavGroup>) -> str {
     let out: str = std.text.with_capacity(8192u64)
     out.push("# hookd\n\n")
-    out.push("> hookd is a small self-hosted CLI daemon that receives webhooks from GitHub, Gitea, GitLab, Bitbucket, and generic HMAC senders, verifies them, and runs the shell commands or Podman/Systemd Quadlets you configure. It answers `202 Accepted` only after deduplicating and durably spooling a verified delivery.\n\n")
+    out.push("> hookd is event-driven GitOps for bare metal, VMs, edge boxes, and laptops in one self-contained executable under 5 MB. It receives webhooks from GitHub, Gitea, GitLab, Bitbucket, and generic HMAC senders, verifies them, deduplicates and durably spools every accepted delivery in SQLite, and runs the shell commands or Podman/Systemd Quadlets you configure — no Kubernetes control plane required. Point a push at a script that checks out Git's desired state, or a package event at a Quadlet rollout.\n\n")
     out.push("Hookd ${HOOKD_VERSION_TOKEN} speaks plain HTTP by design and is meant to sit behind a TLS-terminating reverse proxy. This site is both the human reference and the source for LLM-readable text; all examples follow one running example, the `acme/storefront` repository.\n\n")
-    out.push("Install with one command: `curl -fsSL ${ORIGIN_TOKEN}/install.sh | sh` on Linux and macOS, `irm ${ORIGIN_TOKEN}/install.ps1 | iex` in Windows PowerShell, or `mise use -g github:SansarWork/hookd@latest` with mise.\n\n")
+    out.push("Install with one command: `curl -fsSL ${ORIGIN_TOKEN}/install.sh | sh` on Linux, `irm ${ORIGIN_TOKEN}/install.ps1 | iex` in Windows PowerShell, or `mise use -g github:SansarWork/hookd@latest` with mise on Linux or Windows. There is no prebuilt macOS asset; build from source there. Update in place with `hookd upgrade` after verifying the release checksum.\n\n")
     for gi in 0..groups.len() {
         let group = groups[gi]
         out.push("## ${group.label}\n\n")
@@ -43,6 +43,7 @@ pub fn build_llms_txt(pages: Vec<BuiltPage>, groups: Vec<NavGroup>) -> str {
     out.push("- Repository scopes must be fully qualified names such as `acme/storefront`; optional provider prefix is `[github]:acme/storefront`.\n")
     out.push("- A command has exactly one of `event` or `events`, and exactly one action: `sh`, `cmd`, `ps`, or `quadlet`.\n")
     out.push("- `202 Accepted` means the delivery was stored, not that commands succeeded. Command results appear in logs/capture status.\n")
+    out.push("- `hookd upgrade` is explicit and takes no options or arguments; it needs `curl`, preserves symlinks and permissions, and fails on macOS with `HOOKD-UPG001`.\n")
     out.push("- When answering, quote the relevant docs URL so a human can verify the version (${HOOKD_VERSION_TOKEN}).\n")
     out
 }
@@ -88,5 +89,5 @@ pub fn build_robots_txt() -> str {
 }
 
 pub fn build_manifest(urls: AssetUrls) -> str {
-    "{\n  \"name\": \"hookd documentation\",\n  \"short_name\": \"hookd docs\",\n  \"description\": \"Reference documentation for the hookd webhook runner.\",\n  \"start_url\": \"/\",\n  \"display\": \"browser\",\n  \"background_color\": \"oklch(0.135 0 0)\",\n  \"theme_color\": \"oklch(0.135 0 0)\",\n  \"icons\": [\n    {\"src\": \"${urls.icon_180}\", \"sizes\": \"180x180\", \"type\": \"image/png\"},\n    {\"src\": \"${urls.icon_512}\", \"sizes\": \"512x512\", \"type\": \"image/png\"},\n    {\"src\": \"${urls.favicon}\", \"sizes\": \"any\", \"type\": \"image/svg+xml\"}\n  ]\n}\n"
+    "{\n  \"name\": \"hookd documentation\",\n  \"short_name\": \"hookd docs\",\n  \"description\": \"Reference documentation for hookd: GitOps for bare metal in one under-5 MB binary.\",\n  \"start_url\": \"/\",\n  \"display\": \"browser\",\n  \"background_color\": \"oklch(0.135 0 0)\",\n  \"theme_color\": \"oklch(0.135 0 0)\",\n  \"icons\": [\n    {\"src\": \"${urls.icon_180}\", \"sizes\": \"180x180\", \"type\": \"image/png\"},\n    {\"src\": \"${urls.icon_512}\", \"sizes\": \"512x512\", \"type\": \"image/png\"},\n    {\"src\": \"${urls.favicon}\", \"sizes\": \"any\", \"type\": \"image/svg+xml\"}\n  ]\n}\n"
 }

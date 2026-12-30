@@ -6,11 +6,11 @@ pub fn start_pages() -> Vec<PageSpec> {
         page(
             "quickstart",
             "Quick start",
-            "Go from an empty directory to a working hookd listener for acme/storefront, first with simulated events and then with a real webhook.",
+            "Go from an empty directory to a bare-metal GitOps deploy with hookd: install, configure acme/storefront, simulate events, and receive a real webhook.",
             "Start here",
             r###"## What you will build
 
-In about ten minutes you will have a working webhook runner for **`acme/storefront`**, the storefront repository used in every example in these docs. You will install `hookd`, write a short `hookd.yaml`, simulate two events locally, start the listener, and point a real provider webhook at it.
+In about ten minutes you will have a working GitOps webhook runner for **`acme/storefront`**, the storefront repository used in every example in these docs. You will install `hookd` — a single self-contained executable under 5 MB — write a short `hookd.yaml`, simulate two events locally, start the listener, and point a real provider webhook at it.
 
 By the end:
 
@@ -18,11 +18,13 @@ By the end:
 - an opened or reopened issue matches `triage-issue`;
 - every delivery is verified, deduplicated, spooled to SQLite, and answered with `202 Accepted` before commands run.
 
+The same pattern is all the GitOps you need on bare metal, a VM, or an edge box: a signed Git event arrives, and a script checks out the desired commit or a Quadlet rolls out the declared container.
+
 > **Before you start:** you need a shell (and PowerShell on Windows) and `curl`. A tunnel such as ngrok, smee, or `gh webhook forward` is useful for step 5. Production deployment is covered in [Deploy behind a reverse proxy](/docs/deployment/).
 
 ## 1. Install hookd
 
-On Linux or macOS, install the latest release with one command:
+On Linux, install the latest release with one command:
 
 ```sh
 curl -fsSL __SITE_ORIGIN__/install.sh | sh
@@ -34,13 +36,13 @@ On Windows, run this in PowerShell:
 irm __SITE_ORIGIN__/install.ps1 | iex
 ```
 
-Or install across platforms with mise (mise en place):
+Or install on Linux or Windows with mise (mise en place):
 
 ```sh
 mise use -g github:SansarWork/hookd@latest
 ```
 
-The installers verify the release checksum and place the binary on your user `PATH`. See [Install and run](/docs/installation/) for custom directories, version pins, and checksum verification. If you prefer to build from source with Blood and Clang, follow [Build from source](/docs/installation/#build-from-source).
+There is no prebuilt macOS release asset; on macOS, build from source as shown in [Install and run](/docs/installation/#build-from-source). The installers verify the release checksum and place the binary on your user `PATH`. See [Install and run](/docs/installation/) for custom directories, version pins, checksum verification, and `hookd upgrade`.
 
 Confirm the binary works:
 
@@ -189,15 +191,18 @@ Open or reopen an issue in `acme/storefront`, or push a commit to `main`. In the
 
 > **Why might a real delivery do nothing?** The repository name must match `acme/storefront` exactly (ASCII case does not matter), the event and action must match a pattern, and every `when` leaf must be true. Run `hookd test --dry-run` with the same payload to see matching separately from serving. See [Diagnostics and troubleshooting](/docs/diagnostics/).
 
-## 6. Continue from here
+## 6. Make it a real GitOps deploy
 
-The echo commands were training wheels. The rest of the documentation grows this exact storefront setup:
+The echo commands were training wheels. Replace `deploy-main` with `./scripts/deploy.sh` so a push to `main` checks out Git's desired state on the host — for example `git fetch --prune origin` and `git checkout --detach origin/main` — then builds, migrates, or restarts the service. Keep the script idempotent; the full script is in the [complete storefront example](/docs/recipes/#the-scripts).
+
+The rest of the documentation grows this exact setup:
 
 - [Configure hookd](/docs/configuration/) — every repository, server, and command setting explained in context.
 - [Events and filters](/docs/events/) — stable releases, tags, container packages, and nested `when` trees.
 - [Commands and payloads](/docs/commands/) — real scripts, environment variables, concurrency, and pending recovery.
-- [Deploy with Podman Quadlets](/docs/quadlets/) — replace the deploy echo with a real container rollout.
+- [Deploy with Podman Quadlets](/docs/quadlets/) — declare the container rollout in a systemd unit.
 - [Complete storefront example](/docs/recipes/) — the finished config, scripts, and fixtures in one place.
+- [Install and run](/docs/installation/) — platforms, upgrades, and services.
 
 If you would rather read before building, start with [How hookd works](/docs/concepts/).
 "###,
@@ -205,36 +210,39 @@ If you would rather read before building, start with [How hookd works](/docs/con
         page(
             "installation",
             "Install and run",
-            "Install hookd with one command on Linux, macOS, or Windows, or with mise (mise en place), then configure paths, commands, completions, and services.",
+            "Install hookd on Linux or Windows with one command, upgrade in place with hookd upgrade, or build from source on macOS and other platforms.",
             "Start here",
             r###"## Requirements
 
-`hookd` ships as a single self-contained executable for Linux, macOS, and Windows. Installing a release needs only a shell (`sh` or PowerShell) and `curl`/`wget`, or [mise](https://mise.jdx.dev/) if you manage tools with it. Building from source additionally needs Blood 0.0.28 and Clang 16+.
+`hookd` ships as a single self-contained executable under 5 MB. Prebuilt release assets cover Linux (x64 and arm64, glibc or static musl) and Windows (x64 and arm64). It runs on bare metal, VMs, edge devices, and laptops with no runtime, Node/Bun, or Kubernetes; macOS is supported by building from source.
+
+Installing a release needs a shell (`sh` or PowerShell) and `curl`/`wget`, or [mise](https://mise.jdx.dev/) on Linux or Windows. Building from source needs Blood 0.0.28 and Clang 16+. `hookd upgrade` and OpenTelemetry export use the system `curl` program.
 
 | Component | Needed for |
 | --- | --- |
-| Linux, macOS, or Windows | Running the listener and shell commands. |
-| `sh` and `curl` or `wget` | The Unix installer. |
+| Linux or Windows (prebuilt) | Running the listener and shell commands. |
+| macOS + Xcode Command Line Tools | Building and running hookd from source on Apple silicon or Intel. |
+| `sh` and `curl` or `wget` | The Linux installer. |
 | PowerShell 5.1+ | The Windows installer. |
-| [mise](https://mise.jdx.dev/) | Optional cross-platform tool manager. |
+| [mise](https://mise.jdx.dev/) | Optional tool manager for Linux and Windows release assets. |
 | Blood 0.0.28, Clang 16+ | Building `hookd` from source. |
 | Linux with healthy systemd + Podman | Quadlet commands only. |
-| `curl` | OpenTelemetry OTLP/HTTP export only. |
+| `curl` | `hookd upgrade` and OpenTelemetry OTLP/HTTP export. |
 | `jq` | Convenience in the shell examples in these docs. |
 
-The executable is self-contained apart from the host tools it already invokes: shells, `systemctl` for Quadlets, and `curl` when OTLP telemetry is enabled. `hookd` speaks plain HTTP; TLS is provided by a reverse proxy in production.
+The executable is self-contained apart from the host tools it already invokes: shells, `systemctl` for Quadlets, `curl` for `hookd upgrade` and OTLP telemetry. `hookd` speaks plain HTTP; TLS is provided by a reverse proxy in production.
 
 ## Install with one command
 
-By default both installers fetch the **latest stable GitHub release** and compute a per-user install directory (`~/.local/bin` on Linux and macOS, `$HOME\.local\bin` on Windows). Pass `--version` / `-Version` or `--dir` / `-InstallDir` (or the matching environment variables) to override the version or directory.
+Both installers fetch the **latest stable GitHub release** and compute a per-user install directory (`~/.local/bin` on Linux, `$HOME\.local\bin` on Windows). Pass `--version` / `-Version` or `--dir` / `-InstallDir` (or the matching environment variables) to override the version or directory.
 
-### Linux and macOS
+### Linux
 
 ```sh
 curl -fsSL __SITE_ORIGIN__/install.sh | sh
 ```
 
-The script detects Linux or macOS, x64 or arm64, and glibc or musl on Linux, downloads the matching asset from the latest release, verifies it against the release's `<asset>.sha256` file, and installs `hookd` to `~/.local/bin/hookd` with mode `0755`. It prints the installed version and a reminder if `~/.local/bin` is not on your `PATH`.
+The script detects Linux, x64 or arm64, and glibc or musl, downloads the matching asset from the latest release, verifies it against the release's `<asset>.sha256` file, and installs `hookd` to `~/.local/bin/hookd` with mode `0755`. It prints the installed version and a reminder if `~/.local/bin` is not on your `PATH`.
 
 If `~/.local/bin` is not on your `PATH`, add it to your shell profile:
 
@@ -264,6 +272,8 @@ To install system-wide to `/usr/local/bin` (with sudo):
 curl -fsSL __SITE_ORIGIN__/install.sh | sudo sh -s -- --dir /usr/local/bin
 ```
 
+> **macOS:** there is no prebuilt macOS release asset. The Linux installer exits with a build-from-source hint on macOS; follow [Build from source](#build-from-source) instead.
+
 ### Windows (PowerShell)
 
 Run this in PowerShell (Windows PowerShell 5.1 or PowerShell 7+):
@@ -291,7 +301,7 @@ Invoke-WebRequest -UseBasicParsing -Uri __SITE_ORIGIN__/install.ps1 -OutFile ins
 
 ### mise (mise en place)
 
-[mise](https://mise.jdx.dev/) is a cross-platform dev tool manager (the successor to rtx, whose tagline is "mise en place"). hookd's GitHub release assets work with mise's built-in `github:` backend, so one command installs and activates it on Linux, macOS, and Windows:
+[mise](https://mise.jdx.dev/) is a cross-platform tool manager and the successor to rtx (whose tagline is "mise en place"). hookd's Linux and Windows GitHub release assets work with mise's built-in `github:` backend:
 
 ```sh
 mise use -g github:SansarWork/hookd@latest
@@ -319,19 +329,15 @@ If `mise` is new to you, run `mise activate` for your shell or use `mise x -- ho
 
 | Platform | CPU | Asset | Installer |
 | --- | --- | --- | --- |
-| Linux (glibc) | x86_64 | `hookd-linux-x64` | `install.sh` or mise |
-| Linux (musl, static) | x86_64 | `hookd-linux-x64-musl` | `install.sh` or mise |
-| Linux (glibc) | arm64 | `hookd-linux-arm64` | `install.sh` or mise |
-| Linux (musl, static) | arm64 | `hookd-linux-arm64-musl` | `install.sh` or mise |
-| macOS 15+ | arm64 (Apple silicon) | `hookd-macos-arm64` | `install.sh` or mise |
-| Windows | x86_64 | `hookd-windows-x64.exe` | `install.ps1` or mise |
-| Windows | arm64 | `hookd-windows-arm64.exe` | `install.ps1` or mise |
+| Linux (glibc) | x86_64 | `hookd-linux-x64` | `install.sh`, mise, or `hookd upgrade` |
+| Linux (musl, static) | x86_64 | `hookd-linux-x64-musl` | `install.sh`, mise, or `hookd upgrade` |
+| Linux (glibc) | arm64 | `hookd-linux-arm64` | `install.sh`, mise, or `hookd upgrade` |
+| Linux (musl, static) | arm64 | `hookd-linux-arm64-musl` | `install.sh`, mise, or `hookd upgrade` |
+| Windows | x86_64 | `hookd-windows-x64.exe` | `install.ps1`, mise, or `hookd upgrade` |
+| Windows | arm64 | `hookd-windows-arm64.exe` | `install.ps1`, mise, or `hookd upgrade` |
+| macOS | arm64 or x86_64 | build from source | [Build from source](#build-from-source) |
 
-There is no prebuilt `hookd-macos-x64` asset: GitHub no longer provides Intel macOS runners, and Apple has discontinued Intel Macs. To build one yourself on an Apple Silicon Mac with macOS 15+, Xcode Command Line Tools, and Blood 0.0.28 installed, clone the repository and cross-compile:
-
-```sh
-blood build hookd.main --target macos-x64 --release --opt z --strip-blame -o hookd-macos-x64
-```
+CI does not publish macOS release assets because GitHub-hosted macOS runners are limited. The source supports macOS (without Quadlets): on Apple silicon or Intel, install Xcode Command Line Tools, Blood 0.0.28, and Clang 16+, then build locally. `hookd upgrade` reports `HOOKD-UPG001` on macOS because no release asset exists for that platform.
 
 ## Manual download and checksum verification
 
@@ -344,7 +350,24 @@ sha256sum -c hookd-linux-x64.sha256
 install -m 0755 hookd-linux-x64 ~/.local/bin/hookd
 ```
 
-On macOS use `shasum -a 256 -c hookd-macos-arm64.sha256`; on Windows use `Get-FileHash .\hookd-windows-x64.exe -Algorithm SHA256` and compare it with the `.sha256` file. Both one-line installers do this verification automatically.
+On Windows use `Get-FileHash .\hookd-windows-x64.exe -Algorithm SHA256` and compare it with the `.sha256` file. Both one-line installers do this verification automatically.
+
+## Upgrade in place
+
+`hookd upgrade` replaces the running executable with the latest GitHub release asset for the current platform:
+
+```sh
+hookd upgrade
+```
+
+What happens:
+
+1. `hookd` detects the platform and, on Linux, whether the running binary is glibc or static musl from its ELF interpreter.
+2. It downloads the matching `<asset>.sha256` from the latest `SansarWork/hookd` release and compares it with the running executable's SHA-256. If they match, it prints that hookd is already up to date and exits `0` without downloading the binary.
+3. Otherwise it downloads the latest asset, verifies its SHA-256 against the published checksum, and atomically replaces the real executable path. Symlinks to hookd are preserved (the target is replaced, not the link), and existing executable permissions are retained.
+4. A failed download or checksum mismatch leaves the current executable untouched. Errors print a `HOOKD-UPG*` diagnostic and exit `1`; invalid options or arguments exit `2`.
+
+`hookd upgrade` takes no options or arguments (use `-h` for help) and needs `curl` on `PATH`. Since it replaces the file on disk, restart your hookd service afterward to run the new binary, for example `systemctl --user restart hookd`. macOS has no release asset, so `hookd upgrade` fails with `HOOKD-UPG001`; use a local source build. If you installed with mise, `mise upgrade github:SansarWork/hookd` is also available.
 
 ## Build from source
 
@@ -362,6 +385,8 @@ blood build hookd.main -o hookd --release --opt z --strip-blame
 install -m 0755 hookd ~/.local/bin/hookd
 hookd --version
 ```
+
+On macOS (Apple silicon or Intel), install Xcode Command Line Tools, Blood 0.0.28, and Clang 16+, then run the same build commands. To cross-compile an Intel binary from Apple silicon, pass `--target macos-x64`.
 
 Dependencies come from Blood's first-party packages: `http`, `yaml`, `otel`, `otel.http`, and `bsqlite`.
 
@@ -420,12 +445,13 @@ For a guided first run, use the [Quick start](/docs/quickstart/).
 | `check` | Validate the config and host environment; non-zero exit on errors. |
 | `init [PATH]` | Write the annotated example config. |
 | `completions <shell>` | Print a bash, zsh, or fish completion script. |
+| `upgrade` | Verify and replace the running executable with the latest GitHub release asset. |
 
-Global options are `-c, --config PATH`, `-h, --help`, and `-v, --version`. There are no aliases and no separate `help` or `version` subcommands.
+Global options are `-c, --config PATH`, `-h, --help`, and `-v, --version`. There are no aliases and no separate `help` or `version` subcommands. Every subcommand also accepts `-h` / `--help`.
 
 ## Shell completions
 
-Completions cover subcommands, options, file paths, provider and status values, and common event names.
+Completions cover subcommands (including `upgrade`), options, file paths, provider and status values, and common event names.
 
 ```sh
 # bash — current shell, or install for future shells
@@ -450,9 +476,18 @@ For a laptop demo, `hookd serve` in a terminal is enough. For a real deployment 
         page(
             "concepts",
             "How hookd works",
-            "Understand the delivery lifecycle, the 202-then-run model, matching layers, and the boundaries hookd deliberately keeps.",
+            "Understand hookd as bare-metal GitOps: the delivery lifecycle, 202-then-run model, matching layers, and the boundaries hookd deliberately keeps.",
             "Start here",
-            r###"## The delivery lifecycle
+            r###"## GitOps without the cluster
+
+hookd is the event-driven runner that makes GitOps work on a plain machine. Git is the source of truth; a deploy script checks out the desired commit or a Quadlet declares the container, and hookd makes sure the work is triggered safely. There is no Kubernetes control plane to install and no polling reconciler:
+
+- **Declarative state lives in Git.** Put `hookd.yaml`, scripts, and `quadlets/*.container` in the repository.
+- **Git events are the trigger.** A signed push, release, tag, or package webhook from GitHub, GitLab, Gitea, Bitbucket, or a generic sender starts the matching command.
+- **The command applies desired state.** Typically a small idempotent script runs `git fetch` and `git checkout`, then builds, migrates, or restarts a systemd service; or a Quadlet writes the unit and restarts Podman through systemd.
+- **hookd guards the path.** It verifies, deduplicates, spools to SQLite, serializes related deploys, bounds timeouts, and makes failures visible. One executable under 5 MB does all of that on bare metal, VMs, edge boxes, or laptops.
+
+## The delivery lifecycle
 
 Every webhook delivery takes the same path, whether it comes from GitHub, GitLab, Gitea, Bitbucket, or a custom sender:
 
@@ -533,7 +568,7 @@ The exercise is realistic on purpose: it mixes a payload filter, a per-event lis
 
 hookd is a small, local, dependable webhook runner. It is **not** a general CI system, a DAG workflow engine, a multi-tenant SaaS product, or a secrets manager. There is no expression language in `when`: conditions compare payload fields and nothing else. For anything complex, put the logic in a script, make it idempotent, and let hookd handle verification, durability, matching, concurrency, and observation.
 
-Those constraints are features. A hookd config fits on one screen, a delivery can be reasoned about from the SQLite log, and a failure can be reproduced with `hookd test` or `hookd replay`.
+For GitOps that means hookd is not a Kubernetes controller and does not poll for drift: it reacts to signed Git events, runs your declarative checkout or Quadlet rollout, and records what happened. The constraints are features. A hookd config fits on one screen, a delivery can be reasoned about from the SQLite log, and a failure can be reproduced with `hookd test` or `hookd replay`.
 
 ## Next steps
 

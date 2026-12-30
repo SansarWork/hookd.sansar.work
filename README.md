@@ -1,23 +1,89 @@
-# hookd documentation site
+# hookd — GitOps for bare metal, in one under-5 MB binary
 
-Server-rendered reference documentation for **hookd**, the small self-hosted webhook runner written in Blood. It is written for humans first, with first-class exports for LLM agents.
+hookd is a self-hosted, event-driven GitOps runner for machines that do not need a Kubernetes cluster. Git stays the source of truth: when GitHub, GitLab, Gitea, or Bitbucket sends a signed push, release, or package event, hookd verifies it, records it durably, and runs the shell command or Podman Quadlet your single YAML file matches. Point a push to `main` at a deploy script that runs `git fetch` and `git checkout`; point a container publish at a Quadlet rollout. That is GitOps on bare metal, VMs, edge boxes, or laptops — no cluster, no control plane, no operator.
+
+```sh
+curl -fsSL https://hookd.sansar.work/install.sh | sh
+```
+
+- **One executable, under 5 MB.** Release builds target Linux (glibc or static musl, x64/arm64) and Windows (x64/arm64), built with `--opt z --strip-blame` to minimize code size; macOS builds from source. No runtime, Node, Bun, or Kubernetes is needed. This repository's documentation server is likewise about 2.3 MB.
+- **Safe at the edge.** Constant-time signature verification over the raw body happens before JSON is parsed. Provider delivery IDs are deduplicated in SQLite for 30 days, and accepted deliveries are spooled to disk before hookd answers `202`.
+- **Calm deployments.** Repository scopes, event patterns, and `when` payload filters decide what runs; named concurrency locks serialize deploys; timeouts and queue backpressure keep the host responsive; `skip` or `run` policies control restart recovery.
+- **Day-two tools included.** Health probes, structured logs, Prometheus metrics, OTLP traces, opt-in payload capture and replay, and verified in-place self-upgrade (`hookd upgrade`) ship in the same binary.
+- **One running example.** Every guide on the site extends `acme/storefront`: push-to-deploy, issue triage, stable releases, and a rootless Podman Quadlet rollout.
+
+## GitOps without the cluster
+
+```text
+git push · release · package
+        │ signed webhook
+        ▼
+hookd (one binary on the host) ── verify → dedupe → spool → 202
+        │ match repository · event · when
+        ▼
+sh · cmd · ps · quadlet  →  checkout Git, build, restart systemd unit
+```
+
+A complete bare-metal deploy rule is a handful of lines. This runs whenever `acme/storefront` receives a push to `main`:
+
+```yaml
+acme/storefront:
+  - name: deploy-main
+    event: push
+    when:
+      ref: refs/heads/main
+    concurrency: storefront-deploy
+    sh: ./scripts/deploy.sh
+```
+
+`scripts/deploy.sh` pulls the desired state from Git and applies it:
+
+```sh
+#!/bin/sh
+set -eu
+cd /srv/storefront
+git fetch --prune origin
+git checkout --detach origin/main
+# build, migrate, restart the service — keep it idempotent
+```
+
+Add a second rule under the same scope and publishing a container image drives a Podman Quadlet the same way, sharing the lock so a push and an image rollout never overlap:
+
+```yaml
+  - name: roll-out-container
+    events: [package.published, registry_package.published]
+    when:
+      - package.package_type: [container, docker]
+      - registry_package.package_type: [container, docker]
+    concurrency: storefront-deploy
+    quadlet:
+      file: ./quadlets/storefront.container
+      service: storefront
+      action: restart
+```
+
+Start reading at [the quick start](https://hookd.sansar.work/docs/quickstart/); the full manual is also available as [one Markdown file](https://hookd.sansar.work/llms-full.txt).
+
+## What this repository is
+
+This is the source for hookd's server-rendered reference documentation at `https://hookd.sansar.work`. The site itself is written in Blood, rendered to HTML from Blood data, and deployed by hookd when a release is published. It is built for humans first, with first-class exports for LLM agents.
 
 - **SSR in Blood.** The native binary renders pages from Blood data and lazily builds a gzipped, ETagged cache per resolved public host, then serves cached responses in about a millisecond.
-- **Fuzzy search.** `/api/search?q=...` ranks page overviews and sections with `pkg/fuzzy`; the browser dialog is progressive enhancement, and `/search/?q=...` works without JavaScript.
-- **SEO and sharing, host-independent.** Canonical URLs, Open Graph/Twitter cards, JSON-LD (`TechArticle`, `BreadcrumbList`, `WebSite`, `SoftwareApplication`), `sitemap.xml`, `robots.txt`, and `llms*.txt` resolve their origin from the request (`X-Forwarded-Proto`/`X-Forwarded-Host`/`Host`) or an explicit `--origin`/`HOOKD_DOCS_ORIGIN` override, so the same binary can be hosted on any domain.
-- **Tailwind CSS v4, production-built.** Layout and color are Tailwind utilities over an OKLCH `@theme`; the CLI scans the Blood templates and JS, purges unused rules, and emits a minified stylesheet that gets embedded into the binary. No Node/Bun runtime is needed to serve the site.
-- **Blood crimson in OKLCH.** The palette is authored entirely in OKLCH. The primary red is a pure, high-chroma crimson (`oklch(0.58 0.242 23)`), with an electric ember (`oklch(0.665 0.242 21)`) for display type, tuned to read like Blood’s signature rather than a soft coral.
-- **Animated flow diagram, zero runtime cost.** The landing page's delivery flow is written in Mermaid, rendered by [Pele](https://pele.run/) at build time, and embedded as accessible inline SVG. SMIL packets animate the edges; `prefers-reduced-motion` hides them. No diagram library ships to browsers.
-- **Accessible and fast.** Semantic landmarks, skip link, keyboard-complete search combobox in a native `<dialog>` (opened with `Ctrl+K`, `⌘K`, or `/`), visible focus styles, high-contrast OKLCH text, generous section spacing, reduced-motion support, zero framework JS, self-hosted fonts, hashed/immutable assets, subresource integrity on CSS/JS, gzip and ETag/304 responses, and a hash-locked CSP with Trusted Types.
+- **Fuzzy search.** `/api/search?q=...` ranks page overviews and sections with `pkg/fuzzy`. The browser dialog is progressive enhancement; `/search/?q=...` works without JavaScript.
+- **SEO and sharing, host-independent.** Canonical URLs, Open Graph/Twitter cards, JSON-LD (`TechArticle`, `BreadcrumbList`, `WebSite`, `SoftwareApplication`), `sitemap.xml`, `robots.txt`, and `llms*.txt` derive their origin from the request (`X-Forwarded-Proto`/`X-Forwarded-Host`/`Host`) or an explicit `--origin`/`HOOKD_DOCS_ORIGIN` override, so the same binary can be hosted on any domain.
+- **Tailwind CSS v4, production-built.** Layout and color are Tailwind utilities over an OKLCH `@theme`. The CLI scans the Blood templates and JS, purges unused rules, and emits a minified stylesheet embedded in the binary. No Node/Bun runtime is needed to serve the site.
+- **Blood crimson in OKLCH.** The palette is authored entirely in OKLCH: a pure high-chroma crimson, `oklch(0.58 0.242 23)`, with an electric ember, `oklch(0.665 0.242 21)`, for display type — Blood's signature rather than a soft coral.
+- **Animated flow diagram, zero runtime cost.** The landing-page delivery flow is written in Mermaid, rendered at build time by [Pele](https://pele.run/), and embedded as accessible inline SVG. SMIL packets animate the edges; `prefers-reduced-motion` hides them. No diagram library ships to browsers.
+- **Accessible and fast.** Semantic landmarks, skip link, a keyboard-complete search combobox in a native `<dialog>` (`Ctrl+K`, `⌘K`, or `/`), visible focus styles, high-contrast OKLCH text, generous section spacing, reduced-motion support, zero framework JS, self-hosted fonts, hashed/immutable assets, subresource integrity on CSS/JS, gzip and ETag/304 responses, and a hash-locked CSP with Trusted Types.
 - **One running example.** Every guide extends `acme/storefront`: push-to-deploy, issue triage, stable releases, and a Podman Quadlet rollout.
-- **One-command installers.** `/install.sh` and `/install.ps1` serve checksum-verified release installers for Linux, macOS, and Windows; the home page and installation guide also cover mise (mise en place).
+- **One-command installers.** `/install.sh` and `/install.ps1` serve checksum-verified release installers for Linux and Windows. The home page and installation guide also cover mise (mise en place), source builds on macOS, and `hookd upgrade`.
 - **LLM-readable.** `/llms.txt`, `/llms-full.txt`, and `/docs/<slug>.md` are generated from the same page bodies as the HTML.
 
-## Run it
+## Run the site
 
-Requires Blood 0.0.28 and Clang 16+ for the server and tests. Rebuilding CSS from source needs Bun (or Node with the same Tailwind CLI package), and rebuilding the Mermaid flow diagrams needs the `pele` dev dependency. The committed `src/assets.blood` and `src/diagrams.blood` already contain the built output, and the compiled binary has no Node/Bun dependency at runtime.
+Requirements: Blood 0.0.28 and Clang 16+ for the server and tests. Rebuilding CSS from source needs Bun (or Node with the same Tailwind CLI package), and rebuilding the Mermaid flow diagrams needs the `pele` dev dependency. The committed `src/assets.blood` and `src/diagrams.blood` already contain the built output, and the compiled binary has no Node/Bun dependency at runtime.
 
-`src/site_version.blood` is generated from the `version` field in `package.blood` by `scripts/sync_version.py`; `make version` regenerates it, and `make check`, `make test`, and `make build` do so automatically. The documented hookd version is not compiled in: at runtime the server reads the latest release tag from the public GitHub `SansarWork/hookd` repository API and caches the lookup (including failures) for 60 seconds.
+`src/site_version.blood` is generated from the `version` field in `package.blood` by `scripts/sync_version.py`. `make version` regenerates it, and `make check`, `make test`, and `make build` do so automatically. The documented hookd version is not compiled in: at runtime the server reads the latest release tag from the public GitHub `SansarWork/hookd` API and caches the lookup — including failures — for 60 seconds.
 
 ```sh
 # Only when changing Tailwind classes or assets:
@@ -50,7 +116,7 @@ Environment:
   HOOKD_DOCS_ORIGIN  Default for --origin (a CLI --origin overrides it).
 ```
 
-The listener is plain HTTP on `127.0.0.1` by default. Put Caddy, nginx, or another TLS reverse proxy in front of it; keep it on loopback unless you have a reason not to.
+The listener is plain HTTP on `127.0.0.1` by default. Put Caddy, nginx, or another TLS reverse proxy in front of it, and keep it on loopback unless you have a reason not to.
 
 Example Caddyfile (Caddy sets `X-Forwarded-Proto` and `X-Forwarded-Host` automatically):
 
@@ -89,13 +155,9 @@ Pushes to `main` run `make check`, `make test`, and a Linux x64 build, then publ
 | `hookdw-windows-x64.exe` | Windows | x86_64 |
 | `hookdw-windows-arm64.exe` | Windows | arm64 |
 
-Download an asset from
-`https://github.com/<owner>/<repo>/releases/latest/download/<asset>`. Every asset has a matching
-`<asset>.sha256` file, and `SHA256SUMS.txt` lists all asset hashes.
+Download an asset from `https://github.com/<owner>/<repo>/releases/latest/download/<asset>`. Every asset has a matching `<asset>.sha256` file, and `SHA256SUMS.txt` lists all asset hashes.
 
-There is no prebuilt `hookdw-macos-x64` asset: GitHub no longer provides Intel macOS runners, and
-Apple has discontinued Intel Macs. To build one yourself on an Apple Silicon Mac with macOS 15+,
-Xcode Command Line Tools, and Blood 0.0.28 installed, clone the repository and cross-compile:
+There is no prebuilt `hookdw-macos-x64` asset: GitHub no longer provides Intel macOS runners, and Apple has discontinued Intel Macs. To build one yourself on an Apple Silicon Mac with macOS 15+, Xcode Command Line Tools, and Blood 0.0.28 installed, clone the repository and cross-compile:
 
 ```sh
 blood build hookd.docs.main --target macos-x64 --release --opt z --strip-blame -o hookdw-macos-x64
@@ -103,13 +165,7 @@ blood build hookd.docs.main --target macos-x64 --release --opt z --strip-blame -
 
 ## Deployment
 
-The production site at `https://hookd.sansar.work` runs on `sansar` and is
-managed by Ansible in `.deploy/ansible/`. Caddy terminates TLS, forwards
-`/webhook` to the `hookd` daemon on loopback, proxies everything else to the
-website binary, and sends `/otel` to Alloy. Future releases of this repository
-are deployed automatically by `hookd` when GitHub publishes a release. See
-[`.deploy/ansible/README.md`](.deploy/ansible/README.md) for the playbook,
-webhook configuration, service layout, and rollback steps.
+The production site at `https://hookd.sansar.work` runs on `sansar` and is managed by Ansible in `.deploy/ansible/`. Caddy terminates TLS, forwards `/webhook` to the `hookd` daemon on loopback, proxies everything else to the website binary, and sends `/otel` to Alloy. Future releases of this repository are deployed automatically by `hookd` when GitHub publishes a release — the documentation site deploys itself with the tool it documents. See [`.deploy/ansible/README.md`](.deploy/ansible/README.md) for the playbook, webhook configuration, service layout, and rollback steps.
 
 ## Dynamic public origin (SEO)
 
@@ -121,20 +177,18 @@ Resolution order:
 2. Otherwise, per request:
    - scheme: `https` when the first `X-Forwarded-Proto` value is `https`, else `http`;
    - host: the first valid `X-Forwarded-Host` value, else the first valid `Host` value, else `localhost`;
-   - `X-Forwarded-Host` and `Host` are lowercased, strictly validated (ASCII letters, digits, `.`, `-`, `:`, `[`, `]`; no `/`, `@`, `?`, `#`, whitespace, or path), malformed values are ignored, and default ports for the scheme are stripped (`:443` for `https`, `:80` for `http`).
+   - `X-Forwarded-Host` and `Host` are lowercased and strictly validated (ASCII letters, digits, `.`, `-`, `:`, `[`, `]`; no `/`, `@`, `?`, `#`, whitespace, or path). Malformed values are ignored, and default ports for the scheme are stripped (`:443` for `https`, `:80` for `http`).
 3. A non-empty override must be `http(s)://host[:port]` with no path, query, fragment, or userinfo; invalid values exit with status `2`. A trailing slash is accepted and stripped.
 
-What follows the resolved origin automatically:
+Everything below follows the resolved origin automatically:
 
 - `<link rel="canonical">`, `og:url`, `og:image`, `twitter:image`;
 - all URLs in JSON-LD (`TechArticle`, `BreadcrumbList`, `CollectionPage`, `WebSite`, `SoftwareApplication`, `SearchAction`), and the matching JSON-LD hash in the CSP header;
 - `sitemap.xml`, `robots.txt`, `llms.txt`, `llms-full.txt`;
-- the `canonical:` comment in `/docs/<slug>.md`; and
+- the `canonical:` comment in `/docs/<slug>.md`;
 - absolute URLs inside documentation text, written as `__SITE_ORIGIN__` in page sources and resolved at render time.
 
 The resolved origin is part of the rendered representation: ETags and CSP headers differ per origin, and cached responses are keyed by origin. Up to 8 origins are cached; further valid origins are rendered transiently without growing memory. Unknown paths return a static 404 and never build a cache. Relative search API URLs, hashed assets, CSS/JS integrity hashes, and fonts do not depend on the origin.
-
-Examples:
 
 ```sh
 # Resolve from Host / X-Forwarded-* on every request (default)
@@ -163,7 +217,7 @@ Behind TLS termination, either let the proxy set `X-Forwarded-Proto` and `X-Forw
 | `/llms-full.txt` | Every page as one Markdown document. |
 | `/sitemap.xml`, `/robots.txt`, `/site.webmanifest` | Crawler and browser metadata. |
 | `/favicon.svg`, `/assets/*` | Embedded icons, fonts, stylesheet, script, and OG image. |
-| `/install.sh`, `/install.ps1` | Checksum-verified hookd installers for Linux/macOS and Windows. |
+| `/install.sh`, `/install.ps1` | Checksum-verified hookd installers for Linux and Windows. |
 | `/healthz`, `/readyz` | `{"ok":true,"status":"ok"|"ready"}` probes. |
 
 ## Project layout
@@ -218,7 +272,7 @@ Current catalog:
 - **Reference:** cli, configuration-reference, providers, diagnostics
 - **For LLMs:** for-llms
 
-### Editing styles or JavaScript
+### Editing styles, JavaScript, and diagrams
 
 `assets/style.css`, `src/assets.blood`, and `src/binary_assets.blood` are generated. Edit the Tailwind source or templates — not the minified CSS:
 
@@ -257,13 +311,13 @@ No authored CSS, template, or SVG uses hex/rgb colors. Key tokens in `assets/tai
 | `--color-blood-bright` | `oklch(0.665 0.242 21)` | Electric ember for display type, flow accents, and highlights. |
 | `--color-blood-ink` | `oklch(0.78 0.185 21)` | Readable crimson text on dark backgrounds (about 8:1 on night). |
 
-Tailwind’s minifier keeps these theme custom properties in OKLCH; it may lower some generated gradient fallbacks to sRGB hex for compatibility, while the authored source stays entirely OKLCH.
+Tailwind's minifier keeps these theme custom properties in OKLCH; it may lower some generated gradient fallbacks to sRGB hex for compatibility, while the authored source stays entirely OKLCH.
 
 ### Brand assets and raster images
 
-The refreshed brand uses the new crimson pair: a bright ember (`oklch(0.665 0.242 21)`, sRGB `#ff324e`) fading into primary Blood crimson (`oklch(0.58 0.242 23)`, sRGB `#e7002c`), with a rim of `oklch(0.78 0.185 21)` (`#ff7f83`, 38% opacity), warm ink (`oklch(0.97 0.012 86)`, sRGB `#f9f5ec`), and the new night background (`oklch(0.135 0 0)`, sRGB `#080808`). The header and footer inline SVG marks, `assets/favicon.svg`, both PNG icons, and `assets/og.svg` / `assets/og.png` all use this same gradient and palette.
+The brand uses the crimson pair: a bright ember (`oklch(0.665 0.242 21)`, sRGB `#ff324e`) fading into primary Blood crimson (`oklch(0.58 0.242 23)`, sRGB `#e7002c`), with a rim of `oklch(0.78 0.185 21)` (`#ff7f83`, 38% opacity), warm ink (`oklch(0.97 0.012 86)`, sRGB `#f9f5ec`), and the night background (`oklch(0.135 0 0)`, sRGB `#080808`). The header and footer inline SVG marks, `assets/favicon.svg`, both PNG icons, and `assets/og.svg` / `assets/og.png` all use this same gradient and palette.
 
-`favicon.svg` uses OKLCH directly for the browser. `librsvg` does not parse `oklch()`, so `scripts/render_brand_assets.py` converts it to sRGB, renders `icon-180.png` and `icon-512.png`, and renders `og.png` from the sRGB `assets/og.svg` using the project’s Anton and IBM Plex Mono fonts. `assets/og.svg` deliberately avoids a hardcoded domain so the same social card works on any host.
+`favicon.svg` uses OKLCH directly for the browser. `librsvg` does not parse `oklch()`, so `scripts/render_brand_assets.py` converts it to sRGB, renders `icon-180.png` and `icon-512.png`, and renders `og.png` from the sRGB `assets/og.svg` using the project's Anton and IBM Plex Mono fonts. `assets/og.svg` deliberately avoids a hardcoded domain so the same social card works on any host.
 
 ```sh
 make brand-assets   # render icons + OG PNG (needs rsvg-convert and woff2_decompress)
@@ -275,14 +329,14 @@ If you change the mark geometry in `favicon.svg`, mirror the same geometry in `a
 
 ## Caching, compression, and security headers
 
-- HTML/markdown/LLM exports: rendered templates carry an origin placeholder; the first request for a given origin builds its gzipped, strongly ETagged bundle (about 45 ms in release builds) and caches it (up to 8 origins). Later responses take about a millisecond. `If-None-Match` returns `304`; `Cache-Control: public, max-age=0, must-revalidate` (or `no-store` for search and 404).
-- Search pages render per request, substitute the request origin, and compress/gzip on the fly.
-- The production CSS is content-scanned and minified by Tailwind, gzip-compressed once by the server, and embedded in the binary. The animated flow diagram is inline SVG in the home page (no extra request). Hashed CSS/JS/fonts/PNG URLs use `Cache-Control: public, max-age=31536000, immutable`; fonts and PNGs also carry ETags.
-- `Vary: Accept-Encoding` on static resources; origin-dependent responses also send `Vary: Accept-Encoding, Host, X-Forwarded-Host, X-Forwarded-Proto` alongside origin-keyed ETags and CSP headers so shared caches never mix per-host variants.
-- Every response gets `X-Content-Type-Options`, `Referrer-Policy`, `X-Frame-Options`, `Permissions-Policy`, `Cross-Origin-Opener-Policy`, and HSTS.
-- HTML responses get the strictest practical CSP for this site:
+- **HTML, Markdown, and LLM exports:** rendered templates carry an origin placeholder. The first request for a given origin builds its gzipped, strongly ETagged bundle (about 45 ms in release builds) and caches it (up to 8 origins); later responses take about a millisecond. `If-None-Match` returns `304`. `Cache-Control: public, max-age=0, must-revalidate`, or `no-store` for search and 404.
+- **Search pages:** rendered per request, substitute the request origin, and compress/gzip on the fly.
+- **Static assets:** production CSS is content-scanned and minified by Tailwind, gzip-compressed once by the server, and embedded in the binary. The animated flow diagram is inline SVG in the home page (no extra request). Hashed CSS/JS/font/PNG URLs use `Cache-Control: public, max-age=31536000, immutable`; fonts and PNGs also carry ETags.
+- **Vary:** `Vary: Accept-Encoding` on static resources. Origin-dependent responses also send `Vary: Accept-Encoding, Host, X-Forwarded-Host, X-Forwarded-Proto` alongside origin-keyed ETags and CSP headers, so shared caches never mix per-host variants.
+- **Baseline headers:** every response gets `X-Content-Type-Options`, `Referrer-Policy`, `X-Frame-Options`, `Permissions-Policy`, `Cross-Origin-Opener-Policy`, and HSTS.
+- **HTML CSP (strictest practical):**
   - `default-src 'none'` — everything is denied unless explicitly listed.
-  - `script-src 'sha256-<site.js>' 'sha256-<page JSON-LD>' 'strict-dynamic'` — no `'self'` host allowlist, no `'unsafe-inline'`, no `'unsafe-eval'`; scripts are locked to the exact SHA-256 hashes. Pages without JSON-LD list only the script hash.
+  - `script-src 'sha256-<site.js>' 'sha256-<page JSON-LD>' 'strict-dynamic'` — no `'self'` host allowlist, no `'unsafe-inline'`, no `'unsafe-eval'`; scripts are locked to exact SHA-256 hashes. Pages without JSON-LD list only the script hash.
   - `script-src-attr 'none'`, `style-src 'self'`, `style-src-attr 'none'`, `img-src 'self'`, `font-src 'self'`, `connect-src 'self'`, `manifest-src 'self'`, `media-src 'none'`, `object-src 'none'`, `frame-src 'none'`, `worker-src 'none'`, `child-src 'none'`.
   - `base-uri 'none'`, `form-action 'self'`, `frame-ancestors 'none'`.
   - `require-trusted-types-for 'script'` and `trusted-types 'none'` — DOM XSS sinks are enforced and no Trusted Types policy may be created.

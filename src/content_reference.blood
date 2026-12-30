@@ -8,7 +8,9 @@ pub fn reference_config_pages() -> Vec<PageSpec> {
             "Configuration reference",
             "Field-by-field lookup for hookd.yaml, command and Quadlet fields, environment variables, HTTP responses, and OpenTelemetry settings.",
             "Reference",
-            r###"## Config file resolution
+            r###"This is the exact lookup for `hookd.yaml`, the file that holds your bare-metal GitOps policy: listener settings, repository scopes, event filters, and the shell or Quadlet actions to run. For narrative guidance, see [Configure hookd](/docs/configuration/).
+
+## Config file resolution
 
 `hookd` reads one UTF-8 YAML file containing a single document. Resolution order is `--config` / `-c`, then `$HOOKD_CONFIG`, then the first existing of `./hookd.yaml`, `$HOME/.config/hookd.yaml`, `/etc/hookd/hookd.yaml`, falling back to `./hookd.yaml`. The SQLite delivery log lives beside the selected config as `hookd.deliveries.sqlite3`.
 
@@ -177,9 +179,13 @@ Setting any exporter, sampler, or resource variable enables OTLP telemetry. Defa
         page(
             "providers",
             "Providers and security",
-            "See exactly how hookd detects, authenticates, and normalizes GitHub, Gitea, GitLab, Bitbucket, and generic HMAC webhook deliveries.",
+            "See how hookd detects, authenticates, and normalizes GitHub, Gitea, GitLab, Bitbucket, and generic HMAC webhook deliveries for secure GitOps.",
             "Reference",
-            r###"## Choosing a provider profile
+            r###"## The trust boundary for GitOps events
+
+Every Git change that reaches a bare-metal host crosses a public HTTP boundary. hookd makes that boundary small and explicit: detect the provider, verify the secret over the raw bytes, deduplicate the delivery, and only then match and run commands. This page lists the exact headers, signatures, and payload projections per provider.
+
+## Choosing a provider profile
 
 `server.provider: auto` is the default. For each request, hookd detects the provider from distinctive headers in this order and falls back to GitHub when none match:
 

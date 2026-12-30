@@ -9,8 +9,9 @@
 #   HOOKD_VERSION      Release version to install (default: latest)
 #   HOOKD_INSTALL_DIR  Directory for the hookd binary (default: $HOME/.local/bin)
 #
-# Supported: Linux x64/arm64 (glibc or musl), macOS 15+ arm64 (Apple silicon).
-# On Windows use install.ps1 in PowerShell instead.
+# Supported: Linux x64/arm64 (glibc or musl). There is no prebuilt macOS
+# release asset; build hookd from source on macOS. On Windows use install.ps1
+# in PowerShell instead.
 
 set -eu
 
@@ -44,7 +45,8 @@ Environment:
   HOOKD_VERSION      Same as --version
   HOOKD_INSTALL_DIR  Same as --dir
 
-Platforms: Linux x64/arm64 (glibc and musl), macOS 15+ arm64 (Apple silicon).
+Platforms: Linux x64/arm64 (glibc and musl).
+There is no prebuilt macOS asset; build from source on macOS.
 On Windows use install.ps1 in PowerShell.
 EOF
 }
@@ -128,12 +130,14 @@ ARCH="$(uname -m 2>/dev/null || printf 'unknown')"
 
 case "$OS" in
     Linux) os="linux" ;;
-    Darwin) os="macos" ;;
+    Darwin)
+        die "no prebuilt macOS release asset for hookd; build from source with 'blood build hookd.main --release --opt z --strip-blame -o hookd'"
+        ;;
     MINGW*|MSYS*|CYGWIN*)
-        die "this installer is for Linux and macOS; on Windows run install.ps1 in PowerShell"
+        die "this installer is for Linux; on Windows run install.ps1 in PowerShell"
         ;;
     *)
-        die "unsupported operating system '$OS'; this installer supports Linux and macOS (on Windows use install.ps1)"
+        die "unsupported operating system '$OS'; this installer supports Linux (on Windows use install.ps1; build from source on macOS)"
         ;;
 esac
 
@@ -144,14 +148,6 @@ case "$ARCH" in
         die "unsupported CPU architecture '$ARCH' (supported: x86_64/amd64 and arm64/aarch64)"
         ;;
 esac
-
-if [ "$os" = "macos" ] && [ "$arch" = "x64" ]; then
-    # Apple Silicon can report x86_64 under Rosetta 2.
-    translated="$(sysctl -n sysctl.proc_translated 2>/dev/null || printf '0')"
-    if [ "$translated" = "1" ]; then
-        arch="arm64"
-    fi
-fi
 
 case "$os:$arch" in
     linux:x64|linux:arm64)
@@ -178,13 +174,6 @@ case "$os:$arch" in
             *) die "unsupported Linux libc '$libc' (use glibc or musl)" ;;
         esac
         platform="Linux ${arch} (${libc})"
-        ;;
-    macos:arm64)
-        asset="hookd-macos-arm64"
-        platform="macOS arm64"
-        ;;
-    macos:x64)
-        die "no prebuilt hookd for Intel macOS; build from source with 'blood build hookd.main --target macos-x64 --release --opt z --strip-blame -o hookd-macos-x64'"
         ;;
     *)
         die "no prebuilt hookd for $OS $ARCH"

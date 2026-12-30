@@ -6,11 +6,11 @@ pub fn guide_pages_b() -> Vec<PageSpec> {
         page(
             "quadlets",
             "Deploy with Podman Quadlets",
-            "Use hookd Quadlet commands to write Podman units, reload systemd, and start or restart the storefront service on webhook events.",
+            "Use hookd Quadlet commands to write Podman units, reload systemd, and start or restart services from Git events on bare-metal Linux.",
             "Guides",
-            r###"## Why Quadlets
+            r###"## Declarative containers on bare metal
 
-Podman Quadlets let you describe a container as a plain unit file such as `storefront.container`. systemd's Quadlet generator turns it into a service. hookd can own that loop: write the unit file, run `daemon-reload`, then `start` or `restart` the generated service.
+Podman Quadlets let you describe a container as a plain unit file such as `storefront.container`. systemd's Quadlet generator turns it into a service. Keep the unit file in Git with the rest of your desired state, and hookd can own the rollout: write the unit, run `daemon-reload`, then `start` or `restart` the generated service.
 
 The storefront uses this for container rollouts. A `package.published` or `registry_package.published` event for a container image writes `storefront.container` and restarts `storefront.service`, under the same `storefront-deploy` lock as pushes to `main`.
 
@@ -174,11 +174,11 @@ The service user is `deploy`, hookd runs as a systemd user service, and both com
         page(
             "deployment",
             "Deploy behind a reverse proxy",
-            "Run hookd as an unprivileged systemd user service, terminate TLS with Caddy or nginx, point GitHub at it, and verify the full path.",
+            "Run hookd as an unprivileged systemd user service for bare-metal GitOps: terminate TLS with Caddy or nginx, point GitHub at it, and verify the path.",
             "Guides",
-            r###"## What runs where
+            r###"## A production GitOps host on bare metal
 
-hookd intentionally listens on plain HTTP. A reverse proxy owns the public TLS endpoint and forwards to hookd on loopback:
+hookd intentionally listens on plain HTTP. A reverse proxy owns the public TLS endpoint and forwards to hookd on loopback, while hookd runs as an unprivileged systemd user service with a durable SQLite log beside its config:
 
 ```text
 GitHub (or another provider)
@@ -232,13 +232,9 @@ Populate the application directory with the storefront checkout, `scripts/`, and
 
 ## Install the config and the secret
 
-Create the config directory and two files as `deploy`:
+Create two files as `deploy` in its `~/.config` directory: the config and the mode-`0600` environment file systemd reads before starting hookd.
 
-```sh
-install -d -m 0700 ~/.config/hookd
-```
-
-`~/.config/hookd/hookd.env`, mode `0600` (systemd reads it before starting hookd):
+`~/.config/hookd.env`, mode `0600`:
 
 ```sh
 GITHUB_WEBHOOK_SECRET=replace-with-a-long-random-secret
@@ -246,7 +242,7 @@ GITHUB_WEBHOOK_SECRET=replace-with-a-long-random-secret
 
 Generate the value with a password manager or `openssl rand -hex 32`, and enter the exact same value in GitHub's webhook form. Do not put the secret directly in `hookd.yaml` when using an environment file.
 
-`~/.config/hookd/hookd.yaml`:
+`~/.config/hookd.yaml`:
 
 ```yaml
 server:
@@ -314,7 +310,7 @@ Validate using the exact same environment and directory the service uses:
 ```sh
 cd /srv/storefront
 set -a; . ~/.config/hookd.env; set +a
-HOOKD_CONFIG=~/.config/hookd/hookd.yaml /usr/local/bin/hookd check
+HOOKD_CONFIG=~/.config/hookd.yaml /usr/local/bin/hookd check
 ```
 
 ## Run hookd as a user service
@@ -330,7 +326,7 @@ Wants=network-online.target
 [Service]
 Type=simple
 WorkingDirectory=/srv/storefront
-Environment=HOOKD_CONFIG=%h/.config/hookd/hookd.yaml
+Environment=HOOKD_CONFIG=%h/.config/hookd.yaml
 EnvironmentFile=%h/.config/hookd.env
 ExecStart=/usr/local/bin/hookd serve
 ExecReload=/bin/kill -HUP $MAINPID
@@ -434,7 +430,14 @@ If the public health probes work but GitHub receives `401`, the secret values di
 
 ## Upgrades, backups, and rollback
 
-To upgrade hookd, replace the binary and restart the user service:
+Upgrade the binary in place with `hookd upgrade` as `deploy` (or the owner of the executable), then restart the user service so it runs the new file:
+
+```sh
+hookd upgrade
+systemctl --user restart hookd
+```
+
+`hookd upgrade` reads the latest GitHub release checksum for the current platform asset, skips the download when the running executable already matches, verifies the downloaded binary's SHA-256, and atomically replaces the real path while preserving symlinks and executable permissions. It needs `curl` on `PATH`. If you prefer a manual replacement, install the new binary and restart the same way:
 
 ```sh
 sudo install -m 0755 ./hookd-new /usr/local/bin/hookd
@@ -443,7 +446,7 @@ sudo -iu deploy systemctl --user restart hookd
 
 To change `hookd.yaml`, edit it and run `systemctl --user reload hookd` (as `deploy`). Invalid reloads log the diagnostic and keep the previous config; listener and worker-limit changes need a restart.
 
-Back up three things: `hookd.yaml`, `hookd.env` (in your secret store), and the delivery log when you care about deduplication IDs or captures. SQLite can be backed up online:
+Back up three things: `~/.config/hookd.yaml`, `~/.config/hookd.env` (in your secret store), and the delivery log `~/.config/hookd.deliveries.sqlite3` when you care about deduplication IDs or captures. SQLite can be backed up online:
 
 ```sh
 sqlite3 ~/.config/hookd.deliveries.sqlite3 ".backup 'hookd-deliveries-$(date +%F).sqlite3'"
@@ -466,7 +469,7 @@ Restoring an old database while hookd is stopped is supported; remember that del
         page(
             "operations",
             "Operate and recover hookd",
-            "Read logs, probe health, reload and drain safely, use deduplication and capture/replay, and export Prometheus or OpenTelemetry telemetry.",
+            "Run hookd like a GitOps appliance: read logs, probe health, reload and drain safely, dedupe, capture and replay, and export Prometheus or OpenTelemetry.",
             "Guides",
             r###"## Accepted, pending, and done
 
@@ -673,22 +676,25 @@ What gets exported:
 - One `Internal` span per matching command, named `hookd.command <name>`, with command name, `ok`, `status`, `timed_out`, and `elapsed_ms`. Failed commands set error status and record a `CommandFailed` exception event. Command spans are independent of the short acceptance span and flush after execution.
 - The six hookd metrics listed above when a metrics exporter is configured. Invalid OTLP settings log a warning and disable the affected signal without stopping the server. Export errors are logged to stderr and never fail webhook acceptance. Logs are not exported over OTLP; use stderr/journald.
 
-## Backup and restore
+## Upgrade, backup, and restore
 
-Back up `~/.config/hookd/hookd.yaml`, keep `hookd.env` in your secret manager, and back up `~/.config/hookd.deliveries.sqlite3` when dedupe IDs or captures matter. Use SQLite's online backup while hookd runs, or copy the file while hookd is stopped. To restore, stop hookd, put the database and config in place, validate with `hookd check`, and start again. A restored database only deduplicates IDs it still holds (claims expire after 30 days).
+Upgrade the binary with `hookd upgrade`, then restart the service so the new executable is running (see [Upgrade in place](/docs/installation/#upgrade-in-place)). For a rollback, keep the previous binary or install a pinned release with the one-line installer, restore the config if it changed, and restart the unit.
+
+Back up `~/.config/hookd.yaml`, keep `~/.config/hookd.env` in your secret manager, and back up `~/.config/hookd.deliveries.sqlite3` when dedupe IDs or captures matter. Use SQLite's online backup while hookd runs, or copy the file while hookd is stopped. To restore, stop hookd, put the database and config in place, validate with `hookd check`, and start again. A restored database only deduplicates IDs it still holds (claims expire after 30 days).
 "###,
         ),
         page(
             "recipes",
             "Complete storefront example",
-            "The finished acme/storefront setup in one place: production hookd.yaml, a Quadlet unit, three scripts, JSON fixtures, and local test commands.",
+            "The finished acme/storefront GitOps setup in one place: production hookd.yaml, a Quadlet unit, three scripts, JSON fixtures, and local test commands.",
             "Guides",
             r###"## The finished picture
 
-This page collects every piece of the running example. It assumes the production layout from [Deploy behind a reverse proxy](/docs/deployment/):
+This page collects every piece of the running example into a complete bare-metal GitOps setup. It assumes the production layout from [Deploy behind a reverse proxy](/docs/deployment/):
 
-- config: `/home/deploy/.config/hookd/hookd.yaml`
+- config: `/home/deploy/.config/hookd.yaml`
 - secret env file: `/home/deploy/.config/hookd.env` (`GITHUB_WEBHOOK_SECRET`)
+- delivery database: `/home/deploy/.config/hookd.deliveries.sqlite3` (beside the config)
 - application directory and command working directory: `/srv/storefront`
 - hookd running as the `deploy` systemd user service
 - public webhook URL: `https://hooks.acme.example/`
@@ -697,10 +703,12 @@ The four commands are the same ones introduced across the guides:
 
 | Event | Command | Result |
 | --- | --- | --- |
-| push to `main` | `deploy-main` | Runs the deploy script under `storefront-deploy`. |
+| push to `main` | `deploy-main` | Runs the deploy script under `storefront-deploy`; the script fetches Git and checks out `origin/main`. |
 | issue opened or reopened | `triage-issue` | Prints an issue summary from the raw payload. |
 | stable release published | `release-stable` | Prints a release notice. |
 | container package published | `roll-out-container` | Writes the storefront Quadlet and restarts the user service. |
+
+The result is GitOps without a cluster: Git holds the config, scripts, and Quadlet; signed Git events trigger the checkout or rollout; hookd verifies, spools, locks, and reports each attempt.
 
 ## The full `hookd.yaml`
 
@@ -918,7 +926,7 @@ The Quadlet rule makes host validation part of every command, even `--dry-run`. 
 ```sh
 cd /srv/storefront
 set -a; . ~/.config/hookd.env; set +a
-export HOOKD_CONFIG=~/.config/hookd/hookd.yaml
+export HOOKD_CONFIG=~/.config/hookd.yaml
 
 hookd check
 hookd list
@@ -930,9 +938,6 @@ hookd test --event issues --payload fixtures/issue-opened.json --dry-run
 hookd test --event release --payload fixtures/release-stable.json --dry-run
 hookd test --event release --payload fixtures/release-draft.json --dry-run
 hookd test --event package --payload fixtures/package-container.json --dry-run
-
-# From inside the deploy user's session, with systemd healthy:
-hookd test --event package --payload fixtures/package-container.json --dry-run
 ```
 
 Expected matches:
@@ -943,7 +948,7 @@ Expected matches:
 - `release-draft.json` → **no match**: the command requires `release.draft: false`, and here it is `true`.
 - `package-container.json` → `roll-out-container`.
 
-You can also send the fixtures through a local server by signing requests the way GitHub does. For a quick end-to-end check without computing an HMAC, temporarily unset `GITHUB_WEBHOOK_SECRET`? Do not do that on a public listener. Instead use GitHub's **Redeliver** on a real delivery or exercise the real webhook from the repository.
+You can also send the fixtures through a local server by signing requests the way GitHub does. For a quick end-to-end check without computing an HMAC, do not unset `GITHUB_WEBHOOK_SECRET` on a public listener; instead use GitHub's **Redeliver** on a real delivery or exercise the real webhook from the repository.
 
 ## Adapting it to your repository
 
@@ -954,7 +959,8 @@ You can also send the fixtures through a local server by signing requests the wa
 5. Store your webhook secret in the environment variable named by `secret_env`; never commit it.
 6. If you do not use Quadlets, delete `roll-out-container` (or replace it with a shell command) and the host no longer needs systemd/Podman validation for it.
 7. Decide `pending_strategy` per command based on whether repeating a command is safe.
-8. Review [Providers and security](/docs/providers/) and the security checklist in [Deploy behind a reverse proxy](/docs/deployment/#security-checklist) before exposing the listener.
+8. Upgrade hookd with `hookd upgrade` and restart the service when needed; see [Upgrade in place](/docs/installation/#upgrade-in-place).
+9. Review [Providers and security](/docs/providers/) and the security checklist in [Deploy behind a reverse proxy](/docs/deployment/#security-checklist) before exposing the listener.
 "###,
         ),
     ]
