@@ -135,10 +135,6 @@ jobs:
             runner: ubuntu-24.04-arm
             target: aarch64-unknown-linux-musl
             filename: hookdw-linux-arm64-musl
-          - name: macos-x64
-            runner: macos-15
-            target: macos-x64
-            filename: hookdw-macos-x64
           - name: macos-arm64
             runner: macos-15
             target: macos-arm64
@@ -314,7 +310,6 @@ jobs:
             hookdw-linux-x64-musl
             hookdw-linux-arm64
             hookdw-linux-arm64-musl
-            hookdw-macos-x64
             hookdw-macos-arm64
             hookdw-windows-x64.exe
             hookdw-windows-arm64.exe
@@ -350,7 +345,6 @@ jobs:
           - \`hookdw-linux-x64-musl\` (musl, static)
           - \`hookdw-linux-arm64\` (glibc)
           - \`hookdw-linux-arm64-musl\` (musl, static)
-          - \`hookdw-macos-x64\`
           - \`hookdw-macos-arm64\`
           - \`hookdw-windows-x64.exe\`
           - \`hookdw-windows-arm64.exe\`

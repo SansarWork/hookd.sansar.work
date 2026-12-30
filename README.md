@@ -82,7 +82,6 @@ Pushes to `main` run `make check`, `make test`, and a Linux x64 build, then publ
 | `hookdw-linux-x64-musl` | Linux (musl, static) | x86_64 |
 | `hookdw-linux-arm64` | Linux (glibc) | arm64 |
 | `hookdw-linux-arm64-musl` | Linux (musl, static) | arm64 |
-| `hookdw-macos-x64` | macOS 15+ | x86_64 |
 | `hookdw-macos-arm64` | macOS 15+ | arm64 (Apple silicon) |
 | `hookdw-windows-x64.exe` | Windows | x86_64 |
 | `hookdw-windows-arm64.exe` | Windows | arm64 |
@@ -90,6 +89,14 @@ Pushes to `main` run `make check`, `make test`, and a Linux x64 build, then publ
 Download an asset from
 `https://github.com/<owner>/<repo>/releases/latest/download/<asset>`. Every asset has a matching
 `<asset>.sha256` file, and `SHA256SUMS.txt` lists all asset hashes.
+
+There is no prebuilt `hookdw-macos-x64` asset: GitHub no longer provides Intel macOS runners, and
+Apple has discontinued Intel Macs. To build one yourself on an Apple Silicon Mac with macOS 15+,
+Xcode Command Line Tools, and Blood 0.0.26 installed, clone the repository and cross-compile:
+
+```sh
+blood build hookd.docs.main --target macos-x64 --release --opt z --strip-blame -o hookdw-macos-x64
+```
 
 ## Dynamic public origin (SEO)
 
