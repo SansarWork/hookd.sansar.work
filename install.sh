@@ -80,15 +80,44 @@ while [ "$#" -gt 0 ]; do
 done
 
 if [ -z "$INSTALL_DIR" ]; then
-    [ -n "${HOME:-}" ] || die "HOME is not set; pass --dir DIR"
-    INSTALL_DIR="$HOME/.local/bin"
+    home="${HOME:-}"
+    if [ -z "$home" ] || [ "$home" = "/" ]; then
+        uid="$(id -u 2>/dev/null || true)"
+        if [ -n "$uid" ]; then
+            if command -v getent >/dev/null 2>&1; then
+                home="$(getent passwd "$uid" 2>/dev/null | awk -F: 'NR == 1 { print $6 }')" || home=""
+            fi
+            if { [ -z "$home" ] || [ "$home" = "/" ]; } && [ -r /etc/passwd ]; then
+                home="$(awk -F: -v u="$uid" '$3 == u { print $6; exit }' /etc/passwd 2>/dev/null || true)"
+            fi
+        fi
+    fi
+    if [ -z "$home" ] || [ "$home" = "/" ]; then
+        home="$(printf '%s' ~ 2>/dev/null || true)"
+        if [ "$home" = "~" ]; then home=""; fi
+    fi
+    if [ -z "$home" ] || [ "$home" = "/" ]; then
+        die "cannot determine a home directory; pass --dir DIR"
+    fi
+    INSTALL_DIR="${home%/}/.local/bin"
 fi
+while [ "${INSTALL_DIR%/}" != "$INSTALL_DIR" ] && [ "$INSTALL_DIR" != "/" ]; do
+    INSTALL_DIR="${INSTALL_DIR%/}"
+done
 
 if [ -n "$VERSION" ]; then
     VERSION="${VERSION#v}"
-    case "$VERSION" in
-        ''|*[!0-9A-Za-z._-]*) die "invalid version '$VERSION'" ;;
-    esac
+    version_lower="$(printf '%s' "$VERSION" | tr 'A-Z' 'a-z')"
+    if [ "$version_lower" = "latest" ]; then
+        VERSION=""
+    else
+        case "$VERSION" in
+            ''|*[!0-9A-Za-z._-]*) die "invalid version '$VERSION'" ;;
+        esac
+    fi
+fi
+
+if [ -n "$VERSION" ]; then
     RELEASE_URL="https://github.com/${REPO}/releases/download/v${VERSION}"
 else
     RELEASE_URL="https://github.com/${REPO}/releases/latest/download"

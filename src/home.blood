@@ -117,8 +117,8 @@ pub fn render_home(
       </div>
       <div class="grid gap-3">
 "###)
-    out.push(home_install_row("Linux &amp; macOS", "x64/arm64, glibc or musl, macOS 15+ Apple silicon. Verifies SHA-256 and installs to <code class=\"inline-code\">~/.local/bin</code>.", "sh", "curl -fsSL __SITE_ORIGIN__/install.sh | sh"))
-    out.push(home_install_row("Windows", "x64 or arm64. Verifies SHA-256, installs <code class=\"inline-code\">hookd.exe</code>, and adds it to your user PATH.", "powershell", "irm __SITE_ORIGIN__/install.ps1 | iex"))
+    out.push(home_install_row("Linux &amp; macOS", "Latest release for x64/arm64, glibc or musl, or macOS 15+ Apple silicon. Verified SHA-256; installs to <code class=\"inline-code\">~/.local/bin</code>.", "sh", "curl -fsSL __SITE_ORIGIN__/install.sh | sh"))
+    out.push(home_install_row("Windows", "Latest release for x64 or arm64. Verified SHA-256, installs <code class=\"inline-code\">hookd.exe</code>, and adds it to your user PATH.", "powershell", "irm __SITE_ORIGIN__/install.ps1 | iex"))
     out.push(home_install_row("mise (mise en place)", "Linux, macOS, and Windows wherever mise is installed. Pins versions in <code class=\"inline-code\">mise.toml</code>.", "sh", "mise use -g github:SansarWork/hookd@latest"))
     out.push(r###"      </div>
     </div>

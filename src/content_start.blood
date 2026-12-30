@@ -226,13 +226,15 @@ The executable is self-contained apart from the host tools it already invokes: s
 
 ## Install with one command
 
+By default both installers fetch the **latest stable GitHub release** and compute a per-user install directory (`~/.local/bin` on Linux and macOS, `$HOME\.local\bin` on Windows). Pass `--version` / `-Version` or `--dir` / `-InstallDir` (or the matching environment variables) to override the version or directory.
+
 ### Linux and macOS
 
 ```sh
 curl -fsSL __SITE_ORIGIN__/install.sh | sh
 ```
 
-The script detects Linux or macOS, x64 or arm64, and glibc or musl on Linux, downloads the matching asset from GitHub Releases, verifies it against the release's `<asset>.sha256` file, and installs `hookd` to `~/.local/bin/hookd` with mode `0755`. It prints the installed version and a reminder if `~/.local/bin` is not on your `PATH`.
+The script detects Linux or macOS, x64 or arm64, and glibc or musl on Linux, downloads the matching asset from the latest release, verifies it against the release's `<asset>.sha256` file, and installs `hookd` to `~/.local/bin/hookd` with mode `0755`. It prints the installed version and a reminder if `~/.local/bin` is not on your `PATH`.
 
 If `~/.local/bin` is not on your `PATH`, add it to your shell profile:
 

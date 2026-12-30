@@ -62,6 +62,7 @@ try {
 
     $HookdRepo = if ($env:HOOKD_REPO) { $env:HOOKD_REPO } else { 'SansarWork/hookd' }
     $HookdVersion = "$Version".Trim().TrimStart([char]'v')
+    if ($HookdVersion -ieq 'latest') { $HookdVersion = '' }
     if ($HookdVersion -and $HookdVersion -notmatch '^[0-9A-Za-z._-]+$') {
         throw "Invalid version '$Version'"
     }
@@ -100,11 +101,17 @@ try {
     }
 
     if ([string]::IsNullOrWhiteSpace($InstallDir)) {
-        $HookdHome = if ($HOME) { $HOME } elseif ($env:USERPROFILE) { $env:USERPROFILE } else { $null }
-        if (-not $HookdHome) { throw 'HOME is not set; pass -InstallDir DIR' }
+        $HookdHome = $null
+        if ($HOME) { $HookdHome = $HOME }
+        if ([string]::IsNullOrWhiteSpace($HookdHome) -and $env:USERPROFILE) { $HookdHome = $env:USERPROFILE }
+        if ([string]::IsNullOrWhiteSpace($HookdHome)) {
+            try { $HookdHome = [Environment]::GetFolderPath('UserProfile') } catch { $HookdHome = $null }
+        }
+        if ([string]::IsNullOrWhiteSpace($HookdHome)) { throw 'Cannot determine a home directory; pass -InstallDir DIR' }
         $InstallDir = Join-Path $HookdHome '.local\bin'
     }
     $HookdInstallDir = [System.IO.Path]::GetFullPath($InstallDir)
+    $HookdCompareDir = $HookdInstallDir.TrimEnd([char[]]@('\', '/'))
     New-Item -ItemType Directory -Force -Path $HookdInstallDir | Out-Null
 
     $HookdTmp = Join-Path ([System.IO.Path]::GetTempPath()) ('hookd-install-' + [Guid]::NewGuid().ToString('N'))
@@ -146,7 +153,7 @@ try {
         $HookdInUserPath = $false
         if ($HookdUserPath) {
             foreach ($HookdEntry in ($HookdUserPath -split ';')) {
-                if ($HookdEntry.TrimEnd('\') -ieq $HookdInstallDir.TrimEnd('\')) {
+                if ($HookdEntry.TrimEnd([char[]]@('\', '/')) -ieq $HookdCompareDir) {
                     $HookdInUserPath = $true
                     break
                 }
@@ -163,7 +170,7 @@ try {
         }
         $HookdInProcessPath = $false
         foreach ($HookdEntry in ($env:Path -split ';')) {
-            if ($HookdEntry.TrimEnd('\') -ieq $HookdInstallDir.TrimEnd('\')) {
+            if ($HookdEntry.TrimEnd([char[]]@('\', '/')) -ieq $HookdCompareDir) {
                 $HookdInProcessPath = $true
                 break
             }

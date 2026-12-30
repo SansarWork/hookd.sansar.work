@@ -180,9 +180,13 @@ test "SEO origin resolves per request, validates forwarded hosts, and respects o
         assert home_body.contains("curl -fsSL https://docs.example.test/install.sh | sh")
         assert home_body.contains("irm https://docs.example.test/install.ps1 | iex")
         assert home_body.contains("mise use -g github:SansarWork/hookd@latest")
+        assert home_body.contains("href=\"https://github.com/SansarWork/hookd\"")
+        assert home_body.contains("href=\"https://github.com/SansarWork/hookd.sansar.work\"")
+        assert home_body.contains("Made by Sansar.Work with")
+        assert count_occurrences(home_body, "href=\"https://blood-lang.org/\"") == 1u64
         assert !home_body.contains(" style=\"")
         assert !home_body.contains(ORIGIN_TOKEN)
-        assert !home_body.contains("hookd.sansar.work")
+        assert !home_body.contains("://hookd.sansar.work")
         assert !home_body.contains("out.push(")
 
         // A different Host yields a different canonical origin, CSP hash, and ETag from cache.
@@ -259,7 +263,7 @@ test "SEO origin resolves per request, validates forwarded hosts, and respects o
         assert install_md.contains("hookd-linux-x64-musl")
         assert install_md.contains("hookd-windows-arm64.exe")
         assert !install_md.contains(ORIGIN_TOKEN)
-        assert !install_md.contains("hookd.sansar.work")
+        assert !install_md.contains("://hookd.sansar.work")
 
         let redirect: http.Response = http.call(.Get, "/docs/quickstart", DOCS_HEADERS)
         assert redirect.status == 308u16 && (redirect.header("Location") ?? "") == "/docs/quickstart/"
@@ -352,7 +356,7 @@ test "Markdown, API, LLM exports, and search pages follow the request origin" {
         assert llms_body.contains("https://docs.example.test/llms-full.txt")
         assert count_occurrences(llms_body, "https://docs.example.test/docs/") >= 15u64
         assert !llms_body.contains(ORIGIN_TOKEN)
-        assert !llms_body.contains("hookd.sansar.work")
+        assert !llms_body.contains("://hookd.sansar.work")
         let llms_other: http.Response = http.call(.Get, "/llms.txt", OTHER_HEADERS)
         assert body_text(llms_other).contains("https://other.example.test/docs/quickstart/")
         assert !body_text(llms_other).contains("https://docs.example.test/docs/")
@@ -484,8 +488,11 @@ test "text assets compress, carry ETags, and support conditional requests" {
         assert sh_body.contains("hookd-macos-arm64")
         assert sh_body.contains("sha256sum")
         assert sh_body.contains("install.ps1")
+        assert sh_body.contains("releases/latest/download")
+        assert sh_body.contains("--version")
+        assert sh_body.contains("/.local/bin")
         assert !sh_body.contains(ORIGIN_TOKEN)
-        assert !sh_body.contains("hookd.sansar.work")
+        assert !sh_body.contains("://hookd.sansar.work")
         let sh_etag: str = sh_script.header("ETag") ?? ""
         let sh_304: http.Response = http.call(.Get, "/install.sh", "If-None-Match: $sh_etag")
         assert sh_304.status == 304u16
@@ -499,8 +506,11 @@ test "text assets compress, carry ETags, and support conditional requests" {
         assert ps1_body.contains("hookd-windows-x64.exe")
         assert ps1_body.contains("hookd-windows-arm64.exe")
         assert ps1_body.contains("Get-FileHash")
+        assert ps1_body.contains("releases/latest/download")
+        assert ps1_body.contains("InstallDir")
+        assert ps1_body.contains(".local\\bin")
         assert !ps1_body.contains(ORIGIN_TOKEN)
-        assert !ps1_body.contains("hookd.sansar.work")
+        assert !ps1_body.contains("://hookd.sansar.work")
     }
 }
 
@@ -517,12 +527,12 @@ test "every origin cache is complete and free of template artifacts" {
     assert site.llms_full_template.contains(ORIGIN_TOKEN)
     assert site.sitemap_template.contains(ORIGIN_TOKEN)
     assert site.robots_template.contains(ORIGIN_TOKEN)
-    assert !site.home_html.contains("hookd.sansar.work")
-    assert !site.llms_full_template.contains("hookd.sansar.work")
+    assert !site.home_html.contains("://hookd.sansar.work")
+    assert !site.llms_full_template.contains("://hookd.sansar.work")
     for p in site.pages {
         assert p.html_template.contains(ORIGIN_TOKEN)
         assert p.json_ld_template.contains(ORIGIN_TOKEN)
-        assert !p.html_template.contains("hookd.sansar.work")
+        assert !p.html_template.contains("://hookd.sansar.work")
     }
 
     let origin: str = "https://docs.example.test"
