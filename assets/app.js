@@ -76,6 +76,66 @@
   };
   scheduleBlock();
 
+  // Adoption estimate: sum public GitHub release binary downloads across every hookd
+  // version. Checksum sidecars, SHA256SUMS.txt, and hookdw assets are excluded.
+  const downloadTargets = document.querySelectorAll('[data-hookd-downloads]');
+  if (downloadTargets.length) {
+    const RELEASES_URL = 'https://api.github.com/repos/SansarWork/hookd/releases?per_page=100';
+    const REFRESH_MS = 60000;
+    const isHookdBinaryAsset = (name) => typeof name === 'string' &&
+      name.startsWith('hookd-') &&
+      !name.endsWith('.sha256') &&
+      !name.endsWith('.txt') &&
+      !name.endsWith('.sig') &&
+      !name.endsWith('.asc');
+    const fetchAllReleases = async () => {
+      let url = RELEASES_URL;
+      let total = 0;
+      let pages = 0;
+      while (url && pages < 20) {
+        pages += 1;
+        const res = await fetch(url, { cache: 'no-store' });
+        if (!res.ok) throw new Error('GitHub API HTTP ' + res.status);
+        const releases = await res.json();
+        if (!Array.isArray(releases)) throw new Error('Invalid releases response');
+        for (const release of releases) {
+          const assets = Array.isArray(release && release.assets) ? release.assets : [];
+          for (const asset of assets) {
+            if (!asset || !isHookdBinaryAsset(asset.name)) continue;
+            const count = Number(asset.download_count);
+            if (Number.isFinite(count) && count > 0) total += count;
+          }
+        }
+        const link = res.headers.get('Link') || '';
+        const next = link.match(/<([^>]+)>;\s*rel="next"/);
+        url = next ? next[1] : '';
+      }
+      return total;
+    };
+    const formatCount = (value) => {
+      try { return value.toLocaleString('en-US'); } catch (_err) { return String(value); }
+    };
+    const setDownloadText = (text) => {
+      downloadTargets.forEach((el) => { el.textContent = text; });
+    };
+    let lastValue = null;
+    const refreshDownloads = async () => {
+      if (document.hidden) return;
+      try {
+        const total = await fetchAllReleases();
+        lastValue = total;
+        setDownloadText(formatCount(total));
+      } catch (_err) {
+        if (lastValue === null) setDownloadText('—');
+      }
+    };
+    refreshDownloads();
+    window.setInterval(refreshDownloads, REFRESH_MS);
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden) refreshDownloads();
+    });
+  }
+
   // Search dialog
   const dialog = document.getElementById('search-dialog');
   if (!dialog) return;

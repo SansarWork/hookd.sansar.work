@@ -121,6 +121,16 @@ pub fn render_home(
     out.push(home_install_row("Windows", "Latest release for x64 or arm64. Verified SHA-256, installs <code class=\"inline-code\">hookd.exe</code>, and adds it to your user PATH.", "powershell", "irm __SITE_ORIGIN__/install.ps1 | iex"))
     out.push(home_install_row("mise (mise en place)", "Linux and Windows wherever mise is installed. Pins versions in <code class=\"inline-code\">mise.toml</code>.", "sh", "mise use -g github:SansarWork/hookd@latest"))
     out.push(r###"      </div>
+      <div class="mt-5 flex flex-wrap items-center justify-between gap-x-5 gap-y-3 rounded-xl border border-line bg-night-soft/60 px-4 py-3">
+        <div class="min-w-0">
+          <p class="m-0 font-mono text-[11px] leading-[1.4] font-medium tracking-[0.11em] text-blood-ink uppercase">Adoption estimate</p>
+          <p class="m-0 mt-1 text-[13px] leading-[1.55] text-muted">Estimated from public GitHub release downloads across all hookd versions and install channels.</p>
+        </div>
+        <p class="m-0 flex flex-none items-baseline gap-2 whitespace-nowrap">
+          <span class="font-display text-[32px] leading-none font-normal tracking-[0.02em] text-ink" data-hookd-downloads>—</span>
+          <span class="font-mono text-[11px] leading-none font-medium tracking-[0.1em] text-muted uppercase">downloads</span>
+        </p>
+      </div>
     </div>
   </div>
 

@@ -68,12 +68,21 @@ pub fn csp_hash(script: str) -> str {
 /// and (when present) the hashed JSON-LD data block may run. No host allowlists for scripts,
 /// inline event handlers, inline styles, plugins, frames, or workers.
 pub fn csp_for_json_ld(json_ld: str, js_integrity: str) -> str {
+    csp_with_connect(json_ld, js_integrity, "'self'")
+}
+
+/// The home page fetches public GitHub release download counts directly in the browser.
+pub fn csp_for_home(json_ld: str, js_integrity: str) -> str {
+    csp_with_connect(json_ld, js_integrity, "'self' https://api.github.com")
+}
+
+fn csp_with_connect(json_ld: str, js_integrity: str, connect_src: str) -> str {
     let scripts: str = if json_ld.is_empty() {
         "'$js_integrity' 'strict-dynamic'"
     } else {
         "'$js_integrity' '${csp_hash(json_ld)}' 'strict-dynamic'"
     }
-    "default-src 'none'; script-src $scripts; script-src-attr 'none'; style-src 'self'; style-src-attr 'none'; img-src 'self'; font-src 'self'; connect-src 'self'; manifest-src 'self'; media-src 'none'; object-src 'none'; frame-src 'none'; worker-src 'none'; child-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; require-trusted-types-for 'script'; trusted-types 'none'"
+    "default-src 'none'; script-src $scripts; script-src-attr 'none'; style-src 'self'; style-src-attr 'none'; img-src 'self'; font-src 'self'; connect-src $connect_src; manifest-src 'self'; media-src 'none'; object-src 'none'; frame-src 'none'; worker-src 'none'; child-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; require-trusted-types-for 'script'; trusted-types 'none'"
 }
 
 fn build_search_records(pages: Vec<BuiltPage>) -> Vec<SearchRecord> {

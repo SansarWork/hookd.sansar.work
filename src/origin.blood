@@ -133,7 +133,7 @@ pub fn build_origin_cache(site: Site, origin: str, hookd_version: str) -> Origin
     }
 
     let home_html: str = fill_tokens(site.home_html, origin, hookd_version)
-    let home_csp: str = csp_for_json_ld(fill_tokens(site.home_json_ld, origin, hookd_version), site.js_integrity)
+    let home_csp: str = csp_for_home(fill_tokens(site.home_json_ld, origin, hookd_version), site.js_integrity)
     let docs_html: str = fill_tokens(site.docs_index_html, origin, hookd_version)
     let docs_csp: str = csp_for_json_ld(fill_tokens(site.docs_index_json_ld, origin, hookd_version), site.js_integrity)
     let llms_txt: Encoded = encode_text(fill_tokens(site.llms_txt_template, origin, hookd_version))
