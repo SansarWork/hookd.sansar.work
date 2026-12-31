@@ -77,56 +77,254 @@
   scheduleBlock();
 
   // Adoption estimate: sum public GitHub release binary downloads across every hookd
-  // version. Checksum sidecars, SHA256SUMS.txt, and hookdw assets are excluded.
+  // version, and plot an approximate smooth cumulative curve by release publication date.
+  // Checksum sidecars, SHA256SUMS.txt, and hookdw assets are excluded.
   const downloadTargets = document.querySelectorAll('[data-hookd-downloads]');
+  const downloadChart = document.querySelector('[data-hookd-downloads-chart]');
   if (downloadTargets.length) {
+    const SVG_NS = 'http://www.w3.org/2000/svg';
     const RELEASES_URL = 'https://api.github.com/repos/SansarWork/hookd/releases?per_page=100';
     const REFRESH_MS = 60000;
+    const VERSION_COLOR_COUNT = 10;
     const isHookdBinaryAsset = (name) => typeof name === 'string' &&
       name.startsWith('hookd-') &&
       !name.endsWith('.sha256') &&
       !name.endsWith('.txt') &&
       !name.endsWith('.sig') &&
       !name.endsWith('.asc');
-    const fetchAllReleases = async () => {
+    const fetchReleaseStats = async () => {
       let url = RELEASES_URL;
-      let total = 0;
+      const releases = [];
       let pages = 0;
       while (url && pages < 20) {
         pages += 1;
         const res = await fetch(url, { cache: 'no-store' });
         if (!res.ok) throw new Error('GitHub API HTTP ' + res.status);
-        const releases = await res.json();
-        if (!Array.isArray(releases)) throw new Error('Invalid releases response');
-        for (const release of releases) {
-          const assets = Array.isArray(release && release.assets) ? release.assets : [];
+        const page = await res.json();
+        if (!Array.isArray(page)) throw new Error('Invalid releases response');
+        for (const release of page) {
+          if (!release) continue;
+          const time = Date.parse(release.published_at || release.created_at || '');
+          if (!Number.isFinite(time)) continue;
+          const version = typeof release.tag_name === 'string' ? release.tag_name : '';
+          let downloads = 0;
+          const assets = Array.isArray(release.assets) ? release.assets : [];
           for (const asset of assets) {
             if (!asset || !isHookdBinaryAsset(asset.name)) continue;
             const count = Number(asset.download_count);
-            if (Number.isFinite(count) && count > 0) total += count;
+            if (Number.isFinite(count) && count > 0) downloads += count;
           }
+          releases.push({ time, downloads, version });
         }
         const link = res.headers.get('Link') || '';
         const next = link.match(/<([^>]+)>;\s*rel="next"/);
         url = next ? next[1] : '';
       }
-      return total;
+      releases.sort((a, b) => a.time - b.time);
+      let total = 0;
+      const points = [];
+      for (const release of releases) {
+        total += release.downloads;
+        points.push({ time: release.time, total, downloads: release.downloads, version: release.version });
+      }
+      return { total, points };
     };
     const formatCount = (value) => {
       try { return value.toLocaleString('en-US'); } catch (_err) { return String(value); }
     };
+    const formatAxis = (value) => {
+      if (value >= 1000000) return (value / 1000000).toFixed(1).replace(/\.0$/, '') + 'M';
+      if (value >= 1000) return (value / 1000).toFixed(1).replace(/\.0$/, '') + 'k';
+      return String(Math.round(value));
+    };
+    const formatTickDate = (time, span) => {
+      const date = new Date(time);
+      try {
+        const opts = { month: 'short', day: 'numeric' };
+        if (span > 300 * 86400000) opts.year = 'numeric';
+        return date.toLocaleDateString('en-US', opts);
+      } catch (_err) {
+        return date.toISOString().slice(5, 10);
+      }
+    };
+    const formatFullDate = (time) => {
+      const date = new Date(time);
+      try {
+        return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+      } catch (_err) {
+        return date.toISOString().slice(0, 10);
+      }
+    };
+    const svgNode = (tag, attrs) => {
+      const el = document.createElementNS(SVG_NS, tag);
+      for (const [name, value] of Object.entries(attrs)) el.setAttribute(name, String(value));
+      return el;
+    };
+    const setChartMessage = (text) => {
+      if (!downloadChart) return;
+      const p = document.createElement('p');
+      p.className = 'adoption-chart-placeholder';
+      p.textContent = text;
+      downloadChart.replaceChildren(p);
+    };
+    const versionClass = (index) => 'adoption-chart-version-' + (index % VERSION_COLOR_COUNT);
+    const computeTangents = (coords) => {
+      const n = coords.length;
+      const tangents = new Array(n).fill(0);
+      if (n < 2) return tangents;
+      const dx = [];
+      const slopes = [];
+      for (let i = 0; i < n - 1; i++) {
+        const width = coords[i + 1].x - coords[i].x;
+        dx.push(width);
+        slopes.push(width > 0 ? (coords[i + 1].y - coords[i].y) / width : 0);
+      }
+      for (let i = 1; i < n - 1; i++) {
+        const s0 = slopes[i - 1];
+        const s1 = slopes[i];
+        if (s0 === 0 || s1 === 0 || (s0 > 0) !== (s1 > 0)) {
+          tangents[i] = 0;
+          continue;
+        }
+        const w1 = 2 * dx[i] + dx[i - 1];
+        const w2 = dx[i] + 2 * dx[i - 1];
+        tangents[i] = (w1 + w2) / (w1 / s0 + w2 / s1);
+      }
+      return tangents;
+    };
+    const renderChart = (points, total) => {
+      if (!downloadChart) return;
+      if (!points.length) {
+        setChartMessage('No release download history yet.');
+        return;
+      }
+      const width = 720;
+      const height = 224;
+      const left = 46;
+      const right = 14;
+      const top = 14;
+      const bottom = 66;
+      const plotW = width - left - right;
+      const plotH = height - top - bottom;
+      const baseline = top + plotH;
+      const maxTotal = Math.max(1, total);
+      const firstTime = points[0].time;
+      const lastTime = points[points.length - 1].time;
+      const span = lastTime - firstTime;
+      const innerPad = 14;
+      const usableW = Math.max(1, plotW - innerPad * 2);
+      const yFor = (value) => top + plotH - (value / maxTotal) * plotH;
+      const xFor = (index) => {
+        if (points.length === 1) return left + plotW / 2;
+        return left + innerPad + (index / (points.length - 1)) * usableW;
+      };
+      const coords = points.map((point, index) => ({
+        x: xFor(index),
+        y: yFor(point.total),
+        point,
+        index
+      }));
+      const tangents = computeTangents(coords);
+      const svg = svgNode('svg', {
+        viewBox: `0 0 ${width} ${height}`,
+        class: 'adoption-chart',
+        role: 'img',
+        'aria-label': `Approximate cumulative hookd downloads by release date; latest total ${formatCount(total)}.`
+      });
+
+      for (let i = 0; i <= 3; i++) {
+        const value = (maxTotal * i) / 3;
+        const y = yFor(value);
+        svg.append(svgNode('line', {
+          class: 'adoption-chart-grid', x1: left, y1: y, x2: width - right, y2: y
+        }));
+        const label = svgNode('text', {
+          class: 'adoption-chart-axis', x: left - 8, y: y + 3, 'text-anchor': 'end'
+        });
+        label.textContent = formatAxis(value);
+        svg.append(label);
+      }
+
+      for (let i = 1; i < coords.length; i++) {
+        const a = coords[i - 1];
+        const b = coords[i];
+        const dx = b.x - a.x;
+        const c1x = a.x + dx / 3;
+        const c1y = a.y + (tangents[i - 1] * dx) / 3;
+        const c2x = b.x - dx / 3;
+        const c2y = b.y - (tangents[i] * dx) / 3;
+        const curve = `C ${c1x.toFixed(2)} ${c1y.toFixed(2)} ${c2x.toFixed(2)} ${c2y.toFixed(2)} ${b.x.toFixed(2)} ${b.y.toFixed(2)}`;
+        const colorClass = versionClass(b.index);
+        const areaD = `M ${a.x.toFixed(2)} ${baseline.toFixed(2)} L ${a.x.toFixed(2)} ${a.y.toFixed(2)} ${curve} L ${b.x.toFixed(2)} ${baseline.toFixed(2)} Z`;
+        svg.append(svgNode('path', { class: `adoption-chart-area ${colorClass}`, d: areaD }));
+        const lineD = `M ${a.x.toFixed(2)} ${a.y.toFixed(2)} ${curve}`;
+        svg.append(svgNode('path', { class: `adoption-chart-line ${colorClass}`, d: lineD }));
+      }
+
+      for (const c of coords) {
+        const colorClass = versionClass(c.index);
+        const dot = svgNode('circle', {
+          class: `adoption-chart-dot ${colorClass}`,
+          cx: c.x,
+          cy: c.y,
+          r: coords.length === 1 ? 4.2 : 3.6
+        });
+        const title = svgNode('title', {});
+        const label = c.point.version || formatTickDate(c.point.time, span);
+        const versionDownloads = formatCount(c.point.downloads) + (c.point.downloads === 1 ? ' download' : ' downloads');
+        title.textContent = `${label} · ${formatFullDate(c.point.time)} · ${versionDownloads} · ${formatCount(c.point.total)} cumulative`;
+        dot.append(title);
+        svg.append(dot);
+      }
+
+      const versionY = height - 44;
+      const countY = height - 29;
+      const dateY = height - 9;
+      for (const c of coords) {
+        const colorClass = versionClass(c.index);
+        const versionLabel = svgNode('text', {
+          class: `adoption-chart-axis adoption-chart-version-label ${colorClass}`,
+          x: c.x,
+          y: versionY,
+          'text-anchor': 'middle'
+        });
+        versionLabel.textContent = c.point.version || ('#' + (c.index + 1));
+        svg.append(versionLabel);
+        const countLabel = svgNode('text', {
+          class: `adoption-chart-axis adoption-chart-version-count ${colorClass}`,
+          x: c.x,
+          y: countY,
+          'text-anchor': 'middle'
+        });
+        countLabel.textContent = formatCount(c.point.downloads) + (c.point.downloads === 1 ? ' download' : ' downloads');
+        svg.append(countLabel);
+        const dateLabel = svgNode('text', {
+          class: 'adoption-chart-axis',
+          x: c.x,
+          y: dateY,
+          'text-anchor': 'middle'
+        });
+        dateLabel.textContent = formatTickDate(c.point.time, span);
+        svg.append(dateLabel);
+      }
+      downloadChart.replaceChildren(svg);
+    };
     const setDownloadText = (text) => {
       downloadTargets.forEach((el) => { el.textContent = text; });
     };
-    let lastValue = null;
+    let hasData = false;
     const refreshDownloads = async () => {
       if (document.hidden) return;
       try {
-        const total = await fetchAllReleases();
-        lastValue = total;
-        setDownloadText(formatCount(total));
+        const stats = await fetchReleaseStats();
+        hasData = true;
+        setDownloadText(formatCount(stats.total));
+        renderChart(stats.points, stats.total);
       } catch (_err) {
-        if (lastValue === null) setDownloadText('—');
+        if (!hasData) {
+          setDownloadText('—');
+          setChartMessage('Download trend unavailable.');
+        }
       }
     };
     refreshDownloads();

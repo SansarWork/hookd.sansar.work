@@ -185,6 +185,60 @@
   }
   .flow-dot { pointer-events: none; }
 
+  /* Home-page adoption estimate chart, built in the browser without inline styles. */
+  .adoption-chart { display: block; width: 100%; height: auto; overflow: visible; }
+  .adoption-chart-grid {
+    stroke: var(--color-line);
+    stroke-width: 1;
+    stroke-dasharray: 2 4;
+    vector-effect: non-scaling-stroke;
+  }
+  .adoption-chart-axis {
+    fill: var(--color-faint);
+    font-family: var(--font-mono);
+    font-size: 10px;
+    letter-spacing: 0.03em;
+  }
+  .adoption-chart-version-label {
+    fill: var(--chart-color, var(--color-ink-soft));
+    font-weight: 500;
+  }
+  .adoption-chart-version-count {
+    fill: var(--chart-color, var(--color-muted));
+    font-size: 9.5px;
+  }
+  .adoption-chart-line {
+    fill: none;
+    stroke: var(--chart-color, var(--color-blood-bright));
+    stroke-width: 2.25;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    vector-effect: non-scaling-stroke;
+  }
+  .adoption-chart-area {
+    fill: var(--chart-color, var(--color-blood-bright));
+    fill-opacity: 0.16;
+  }
+  .adoption-chart-dot {
+    fill: var(--chart-color, var(--color-blood-bright));
+    stroke: var(--color-night);
+    stroke-width: 1.5;
+    vector-effect: non-scaling-stroke;
+  }
+  .adoption-chart-version-0 { --chart-color: var(--color-blood-bright); }
+  .adoption-chart-version-1 { --chart-color: oklch(0.80 0.15 85); }
+  .adoption-chart-version-2 { --chart-color: oklch(0.78 0.15 155); }
+  .adoption-chart-version-3 { --chart-color: oklch(0.76 0.12 230); }
+  .adoption-chart-version-4 { --chart-color: oklch(0.74 0.16 305); }
+  .adoption-chart-version-5 { --chart-color: oklch(0.79 0.11 195); }
+  .adoption-chart-version-6 { --chart-color: oklch(0.77 0.16 55); }
+  .adoption-chart-version-7 { --chart-color: oklch(0.74 0.15 345); }
+  .adoption-chart-version-8 { --chart-color: oklch(0.82 0.13 125); }
+  .adoption-chart-version-9 { --chart-color: oklch(0.69 0.14 270); }
+  .adoption-chart-placeholder {
+    @apply m-0 flex min-h-[132px] items-center justify-center rounded-lg border border-dashed border-line px-4 py-6 text-center font-mono text-[11.5px] text-muted;
+  }
+
   /* Long-form Markdown output. Everything else is composed with utilities in templates. */
   .prose { @apply text-[17px] leading-[1.75] text-prose; }
   .prose p { @apply mb-5; }
