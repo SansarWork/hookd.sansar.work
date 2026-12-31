@@ -1,7 +1,7 @@
 /// Documentation site for hookd: server-rendered HTML, fuzzy search, and LLM-readable text.
 Package {
     name: "hookd.docs"
-    version: "0.0.3"
+    version: "0.0.4"
     entry: "hookd.docs.main"
     src: "src"
     deps: [
