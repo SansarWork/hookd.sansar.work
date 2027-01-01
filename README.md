@@ -144,7 +144,7 @@ The binary sends gzip itself when the client accepts it, so proxy compression is
 
 ## Releases
 
-Pushes to `main` run `make check`, `make test`, and a Linux x64 build, then publish a GitHub release tagged `v<version>` from `package.blood` unless that release already exists. Release assets use fixed `<prefix>-<platform>-<cpu>[-<libc>][.exe]` names:
+Pushes to `main` run `make check`, `make test`, and release builds for Linux, macOS, and Windows, then publish a GitHub release tagged `v<version>` from `package.blood` unless that release already exists. Release assets use fixed `<prefix>-<platform>-<cpu>[-<libc>][.exe]` names:
 
 | Asset | Platform | CPU |
 |---|---|---|
@@ -152,12 +152,14 @@ Pushes to `main` run `make check`, `make test`, and a Linux x64 build, then publ
 | `hookdw-linux-x64-musl` | Linux (musl, static) | x86_64 |
 | `hookdw-linux-arm64` | Linux (glibc) | arm64 |
 | `hookdw-linux-arm64-musl` | Linux (musl, static) | arm64 |
+| `hookdw-macos-x64` | macOS | x86_64 |
+| `hookdw-macos-arm64` | macOS | arm64 |
 | `hookdw-windows-x64.exe` | Windows | x86_64 |
 | `hookdw-windows-arm64.exe` | Windows | arm64 |
 
 Download an asset from `https://github.com/<owner>/<repo>/releases/latest/download/<asset>`. Every asset has a matching `<asset>.sha256` file, and `SHA256SUMS.txt` lists all asset hashes.
 
-There are no prebuilt macOS assets: GitHub-hosted macOS runners are limited. To build the docs server locally on an Apple Silicon Mac with macOS 15+, Xcode Command Line Tools, and Blood 0.0.29 installed, clone the repository and run:
+CI builds both macOS targets in one macOS arm64 job: `macos-arm64` natively and `macos-x64` as a cross-compile target. To build locally on an Apple Silicon Mac with macOS 15+, Xcode Command Line Tools, and Blood 0.0.29 installed, clone the repository and run:
 
 ```sh
 blood build hookd.docs.main --target macos-arm64 --release --opt z --strip-blame -o hookdw-macos-arm64

@@ -291,9 +291,67 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
+  build-macos:
+    name: Build macOS executables
+    needs: prepare
+    if: ${{ needs.prepare.outputs.release_exists != 'true' }}
+    # One job for both targets: GitHub's macOS arm64 pool is capacity-limited,
+    # so a second parallel macOS job can queue for a long time. Blood only
+    # ships a macOS arm64 host toolchain, and macos-x64 cross-compiles from it.
+    runs-on: macos-15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Install Blood compiler (macOS)
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl -fsSL "https://raw.githubusercontent.com/anomalyco/blood/v${BLOOD_VERSION}/tools/install/install.sh" \
+            -o "$RUNNER_TEMP/install-blood.sh"
+          sh "$RUNNER_TEMP/install-blood.sh" --version "$BLOOD_VERSION" --root "$HOME/.blood"
+          echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
+
+      - name: Sync site version from package.blood (macOS)
+        shell: bash
+        run: python3 scripts/sync_version.py
+
+      - name: Build release executables (macOS)
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          for target in macos-arm64 macos-x64; do
+            out="dist/hookdw-${target}"
+            blood build hookd.docs.main \
+              --target "$target" \
+              --release --opt z --strip-blame \
+              -o "$out"
+            test -s "$out"
+            file "$out"
+          done
+
+      - name: Upload hookdw-macos-arm64
+        uses: actions/upload-artifact@v4
+        with:
+          name: hookdw-macos-arm64
+          path: dist/hookdw-macos-arm64
+          if-no-files-found: error
+          retention-days: 1
+
+      - name: Upload hookdw-macos-x64
+        uses: actions/upload-artifact@v4
+        with:
+          name: hookdw-macos-x64
+          path: dist/hookdw-macos-x64
+          if-no-files-found: error
+          retention-days: 1
+
   publish:
     name: Publish GitHub release
-    needs: [prepare, checks, build]
+    needs: [prepare, checks, build, build-macos]
     if: ${{ needs.prepare.outputs.release_exists != 'true' }}
     runs-on: ubuntu-24.04
     permissions:
@@ -316,6 +374,8 @@ jobs:
             hookdw-linux-x64-musl
             hookdw-linux-arm64
             hookdw-linux-arm64-musl
+            hookdw-macos-x64
+            hookdw-macos-arm64
             hookdw-windows-x64.exe
             hookdw-windows-arm64.exe
           )
@@ -350,6 +410,8 @@ jobs:
           - \`hookdw-linux-x64-musl\` (musl, static)
           - \`hookdw-linux-arm64\` (glibc)
           - \`hookdw-linux-arm64-musl\` (musl, static)
+          - \`hookdw-macos-x64\`
+          - \`hookdw-macos-arm64\`
           - \`hookdw-windows-x64.exe\`
           - \`hookdw-windows-arm64.exe\`
           - \`SHA256SUMS.txt\` and per-asset \`*.sha256\` files
