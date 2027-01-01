@@ -135,6 +135,7 @@
       try { return value.toLocaleString('en-US'); } catch (_err) { return String(value); }
     };
     const formatDownloads = (value) => value === 0 ? '0 downloads' : formatCount(value) + (value === 1 ? ' download' : ' downloads');
+    const formatDownloadDelta = (value) => '+' + formatCount(value);
     const formatAxis = (value) => {
       if (value >= 1000000) return (value / 1000000).toFixed(1).replace(/\.0$/, '') + 'M';
       if (value >= 1000) return (value / 1000).toFixed(1).replace(/\.0$/, '') + 'k';
@@ -202,11 +203,11 @@
         return;
       }
       const width = 720;
-      const height = 224;
+      const height = 210;
       const left = 46;
       const right = 14;
-      const top = 14;
-      const bottom = 66;
+      const top = 24;
+      const bottom = 42;
       const plotW = width - left - right;
       const plotH = height - top - bottom;
       const baseline = top + plotH;
@@ -279,9 +280,8 @@
         svg.append(dot);
       }
 
-      const versionY = height - 44;
-      const countY = height - 29;
-      const dateY = height - 9;
+      const versionY = height - 28;
+      const dateY = height - 10;
       for (const c of coords) {
         const colorClass = versionClass(c.index);
         const versionLabel = svgNode('text', {
@@ -295,10 +295,10 @@
         const countLabel = svgNode('text', {
           class: `adoption-chart-axis adoption-chart-version-count ${colorClass}`,
           x: c.x,
-          y: countY,
+          y: c.y - 9,
           'text-anchor': 'middle'
         });
-        countLabel.textContent = formatDownloads(c.point.downloads);
+        countLabel.textContent = formatDownloadDelta(c.point.downloads);
         svg.append(countLabel);
         const dateLabel = svgNode('text', {
           class: 'adoption-chart-axis',
