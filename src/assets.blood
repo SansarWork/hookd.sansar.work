@@ -714,9 +714,13 @@ case "$os:$arch" in
         esac
         platform="Linux ${arch} (${libc})"
         ;;
-    macos:x64|macos:arm64)
-        asset="hookd-macos-${arch}"
-        platform="macOS ${arch}"
+    macos:x64)
+        asset="hookd-macos-x64"
+        platform="macOS x64"
+        ;;
+    macos:arm64)
+        asset="hookd-macos-arm64"
+        platform="macOS arm64"
         ;;
     *)
         die "no prebuilt hookd for $OS $ARCH"
