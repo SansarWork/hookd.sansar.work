@@ -467,6 +467,7 @@ Restoring an old database while HookD is stopped is supported; remember that del
 - `/metrics` is blocked or restricted at the proxy unless you intend to expose it.
 - Commands run as `deploy` with only the permissions the scripts and rootless Podman need.
 - Scripts treat `$HOOKD_PAYLOAD_PATH` and environment variables as untrusted data.
+- AI agent commands also treat issue, PR, MR, review, and comment text as untrusted input; scope agent credentials and filesystem writes tightly and follow the [AI agent guardrails](/docs/ai-agents/#keep-untrusted-text-out-of-the-drivers-seat).
 - Capture and logs have a retention plan; captures contain full payloads.
 - You know which commands are safe to repeat under `pending_strategy: run`.
 "###,
@@ -630,6 +631,8 @@ hookd replay --delivery d-4f2a
 
 `replay` looks up `-d`/`--delivery ID` by provider delivery id (preferring non-duplicate captures) or by numeric capture id, recomputes projections from the stored raw payload, prints a summary, and runs matching commands synchronously with the **current** config. `--dry-run` only prints matching commands. Replay exits `0` when all matched commands succeed or nothing matches, `1` when a command fails, and `2` on usage, config, or lookup errors. It bypasses HTTP signature checks and deduplication, requires no server to be running, and leaves the original capture's recorded status unchanged. Captures keep full payloads up to the capture retention window; treat the database with the same care as your provider payloads. Pending spool rows keep a reference to their capture so status is updated on normal completion and startup recovery; capture expiry does not delete pending rows.
 
+Capture and replay are also useful for AI-backed commands: replay the same stored payload with a revised prompt, model, or budget without copying a transcript or asking the provider to redeliver.
+
 ## Expose Prometheus metrics
 
 Prometheus exposition is opt-in and disabled when `metrics` is omitted or `enabled: false`:
@@ -714,6 +717,8 @@ The four commands are the same ones introduced across the guides:
 | container package published | `roll-out-container` | Writes the storefront Quadlet and restarts the user service. |
 
 The result is GitOps without a cluster: Git holds the config, scripts, and Quadlet; signed Git events trigger the checkout or rollout; HookD verifies, spools, locks, and reports each attempt.
+
+The same event plumbing is a great fit for event-driven AI agents: see [AI agents from issues and PRs](/docs/ai-agents/) for a variant triggered by comments and labels that invokes a fresh, bounded AI run.
 
 ## The full `hookd.yaml`
 

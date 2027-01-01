@@ -33,8 +33,8 @@ pub fn nav_groups() -> Vec<NavGroup> {
         },
         NavGroup {
             label: "Guides",
-            blurb: "Grow the acme/storefront setup from a short config into a production bare-metal GitOps deployment with checkout scripts, Quadlets, and observability.",
-            slugs: ["configuration", "events", "commands", "quadlets", "deployment", "operations", "recipes"],
+            blurb: "Grow the acme/storefront setup from a short config into production bare-metal GitOps with checkout scripts, event-driven AI agents, Quadlets, and observability.",
+            slugs: ["configuration", "events", "commands", "ai-agents", "quadlets", "deployment", "operations", "recipes"],
         },
         NavGroup {
             label: "Reference",

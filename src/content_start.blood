@@ -20,6 +20,8 @@ By the end:
 
 The same pattern is all the GitOps you need on bare metal, a VM, or an edge box: a signed Git event arrives, and a script checks out the desired commit or a Quadlet rolls out the declared container.
 
+> **AI use case:** the exact same pipeline is a great way to wake AI agents from issues, PRs, MRs, reviews, and comments. HookD verifies, filters, and queues the external event deterministically, then starts a fresh headless AI invocation only when it matches — no polling agent and no token burn in the middle. See [AI agents from issues and PRs](/docs/ai-agents/).
+
 > **Before you start:** you need a shell (and PowerShell on Windows) and `curl`. A tunnel such as ngrok, smee, or `gh webhook forward` is useful for step 5. Production deployment is covered in [Deploy behind a reverse proxy](/docs/deployment/).
 
 ## 1. Install HookD
@@ -200,6 +202,7 @@ The rest of the documentation grows this exact setup:
 - [Configure HookD](/docs/configuration/) — every repository, server, and command setting explained in context.
 - [Events and filters](/docs/events/) — stable releases, tags, container packages, and nested `when` trees.
 - [Commands and payloads](/docs/commands/) — real scripts, environment variables, concurrency, and pending recovery.
+- [AI agents from issues and PRs](/docs/ai-agents/) — wake a fresh AI run from repository events without burning context in the middle.
 - [Deploy with Podman Quadlets](/docs/quadlets/) — declare the container rollout in a systemd unit.
 - [Complete storefront example](/docs/recipes/) — the finished config, scripts, and fixtures in one place.
 - [Install and run](/docs/installation/) — platforms, upgrades, and services.
@@ -573,6 +576,10 @@ Every guide in this documentation extends the same repository:
 | `package.published` or `registry_package.published` with a container package type | `roll-out-container` | Writes `quadlets/storefront.container`, reloads systemd, and restarts the `storefront` service. |
 
 The exercise is realistic on purpose: it mixes a payload filter, a per-event list, a container-package condition, a lock shared by two commands, and a Quadlet. Each feature is introduced where it solves a real need, then collected in the [complete storefront example](/docs/recipes/).
+
+## Beyond GitOps: event-driven AI agents
+
+The same delivery lifecycle is a strong fit for AI agents that react to issues, pull requests, merge requests, reviews, and comments. HookD handles the waiting, verification, deduplication, filtering, queueing, and locking without calling a model; a matching command then launches one fresh headless AI process with just the event payload and checkout it needs. The routing layer stays deterministic and token-free, and no long-lived chat carries context between events. See [AI agents from issues and PRs](/docs/ai-agents/) for triggers, a config example, prompt building, and guardrails.
 
 ## What HookD is not
 

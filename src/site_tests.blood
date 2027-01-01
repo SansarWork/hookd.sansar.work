@@ -66,7 +66,7 @@ priv fn assert_strict_csp(csp: str, expected_hashes: u64) {
 
 test "catalog has unique, complete pages covered by navigation" {
     let specs: Vec<PageSpec> = all_pages()
-    assert specs.len() == 15u64
+    assert specs.len() == 16u64
     let slugs: Vec<str> = []
     for s in specs {
         assert s.slug.len() > 0u64
@@ -475,7 +475,7 @@ test "Markdown, API, LLM exports, and search pages follow the request origin" {
         assert llms_body.contains("# HookD")
         assert llms_body.contains("https://docs.example.test/docs/quickstart/")
         assert llms_body.contains("https://docs.example.test/llms-full.txt")
-        assert count_occurrences(llms_body, "https://docs.example.test/docs/") >= 15u64
+        assert count_occurrences(llms_body, "https://docs.example.test/docs/") >= 16u64
         assert !llms_body.contains(ORIGIN_TOKEN)
         assert !llms_body.contains("://hookd.sansar.work")
         let llms_other: http.Response = http.call(.Get, "/llms.txt", OTHER_HEADERS)
@@ -499,7 +499,7 @@ test "Markdown, API, LLM exports, and search pages follow the request origin" {
         let sitemap_body: str = body_text(sitemap)
         assert header_has(sitemap, "Vary", "X-Forwarded-Host")
         assert sitemap_body.contains("<loc>https://docs.example.test/</loc>")
-        assert count_occurrences(sitemap_body, "<url>") == 17u64
+        assert count_occurrences(sitemap_body, "<url>") == 18u64
         assert !sitemap_body.contains(ORIGIN_TOKEN)
         let sitemap_other: http.Response = http.call(.Get, "/sitemap.xml", OTHER_HEADERS)
         assert body_text(sitemap_other).contains("<loc>https://other.example.test/</loc>")
@@ -663,7 +663,7 @@ test "text assets compress, carry ETags, and support conditional requests" {
 
 test "every origin cache is complete and free of template artifacts" {
     let site: Site = build_site()
-    assert site.pages.len() == 15u64
+    assert site.pages.len() == 16u64
     assert site.home_html.contains(ORIGIN_TOKEN)
     assert site.home_json_ld.contains(ORIGIN_TOKEN)
     assert site.docs_index_html.contains(ORIGIN_TOKEN)
@@ -686,7 +686,7 @@ test "every origin cache is complete and free of template artifacts" {
     let origin: str = "https://docs.example.test"
     let hookd_version: str = "0.0.1"
     let cache: OriginCache = build_origin_cache(site, origin, hookd_version)
-    assert cache.pages.len() == 15u64
+    assert cache.pages.len() == 16u64
     assert cache.home.encoded.text.contains("<link rel=\"canonical\" href=\"https://docs.example.test/\">")
     assert !cache.home.encoded.text.contains(ORIGIN_TOKEN)
     assert !cache.home.encoded.text.contains(HOOKD_VERSION_TOKEN)

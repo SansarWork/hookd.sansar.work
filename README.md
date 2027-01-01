@@ -78,6 +78,7 @@ This is the source for HookD's server-rendered reference documentation at `https
 - **One running example.** Every guide extends `acme/storefront`: push-to-deploy, issue triage, stable releases, and a Podman Quadlet rollout.
 - **One-command installers.** `/install.sh` and `/install.ps1` serve checksum-verified release installers for Linux, macOS, and Windows. The home page and installation guide also cover mise (mise en place), `hookd init --start` host services, source builds, and `hookd upgrade`.
 - **Public adoption estimate.** The home page sums binary `download_count` values across all `hookd` GitHub releases in the browser, excluding `hookdw` assets and checksum files, and refreshes the total every minute. Since GitHub exposes only current lifetime counts rather than daily history, it plots a smooth approximate cumulative curve grouped by release publication date, labeled with each version, its own download count above each point, and date, and colored per version, including versions with zero downloads, with an explicit caveat. There is no server-side install counter.
+- **Event-driven AI use case.** Signed issue, PR, MR, review, comment, and CI webhooks wake a fresh, headless AI invocation only after deterministic filters match, so HookD carries the routing, dedupe, queueing, and state instead of a model burning tokens and context in the middle. See [AI agents from issues and PRs](https://hookd.sansar.work/docs/ai-agents/).
 - **LLM-readable.** `/llms.txt`, `/llms-full.txt`, and `/docs/<slug>.md` are generated from the same page bodies as the HTML.
 
 ## Run the site
@@ -271,7 +272,7 @@ To add a page:
 Current catalog:
 
 - **Start here:** quickstart, installation, concepts
-- **Guides:** configuration, events, commands, quadlets, deployment, operations, recipes
+- **Guides:** configuration, events, commands, ai-agents, quadlets, deployment, operations, recipes
 - **Reference:** cli, configuration-reference, providers, diagnostics
 - **For LLMs:** for-llms
 

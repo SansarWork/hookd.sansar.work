@@ -107,6 +107,8 @@ Each list item under a repository is a command with three kinds of fields:
 
 Optional fields refine execution: `when` filters the payload, `cwd` and `timeout_secs` override server defaults, `concurrency` names a global lock, and `pending_strategy` chooses `inherit`, `skip`, or `run` for startup recovery.
 
+Commands are not only for deploys: a `sh` or `ps` command can launch a headless AI agent on issue, PR, MR, review, comment, or CI events. See [AI agents from issues and PRs](/docs/ai-agents/) for a worked example.
+
 Here is the growing storefront section after the first three guides. The container rollout arrives in [Podman Quadlets](/docs/quadlets/).
 
 ```yaml
@@ -175,7 +177,7 @@ The full list of codes lives in [Diagnostics and troubleshooting](/docs/diagnost
             "Guides",
             r###"## Git changes become HookD events
 
-Git hosts announce everything that matters for GitOps: a branch moved, a tag was pushed, a stable release was published, or a container image landed. HookD turns those signals into a qualified event and lets `when` filters inspect the payload before your scripts run.
+Git hosts announce everything that matters for GitOps: a branch moved, a tag was pushed, a stable release was published, or a container image landed. HookD turns those signals into a qualified event and lets `when` filters inspect the payload before your scripts run. The same stream is ideal for event-driven AI agents on issues, PRs, MRs, reviews, and comments — see [AI agents from issues and PRs](/docs/ai-agents/).
 
 ## From headers and payload to an event
 
@@ -326,6 +328,7 @@ HookD has no fixed event allowlist: any provider event name and payload `action`
 | Any package published | `package.published` or `registry_package.published` | none |
 | Container image pushed | `package.published` / `registry_package.published` | `package.package_type: container` or list `[container, docker]` |
 | npm package published | `package.published` | `package.package_type: npm` |
+| Issue or PR comment with an `/ai` command | `issue_comment.created` | `comment.body: "/ai*"` |
 
 Some provider details worth knowing:
 
@@ -377,6 +380,8 @@ jq '{action, draft: .release.draft, prerelease: .release.prerelease, tag: .relea
             r###"## Where GitOps logic runs
 
 In a bare-metal GitOps setup, commands are the small idempotent scripts that apply Git's desired state on the host. HookD picks the interpreter, injects event metadata, enforces timeouts and locks, and records the result. Keep the application-specific logic in scripts rather than giant inline YAML.
+
+Commands are also where AI agent invocation belongs: run a headless agent from `sh:` or `ps:`, hand it `$HOOKD_PAYLOAD_PATH`, and keep the prompt scoped to that event. HookD handles the event plumbing while the model sees only bounded context; see [AI agents from issues and PRs](/docs/ai-agents/).
 
 ## Choose how a command runs
 
@@ -605,6 +610,124 @@ printf 'stable release %s (%s) is live\n' "$tag" "$name"
 ```
 
 More complete versions appear in the [complete storefront example](/docs/recipes/#the-scripts).
+"###,
+        ),
+        page(
+            "ai-agents",
+            "AI agents from issues and PRs",
+            "Turn issues, pull requests, merge requests, reviews, and comments into focused AI runs without keeping a model or transcript in the middle.",
+            "Guides",
+            r###"## A great use case: let repository events wake the AI
+
+AI agents are at their best when they receive a concrete task with a small, relevant context. They become expensive and brittle when kept open to watch for events, re-read the same thread, or carry entire conversations between steps. HookD makes a clean separation: the provider sends an issue, pull request (PR), merge request (MR), review, label, comment, or CI event; HookD verifies, deduplicates, queues, filters, and locks in deterministic code; only then does a short-lived command invoke an AI process with the payload fields and checkout that this one task needs.
+
+That division of labor is what keeps tokens and context out of the middle:
+
+- **No model in the routing loop.** Waiting for webhooks, checking signatures, deduplicating delivery ids, matching events, evaluating `when` filters, and serializing runs all happen in HookD without calling a model. A non-matching event spends zero AI tokens.
+- **One fresh invocation per matching event.** The command starts a fresh headless AI process with a compact prompt built from `$HOOKD_PAYLOAD_PATH` and the local repository. There is no long-running chat to keep alive, no polling agent, and no transcript copied from one event to the next.
+- **The raw payload is the memory.** HookD stores the verified delivery and passes the exact JSON on disk. Retries, replays, and audits reuse that payload instead of pasting it through a conversation.
+- **Safety and cost controls are deterministic.** Signed deliveries, duplicate suppression, SQLite spooling before `202`, per-command timeouts, concurrency locks, and `pending_strategy: skip` are enforced before and around the model call.
+
+## Signals worth wiring to an agent
+
+Any provider event HookD can verify can wake an AI command. These are common starting points:
+
+| External signal | Typical AI task |
+| --- | --- |
+| Issue opened, reopened, or labeled | Triage, reproduce, ask for missing details, suggest an owner. |
+| Issue, PR, or MR comment | Run an explicit `/ai ...` request from a maintainer. |
+| PR or MR opened or synchronized | Review the diff, check tests, summarize risk, flag regressions. |
+| Review submitted or changes requested | Respond to human feedback or refresh a checklist. |
+| Label applied, such as `ai-review` | A deliberate human gate before spending model tokens. |
+| CI check or workflow failure | Diagnose failing logs and propose a fix or next step. |
+| Release or package published | Draft notes, update documentation, or verify a deploy. |
+
+Event names and payload paths differ by provider. GitHub uses patterns such as `issues.opened`, `issue_comment.created`, `pull_request.opened`, `pull_request.labeled`, and `pull_request_review.submitted`. GitLab normalizes `object_kind` to events such as `issue` and `merge_request`, with actions from `action` or `object_attributes.action`. Bitbucket normalizes `resource:action` keys, and generic HMAC senders can supply any event name. Save a real delivery, inspect it with `jq`, and prove the match with `hookd test --dry-run` before connecting an agent.
+
+## Example: explicit triggers for `acme/storefront`
+
+Gate AI invocation with deliberate human signals instead of waking an agent for every edit. This config adds two commands: a maintainer comment `/ai triage` starts issue triage, and applying the `ai-review` label to a non-draft pull request starts a review. Runs share one concurrency group so two agents never edit the same checkout at once, and `pending_strategy: skip` prevents an expensive call from being repeated after a restart.
+
+```yaml
+acme/storefront:
+  - name: ai-triage
+    event: issue_comment.created
+    when:
+      comment.body: "/ai triage*"
+    concurrency: storefront-ai
+    timeout_secs: 180
+    pending_strategy: skip
+    cwd: /srv/agents/storefront
+    sh: ./scripts/run-ai.sh triage "$HOOKD_PAYLOAD_PATH"
+
+  - name: ai-review
+    event: pull_request.labeled
+    when:
+      label.name: ai-review
+      pull_request.draft: false
+    concurrency: storefront-ai
+    timeout_secs: 600
+    pending_strategy: skip
+    cwd: /srv/agents/storefront
+    sh: ./scripts/run-ai.sh review "$HOOKD_PAYLOAD_PATH"
+```
+
+Use a dedicated checkout such as `/srv/agents/storefront` rather than the production deploy directory, so an agent inspecting or editing files cannot race a deploy script. For GitLab MRs or Bitbucket PRs, use the normalized event and field names from a saved payload with the same pattern; the command and its prompt contract stay unchanged.
+
+## Build a small prompt, not a transcript
+
+`scripts/run-ai.sh` extracts only the fields the task needs, writes a compact prompt file, and calls your headless agent CLI once. The raw webhook stays in `$HOOKD_PAYLOAD_PATH`; it is never interpolated into shell syntax.
+
+```sh
+#!/bin/sh
+# /srv/agents/storefront/scripts/run-ai.sh <task> <payload>
+set -eu
+task="$1"
+payload="$2"
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+
+jq -r --arg task "$task" --arg event "${HOOKD_EVENT:-}" --arg repo "${HOOKD_REPOSITORY:-}" '
+  (.issue // .pull_request // .object_attributes // {}) as $item
+  | [
+      "Task: \($task)",
+      "Event: \($event)",
+      "Repository: \($repo)",
+      "Item: #\($item.number // $item.iid // "?") \($item.title // "untitled")",
+      "URL: \($item.html_url // $item.url // "")",
+      "Trigger: \((.comment.body // .object_attributes.note // "") | gsub("\n"; " "))",
+      "",
+      ($item.body // $item.description // "" | .[0:4000])
+    ] | join("\n")
+' "$payload" > "$tmp/prompt.md"
+
+# Replace with your headless agent CLI (for example a coding agent or local model).
+# Keep the call single-shot; emit a report, patch, or review result for this event.
+your-agent --prompt-file "$tmp/prompt.md" --cwd /srv/agents/storefront
+```
+
+Put the model budget in the agent CLI itself, not in a long-lived coordinator. The prompt can include the event summary, a bounded slice of the issue or PR text, and the checked-out diff or relevant files; it should not include unrelated issues, old chat history, or secrets. If the task must write back, require a human review step or a separate least-privilege command that posts a comment or opens a PR/MR.
+
+## Keep untrusted text out of the driver's seat
+
+Issue bodies, PR descriptions, MR comments, and commit messages are attacker-controlled input. Prompt injection is a real risk when an agent has write access:
+
+- Treat every payload field as untrusted text. Pass it only through the JSON file and environment variables; never expand it into shell commands or source it.
+- Give the agent the smallest credential and filesystem scope it needs. Prefer read-only analysis first, isolate the checkout, and require human approval before pushing, merging, or changing production.
+- Gate expensive or write-capable actions with explicit `/ai ...` comments or maintainer-applied labels. Use `when` to skip drafts, bots, and irrelevant branches where present.
+- Use a short `timeout_secs`, serialize shared checkouts with `concurrency`, set `pending_strategy: skip`, and treat captured payloads in SQLite as sensitive data.
+- Never put provider tokens or model API keys in the prompt; supply them through the service environment or secret manager.
+
+## Test the routing before spending a token
+
+Fixtures let you prove the routing half without invoking any model. `hookd test --dry-run` validates the config, filters, and matches without running the command. A normal comment should match nothing; `/ai triage` should match `ai-triage`; a draft PR with the label should still be rejected by the draft filter.
+
+```sh
+hookd test --event issue_comment --payload fixtures/issue-comment.json --dry-run
+hookd test --event pull_request --action labeled --payload fixtures/pr-labeled.json --dry-run
+```
+
+Once the matches are right, run the same fixtures without `--dry-run` against a stub agent that prints its prompt and exits. Then switch the script to the real model invocation. For the underlying matching rules see [Events and filters](/docs/events/), and for payload, timeout, lock, and recovery behavior see [Commands and payloads](/docs/commands/).
 "###,
         ),
     ]
