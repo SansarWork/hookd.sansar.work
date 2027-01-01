@@ -22,9 +22,9 @@ Run `hookd --help` for the summary or `hookd <command> --help` for command-speci
 | `replay` | Re-run a captured delivery synchronously with the current config. |
 | `list` | Validate the config and host, then print server settings, log path, secret source, and commands. |
 | `check` | Validate the config file and host environment; non-zero exit on errors. |
-| `init [PATH]` | Write the annotated example `hookd.yaml`. |
+| `init [PATH]` | Write the annotated example `hookd.yaml`, including an active self-update rule; `-s`/`--start[=METHOD]` also installs and starts or restarts hookd as a host service. |
 | `completions <shell>` | Print a bash, zsh, or fish completion script. |
-| `upgrade` | Download, verify, and install the latest GitHub release asset over the running executable. |
+| `upgrade` | Download, verify, and install the latest GitHub release asset over the running executable, preserving metadata, escalating privileges when needed, and restarting a matching host service. |
 
 ## Invocation
 
@@ -126,15 +126,32 @@ hookd init [PATH] [options]
 | Option | Meaning |
 | --- | --- |
 | `-c, --config PATH` | Config path to write when no positional `PATH` is given. |
-| `-f, --force` | Overwrite an existing file. |
+| `-f, --force` | Overwrite an existing config file or service definition. |
+| `-s, --start[=METHOD]` | Initialize, then install and start (or restart) hookd as a host service. `METHOD` is `systemd-user`, `systemd-system`, `launchd-user`, `launchd-system`, or `windows-service`. |
 | `-h, --help` | Show help. |
 
 Writes a fully annotated starter config showcasing server tuning, health, metrics, capture/replay, shell keys, filters, event mappings, concurrency, pending strategies, package filtering, and Quadlet examples. Optional parts are comments. Without `--force`, an existing target fails with `HOOKD-IO003`.
+
+The generated file also includes an active self-update scope for `"[github]:SansarWork/hookd"` that runs `hookd upgrade` on `release.published`. It picks `ps:` on Windows when PowerShell is available, `cmd:` on Windows otherwise, and `sh:` elsewhere. Service restarts happen inside `hookd upgrade` itself when the replaced executable matches an existing host service, so the generated rule stays a plain `hookd upgrade`.
+
+`-s, --start[=METHOD]` initializes the config and then installs and starts (or restarts) hookd as a host service using the resolved absolute config and executable paths:
+
+- `systemd-user` / `systemd-system` (Linux): writes `hookd.service` under `$XDG_CONFIG_HOME/systemd/user` or `$HOME/.config/systemd/user` for the user manager, or `/etc/systemd/system/hookd.service` for the system manager, then runs `systemctl [--user] daemon-reload`, `enable hookd.service`, and `restart hookd.service`. The unit runs `hookd serve --config <config>`, sets `WorkingDirectory` to the config file's directory, restarts on failure, and is wanted by `default.target` (user) or `multi-user.target` (system).
+- `launchd-user` / `launchd-system` (macOS): writes `~/Library/LaunchAgents/com.sansarwork.hookd.plist` or `/Library/LaunchDaemons/com.sansarwork.hookd.plist`, then loads it with `launchctl bootstrap` for the `gui/<uid>` or `system` domain and starts it with `launchctl kickstart -k`. The plist runs `hookd serve --config <config>` with `RunAtLoad`, `KeepAlive`, and the config file's directory as `WorkingDirectory`.
+- `windows-service` (Windows): restarts an existing Windows service whose command line runs the current hookd executable, using PowerShell or `net stop`/`net start` with Windows UAC if needed. hookd cannot register a new native Windows service; create one with a service wrapper such as NSSM or WinSW first.
+
+Without `=METHOD`, hookd probes the available mechanisms. If exactly one is available it uses it; if none is available it reports `HOOKD-SVC001`; if several are available (for example both the systemd user and system managers, or both launchd domains) it reports `HOOKD-CLI001` and requires a method such as `--start=systemd-user`. A service already pointing at the same executable and config path is restarted rather than duplicated. An existing service file at the target path that does not reference that executable and config is only replaced with `--force`/`-f`.
+
+With `--start`, the generated self-upgrade rule uses the absolute executable path (YAML-single-quoted and shell-quoted when needed) so `hookd upgrade` still works under a service manager's minimal `PATH`; the rule remains a plain `hookd upgrade` because `hookd upgrade` restarts the matching host service itself. The example's active `secret_env: GITHUB_WEBHOOK_SECRET` line is also commented out in `--start` mode, because a host service does not inherit the invoking shell's environment and `hookd serve` would otherwise fail at startup. Configure the variable in the service manager (for example a systemd `Environment=`/`EnvironmentFile=` drop-in), or set `secret:` directly in the config.
+
+When `--start` needs administrator privileges (a system-level service on Linux or macOS), hookd first prints which files and service-manager commands require root and why they affect the whole machine, then asks `[y/N]` on standard input before consenting. Only after an affirmative answer does it request escalation through `sudo`, `doas`, or `pkexec` (or `osascript` administrator authorization on macOS). If consent is declined or no escalation helper is available, no privileged action is taken, the config remains written, and the command exits non-zero with `HOOKD-SVC003` (or `HOOKD-SVC002` if the manager command fails). When already running as root, no prompt is needed. For Windows services, hookd explains the restart and lets Windows UAC ask for consent when elevation is required.
 
 ```sh
 hookd init
 hookd init deploy.yaml
 hookd init -f
+hookd init --start
+hookd init deploy.yaml --start=systemd-user
 ```
 
 ## `hookd deliveries`
@@ -202,12 +219,13 @@ Downloads the latest `SansarWork/hookd` GitHub release asset for the current pla
 | Detail | Behavior |
 | --- | --- |
 | Arguments | None. `-h` shows help; any other option or positional argument is a usage error (exit `2`). |
-| Platform asset | Linux x64/arm64 (`hookd-linux-*` or static `-musl` selected from the executable's ELF interpreter), or Windows x64/arm64 (`hookd-windows-*.exe`). macOS has no release asset and reports `HOOKD-UPG001`. |
-| Transport | Uses the system `curl` program, so `curl` must be on `PATH`. |
-| Already current | Downloads `<asset>.sha256`, compares it with the running executable's SHA-256, and prints that hookd is up to date (exit `0`) without downloading the binary. |
-| Update | Downloads the asset, verifies it against the published SHA-256, and atomically replaces the real path. Symlinks are preserved (the target is replaced, not the link), and executable permissions are retained. |
-| Failure | Leaves the current executable untouched; prints a `HOOKD-UPG*` diagnostic and exits `1`. |
-| After updating | Restart the hookd service so it runs the new binary. |
+| Platform asset | Linux x64/arm64 (`hookd-linux-*` or static `-musl` selected from the executable's ELF interpreter), macOS x64/arm64 (`hookd-macos-x64`/`hookd-macos-arm64`), or Windows x64/arm64 (`hookd-windows-*.exe`). Unsupported platforms report `HOOKD-UPG001`. |
+| Transport | Uses hookd's `http.Client` transport (the system `curl` program, as OTLP export does), so `curl` must be on `PATH`. |
+| Already current | Downloads `<asset>.sha256`, compares it with the running executable's SHA-256, and prints that hookd is up to date (exit `0`) without downloading the binary or restarting anything. |
+| Update | Downloads the asset, verifies it against the published SHA-256, and atomically replaces the real path. Symlinks are preserved (the target is replaced, not the link). The existing executable's permission bits, ownership, timestamps, and extended attributes (including SELinux contexts and file capabilities) are retained. |
+| Privilege escalation | On Linux, if replacing the executable requires administrator privileges, hookd stages the verified download and requests escalation through `sudo`, `doas`, or `pkexec`, then retries the install there. A failed or unavailable escalation leaves the current executable untouched. |
+| Service restart | After a successful replacement, if the updated executable path is referenced by an existing host service, hookd restarts that service in its original context: the matching systemd user or system unit, launchd `gui` or `system` domain, or Windows service. User-space services restart without elevation; system services run directly when already root, use passwordless `sudo -n` when available, and otherwise explain why administrator privileges are needed before requesting elevation through `sudo`, `doas`, `pkexec`, macOS administrator authorization, or Windows UAC. No service is restarted when hookd was already up to date or the upgrade failed. A restart failure reports `HOOKD-UPG005` after the binary has been updated. |
+| Failure | A failed download or checksum leaves the current executable untouched; prints a `HOOKD-UPG*` diagnostic and exits `1`. |
 
 ```sh
 hookd upgrade
@@ -287,9 +305,9 @@ Config diagnostics are shared by `check`, `list`, `serve`, `test`, `deliveries`,
 
 | Code | Meaning |
 | --- | --- |
-| `HOOKD-CLI001` | Option requires a value, for example `--port` at the end of the command line. |
+| `HOOKD-CLI001` | Option requires a value, for example `--port` at the end of the command line, or `hookd init --start` needs a method when several host service mechanisms are available. |
 | `HOOKD-CLI002` | Option requires a non-empty value. |
-| `HOOKD-CLI003` | Invalid option value: port, host, route path, concrete event, action, repository name, or completion shell. |
+| `HOOKD-CLI003` | Invalid option value: port, host, route path, concrete event, action, repository name, service start method, or completion shell. |
 | `HOOKD-CLI004` | Unknown option; suggests a close valid option when applicable. |
 | `HOOKD-CLI005` | Unknown command; suggests a close command name when applicable. |
 | `HOOKD-CLI006` | Option is not accepted by the selected subcommand; the hint lists valid options for it. |
@@ -302,10 +320,19 @@ Config diagnostics are shared by `check`, `list`, `serve`, `test`, `deliveries`,
 
 | Code | Meaning |
 | --- | --- |
-| `HOOKD-UPG001` | No hookd release asset is available for the current OS/CPU platform (for example macOS, which builds from source). |
+| `HOOKD-UPG001` | No hookd release asset is available for the current OS/CPU platform (unsupported platforms only; Linux, macOS, and Windows have assets). |
 | `HOOKD-UPG002` | Cannot download the latest release checksum or asset from GitHub, or the response failed. Check network access and that `curl` is on `PATH`. |
 | `HOOKD-UPG003` | The release checksum file is malformed or the downloaded asset failed SHA-256 verification; the current executable is untouched. |
-| `HOOKD-UPG004` | Cannot locate, read, or atomically replace the running executable. Check the resolved target path and write permissions. |
+| `HOOKD-UPG004` | Cannot locate, read, or atomically replace the running executable, preserve its metadata/labels, or complete privilege escalation. Check the resolved target path, write permissions, `cp` availability, and `sudo`/`doas`/`pkexec` availability. |
+| `HOOKD-UPG005` | The executable was updated, but restarting the detected host service failed. The new binary is installed; restart the service manually. |
+
+## Host service start (`init --start`)
+
+| Code | Meaning |
+| --- | --- |
+| `HOOKD-SVC001` | The requested `--start` host service method is unavailable on this host, or no supported host service mechanism is available. |
+| `HOOKD-SVC002` | Cannot write the host service definition, run the service manager, restart the existing service, or complete an escalated operation. |
+| `HOOKD-SVC003` | Privilege escalation was declined after the informed-consent prompt, or no escalation helper was found. The config file remains written. |
 
 ## Troubleshooting by symptom
 
@@ -331,10 +358,16 @@ Config diagnostics are shared by `check`, `list`, `serve`, `test`, `deliveries`,
 | Config change with `SIGHUP` did not apply | Listener/process fields (`host`, `port`, `workers`, `queue_depth`, `retry_after_secs`, `drain_secs`, `max_body_bytes`) require a restart. Invalid reloads keep the old config and log the diagnostic. |
 | Reload failed and old config stayed active | Intended behavior. Read the diagnostic where the reload was logged, fix the file, and send `SIGHUP` again. |
 | `hookd upgrade` says already up to date | The running executable's SHA-256 already matches the latest release asset; `hookd upgrade` skipped the download. Exit `0`. |
-| `hookd upgrade` fails with `HOOKD-UPG001` | The current platform has no release asset (macOS has none). Build hookd from source or install manually. |
+| `hookd upgrade` fails with `HOOKD-UPG001` | The current platform and architecture have no release asset. Install manually from the GitHub release or build from source. |
 | `hookd upgrade` fails with `HOOKD-UPG002` | Network failure, missing release asset, or `curl` is not on `PATH`. Check connectivity and install `curl`, then retry. |
-| `hookd upgrade` fails with `HOOKD-UPG003` or `HOOKD-UPG004` | Checksum failed or the executable could not be replaced; the current binary is untouched. Retry `hookd upgrade`, or check permissions on the resolved executable path. |
-| Update installed but old behavior persists | Restart the hookd service so the running process loads the new binary. |
+| `hookd upgrade` asks for administrator privileges | The executable is in a protected path or has protected ownership/labels. hookd stages the verified download and retries the replacement through `sudo`, `doas`, or `pkexec`. Run as an authorized user or make the target writable by the service account. |
+| `hookd upgrade` fails with `HOOKD-UPG003` or `HOOKD-UPG004` | Checksum failed, metadata/labels could not be preserved, privilege escalation failed, or the executable could not be replaced; the current binary is untouched. Retry `hookd upgrade`, ensure `cp` and an escalation helper are available when needed, or check permissions on the resolved executable path. |
+| `hookd upgrade` fails with `HOOKD-UPG005` | The binary was replaced, but restarting the detected host service failed. Fix the service manager problem and restart the service manually with its normal command. |
+| Update installed but old behavior persists | No matching host service was detected, so restart the service manually so the running process loads the new binary. |
+| `hookd init --start` fails with `HOOKD-SVC001` | The requested `--start` method is unavailable, or no supported manager was found. Run without a method when only one mechanism is available, choose an available method, or install/start hookd manually. |
+| `hookd init --start` fails with `HOOKD-SVC002` | The service file could not be written or the manager command failed. Check permissions, the existing service definition, and manager state; `-f`/`--force` permits replacing an unrelated service file at the target path. |
+| `hookd init --start` fails with `HOOKD-SVC003` | You declined the privilege-escalation prompt or no `sudo`/`doas`/`pkexec` helper was found. The config file remains written; rerun with consent or as an administrator. |
+| `hookd init --start` says a method is required | Several host service mechanisms are available at once (for example systemd user and system). Pass `--start=METHOD`, such as `--start=systemd-user`. |
 | OTLP telemetry silently inactive | No `OTEL_*` variable configured, or an invalid setting disabled the signal with a warning. Metrics require `http/protobuf`; OTLP export also needs `curl` on `PATH`. |
 | Prometheus `/metrics` returns `404` | `server.metrics` is omitted or disabled. Enable it with `metrics: { enabled: true, endpoint: /metrics }`. |
 | Captured payloads are missing after a while | `capture.retention` pruned them (default `P2W`). Adjust retention if you need longer history. |

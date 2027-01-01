@@ -6,7 +6,7 @@ hookd is a self-hosted, event-driven GitOps runner for machines that do not need
 curl -fsSL https://hookd.sansar.work/install.sh | sh
 ```
 
-- **One executable, under 5 MB.** Release builds target Linux (glibc or static musl, x64/arm64) and Windows (x64/arm64), built with `--opt z --strip-blame` to minimize code size; macOS builds from source. No runtime, Node, Bun, or Kubernetes is needed. This repository's documentation server is likewise about 2.3 MB.
+- **One executable, under 5 MB.** Release builds target Linux (glibc or static musl, x64/arm64), macOS (x64/arm64), and Windows (x64/arm64), built with `--opt z --strip-blame` to minimize code size. No runtime, Node, Bun, or Kubernetes is needed. This repository's documentation server is likewise about 2.3 MB.
 - **Safe at the edge.** Constant-time signature verification over the raw body happens before JSON is parsed. Provider delivery IDs are deduplicated in SQLite for 30 days, and accepted deliveries are spooled to disk before hookd answers `202`.
 - **Calm deployments.** Repository scopes, event patterns, and `when` payload filters decide what runs; named concurrency locks serialize deploys; timeouts and queue backpressure keep the host responsive; `skip` or `run` policies control restart recovery.
 - **Day-two tools included.** Health probes, structured logs, Prometheus metrics, OTLP traces, opt-in payload capture and replay, and verified in-place self-upgrade (`hookd upgrade`) ship in the same binary.
@@ -76,7 +76,7 @@ This is the source for hookd's server-rendered reference documentation at `https
 - **Animated flow diagram, zero runtime cost.** The landing-page delivery flow is written in Mermaid, rendered at build time by [Pele](https://pele.run/), and embedded as accessible inline SVG. SMIL packets animate the edges; `prefers-reduced-motion` hides them. No diagram library ships to browsers.
 - **Accessible and fast.** Semantic landmarks, skip link, a keyboard-complete search combobox in a native `<dialog>` (`Ctrl+K`, `⌘K`, or `/`), visible focus styles, high-contrast OKLCH text, generous section spacing, reduced-motion support, zero framework JS, self-hosted fonts, hashed/immutable assets, subresource integrity on CSS/JS, gzip and ETag/304 responses, and a hash-locked CSP with Trusted Types.
 - **One running example.** Every guide extends `acme/storefront`: push-to-deploy, issue triage, stable releases, and a Podman Quadlet rollout.
-- **One-command installers.** `/install.sh` and `/install.ps1` serve checksum-verified release installers for Linux and Windows. The home page and installation guide also cover mise (mise en place), source builds on macOS, and `hookd upgrade`.
+- **One-command installers.** `/install.sh` and `/install.ps1` serve checksum-verified release installers for Linux, macOS, and Windows. The home page and installation guide also cover mise (mise en place), `hookd init --start` host services, source builds, and `hookd upgrade`.
 - **Public adoption estimate.** The home page sums binary `download_count` values across all `hookd` GitHub releases in the browser, excluding `hookdw` assets and checksum files, and refreshes the total every minute. Since GitHub exposes only current lifetime counts rather than daily history, it plots a smooth approximate cumulative curve grouped by release publication date, labeled with each version, its own download count, and date, and colored per version, including versions with zero downloads, with an explicit caveat. There is no server-side install counter.
 - **LLM-readable.** `/llms.txt`, `/llms-full.txt`, and `/docs/<slug>.md` are generated from the same page bodies as the HTML.
 
@@ -218,7 +218,7 @@ Behind TLS termination, either let the proxy set `X-Forwarded-Proto` and `X-Forw
 | `/llms-full.txt` | Every page as one Markdown document. |
 | `/sitemap.xml`, `/robots.txt`, `/site.webmanifest` | Crawler and browser metadata. |
 | `/favicon.svg`, `/assets/*` | Embedded icons, fonts, stylesheet, script, and OG image. |
-| `/install.sh`, `/install.ps1` | Checksum-verified hookd installers for Linux and Windows. |
+| `/install.sh`, `/install.ps1` | Checksum-verified hookd installers for Linux, macOS, and Windows. |
 | `/healthz`, `/readyz` | `{"ok":true,"status":"ok"|"ready"}` probes. |
 
 ## Project layout

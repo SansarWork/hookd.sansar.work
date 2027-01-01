@@ -9,9 +9,8 @@
 #   HOOKD_VERSION      Release version to install (default: latest)
 #   HOOKD_INSTALL_DIR  Directory for the hookd binary (default: $HOME/.local/bin)
 #
-# Supported: Linux x64/arm64 (glibc or musl). There is no prebuilt macOS
-# release asset; build hookd from source on macOS. On Windows use install.ps1
-# in PowerShell instead.
+# Supported: Linux x64/arm64 (glibc or musl) and macOS x64/arm64. On Windows
+# use install.ps1 in PowerShell instead.
 
 set -eu
 
@@ -45,8 +44,7 @@ Environment:
   HOOKD_VERSION      Same as --version
   HOOKD_INSTALL_DIR  Same as --dir
 
-Platforms: Linux x64/arm64 (glibc and musl).
-There is no prebuilt macOS asset; build from source on macOS.
+Platforms: Linux x64/arm64 (glibc and musl), macOS x64/arm64.
 On Windows use install.ps1 in PowerShell.
 EOF
 }
@@ -130,14 +128,12 @@ ARCH="$(uname -m 2>/dev/null || printf 'unknown')"
 
 case "$OS" in
     Linux) os="linux" ;;
-    Darwin)
-        die "no prebuilt macOS release asset for hookd; build from source with 'blood build hookd.main --release --opt z --strip-blame -o hookd'"
-        ;;
+    Darwin) os="macos" ;;
     MINGW*|MSYS*|CYGWIN*)
-        die "this installer is for Linux; on Windows run install.ps1 in PowerShell"
+        die "this installer is for Linux and macOS; on Windows run install.ps1 in PowerShell"
         ;;
     *)
-        die "unsupported operating system '$OS'; this installer supports Linux (on Windows use install.ps1; build from source on macOS)"
+        die "unsupported operating system '$OS'; this installer supports Linux and macOS (on Windows use install.ps1)"
         ;;
 esac
 
@@ -174,6 +170,10 @@ case "$os:$arch" in
             *) die "unsupported Linux libc '$libc' (use glibc or musl)" ;;
         esac
         platform="Linux ${arch} (${libc})"
+        ;;
+    macos:x64|macos:arm64)
+        asset="hookd-macos-${arch}"
+        platform="macOS ${arch}"
         ;;
     *)
         die "no prebuilt hookd for $OS $ARCH"

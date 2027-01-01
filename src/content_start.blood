@@ -24,7 +24,7 @@ The same pattern is all the GitOps you need on bare metal, a VM, or an edge box:
 
 ## 1. Install hookd
 
-On Linux, install the latest release with one command:
+On Linux or macOS, install the latest release with one command:
 
 ```sh
 curl -fsSL __SITE_ORIGIN__/install.sh | sh
@@ -36,13 +36,13 @@ On Windows, run this in PowerShell:
 irm __SITE_ORIGIN__/install.ps1 | iex
 ```
 
-Or install on Linux or Windows with mise (mise en place):
+Or install on Linux, macOS, or Windows with mise (mise en place):
 
 ```sh
 mise use -g github:SansarWork/hookd@latest
 ```
 
-There is no prebuilt macOS release asset; on macOS, build from source as shown in [Install and run](/docs/installation/#build-from-source). The installers verify the release checksum and place the binary on your user `PATH`. See [Install and run](/docs/installation/) for custom directories, version pins, checksum verification, and `hookd upgrade`.
+Prebuilt release assets cover Linux, macOS, and Windows. The installers verify the release checksum and place the binary on your user `PATH`. See [Install and run](/docs/installation/) for custom directories, version pins, checksum verification, and `hookd upgrade`.
 
 Confirm the binary works:
 
@@ -210,39 +210,41 @@ If you would rather read before building, start with [How hookd works](/docs/con
         page(
             "installation",
             "Install and run",
-            "Install hookd on Linux or Windows with one command, upgrade in place with hookd upgrade, or build from source on macOS and other platforms.",
+            "Install hookd on Linux, macOS, or Windows with one command, start it as a host service, upgrade in place with hookd upgrade, or build from source.",
             "Start here",
             r###"## Requirements
 
-`hookd` ships as a single self-contained executable under 5 MB. Prebuilt release assets cover Linux (x64 and arm64, glibc or static musl) and Windows (x64 and arm64). It runs on bare metal, VMs, edge devices, and laptops with no runtime, Node/Bun, or Kubernetes; macOS is supported by building from source.
+`hookd` ships as a single self-contained executable under 5 MB. Prebuilt release assets cover Linux (x64 and arm64, glibc or static musl), macOS (x64 and arm64), and Windows (x64 and arm64). It runs on bare metal, VMs, edge devices, and laptops with no runtime, Node/Bun, or Kubernetes; macOS is supported with prebuilt assets and source builds, and Quadlets remain Linux-only.
 
-Installing a release needs a shell (`sh` or PowerShell) and `curl`/`wget`, or [mise](https://mise.jdx.dev/) on Linux or Windows. Building from source needs Blood 0.0.29 and Clang 16+. `hookd upgrade` and OpenTelemetry export use the system `curl` program.
+Installing a release needs a shell (`sh` or PowerShell) and `curl`/`wget`, or [mise](https://mise.jdx.dev/) on Linux, macOS, or Windows. Building from source needs Blood 0.0.29, Clang 16+, and `make`. `hookd upgrade` and OpenTelemetry export use the system `curl` program.
 
 | Component | Needed for |
 | --- | --- |
-| Linux or Windows (prebuilt) | Running the listener and shell commands. |
-| macOS + Xcode Command Line Tools | Building and running hookd from source on Apple silicon or Intel. |
-| `sh` and `curl` or `wget` | The Linux installer. |
+| Linux, macOS, or Windows (prebuilt) | Running the listener and shell commands. |
+| macOS + Xcode Command Line Tools | Building hookd from source on Apple silicon or Intel. |
+| `sh` and `curl` or `wget` | The Linux and macOS installer. |
 | PowerShell 5.1+ | The Windows installer. |
-| [mise](https://mise.jdx.dev/) | Optional tool manager for Linux and Windows release assets. |
-| Blood 0.0.29, Clang 16+ | Building `hookd` from source. |
+| [mise](https://mise.jdx.dev/) | Optional tool manager for Linux, macOS, and Windows release assets. |
+| Blood 0.0.29, Clang 16+, `make` | Building `hookd` from source. |
 | Linux with healthy systemd + Podman | Quadlet commands only. |
 | `curl` | `hookd upgrade` and OpenTelemetry OTLP/HTTP export. |
+| `cp` (Linux) | Preserving executable metadata and labels during `hookd upgrade`. |
+| `sudo`, `doas`, or `pkexec` (Linux, optional) | Elevating a protected `hookd upgrade` replacement. |
 | `jq` | Convenience in the shell examples in these docs. |
 
-The executable is self-contained apart from the host tools it already invokes: shells, `systemctl` for Quadlets, `curl` for `hookd upgrade` and OTLP telemetry. `hookd` speaks plain HTTP; TLS is provided by a reverse proxy in production.
+The executable is self-contained apart from the host tools it already invokes: shells, `systemctl` for Quadlets, `curl` for `hookd upgrade` and OTLP telemetry, and on Linux `cp` plus an optional privilege-escalation helper when `hookd upgrade` must preserve metadata or replace a protected executable. `hookd` speaks plain HTTP; TLS is provided by a reverse proxy in production.
 
 ## Install with one command
 
 Both installers fetch the **latest stable GitHub release** and compute a per-user install directory (`~/.local/bin` on Linux, `$HOME\.local\bin` on Windows). Pass `--version` / `-Version` or `--dir` / `-InstallDir` (or the matching environment variables) to override the version or directory.
 
-### Linux
+### Linux and macOS
 
 ```sh
 curl -fsSL __SITE_ORIGIN__/install.sh | sh
 ```
 
-The script detects Linux, x64 or arm64, and glibc or musl, downloads the matching asset from the latest release, verifies it against the release's `<asset>.sha256` file, and installs `hookd` to `~/.local/bin/hookd` with mode `0755`. It prints the installed version and a reminder if `~/.local/bin` is not on your `PATH`.
+The script detects Linux (x64 or arm64, glibc or musl) or macOS (Intel or Apple silicon), downloads the matching asset from the latest release, verifies it against the release's `<asset>.sha256` file, and installs `hookd` to `~/.local/bin/hookd` with mode `0755`. It prints the installed version and a reminder if `~/.local/bin` is not on your `PATH`. On macOS it installs `hookd-macos-x64` or `hookd-macos-arm64`; Quadlet commands remain Linux-only.
 
 If `~/.local/bin` is not on your `PATH`, add it to your shell profile:
 
@@ -272,8 +274,6 @@ To install system-wide to `/usr/local/bin` (with sudo):
 curl -fsSL __SITE_ORIGIN__/install.sh | sudo sh -s -- --dir /usr/local/bin
 ```
 
-> **macOS:** there is no prebuilt macOS release asset. The Linux installer exits with a build-from-source hint on macOS; follow [Build from source](#build-from-source) instead.
-
 ### Windows (PowerShell)
 
 Run this in PowerShell (Windows PowerShell 5.1 or PowerShell 7+):
@@ -301,7 +301,7 @@ Invoke-WebRequest -UseBasicParsing -Uri __SITE_ORIGIN__/install.ps1 -OutFile ins
 
 ### mise (mise en place)
 
-[mise](https://mise.jdx.dev/) is a cross-platform tool manager and the successor to rtx (whose tagline is "mise en place"). hookd's Linux and Windows GitHub release assets work with mise's built-in `github:` backend:
+[mise](https://mise.jdx.dev/) is a cross-platform tool manager and the successor to rtx (whose tagline is "mise en place"). hookd's Linux, macOS, and Windows GitHub release assets work with mise's built-in `github:` backend:
 
 ```sh
 mise use -g github:SansarWork/hookd@latest
@@ -333,11 +333,12 @@ If `mise` is new to you, run `mise activate` for your shell or use `mise x -- ho
 | Linux (musl, static) | x86_64 | `hookd-linux-x64-musl` | `install.sh`, mise, or `hookd upgrade` |
 | Linux (glibc) | arm64 | `hookd-linux-arm64` | `install.sh`, mise, or `hookd upgrade` |
 | Linux (musl, static) | arm64 | `hookd-linux-arm64-musl` | `install.sh`, mise, or `hookd upgrade` |
+| macOS | x86_64 | `hookd-macos-x64` | `install.sh`, mise, or `hookd upgrade` |
+| macOS | arm64 | `hookd-macos-arm64` | `install.sh`, mise, or `hookd upgrade` |
 | Windows | x86_64 | `hookd-windows-x64.exe` | `install.ps1`, mise, or `hookd upgrade` |
 | Windows | arm64 | `hookd-windows-arm64.exe` | `install.ps1`, mise, or `hookd upgrade` |
-| macOS | arm64 or x86_64 | build from source | [Build from source](#build-from-source) |
 
-CI does not publish macOS release assets because GitHub-hosted macOS runners are limited. The source supports macOS (without Quadlets): on Apple silicon or Intel, install Xcode Command Line Tools, Blood 0.0.29, and Clang 16+, then build locally. `hookd upgrade` reports `HOOKD-UPG001` on macOS because no release asset exists for that platform.
+Prebuilt release assets cover Linux, macOS, and Windows. macOS supports the listener and shell commands but not Quadlets; it can also be built locally on Apple silicon or Intel after installing Xcode Command Line Tools, Blood 0.0.29, and Clang 16+. `hookd upgrade` selects `hookd-macos-x64` or `hookd-macos-arm64` on macOS; only unsupported platforms report `HOOKD-UPG001`.
 
 ## Manual download and checksum verification
 
@@ -350,7 +351,7 @@ sha256sum -c hookd-linux-x64.sha256
 install -m 0755 hookd-linux-x64 ~/.local/bin/hookd
 ```
 
-On Windows use `Get-FileHash .\hookd-windows-x64.exe -Algorithm SHA256` and compare it with the `.sha256` file. Both one-line installers do this verification automatically.
+On macOS use `hookd-macos-x64` or `hookd-macos-arm64` and verify them with `shasum -a 256` against the matching `.sha256` file. On Windows use `Get-FileHash .\hookd-windows-x64.exe -Algorithm SHA256` and compare it with the `.sha256` file. Both one-line installers do this verification automatically.
 
 ## Upgrade in place
 
@@ -362,31 +363,36 @@ hookd upgrade
 
 What happens:
 
-1. `hookd` detects the platform and, on Linux, whether the running binary is glibc or static musl from its ELF interpreter.
+1. `hookd` detects the platform and, on Linux, whether the running binary is glibc or static musl from its ELF interpreter. It selects a Linux, macOS (`hookd-macos-x64` or `hookd-macos-arm64`), or Windows release asset.
 2. It downloads the matching `<asset>.sha256` from the latest `SansarWork/hookd` release and compares it with the running executable's SHA-256. If they match, it prints that hookd is already up to date and exits `0` without downloading the binary.
-3. Otherwise it downloads the latest asset, verifies its SHA-256 against the published checksum, and atomically replaces the real executable path. Symlinks to hookd are preserved (the target is replaced, not the link), and existing executable permissions are retained.
-4. A failed download or checksum mismatch leaves the current executable untouched. Errors print a `HOOKD-UPG*` diagnostic and exit `1`; invalid options or arguments exit `2`.
+3. Otherwise it downloads the latest asset, verifies its SHA-256 against the published checksum, and atomically replaces the real executable path. Symlinks to hookd are preserved (the target is replaced, not the link), and the existing executable's permission bits, ownership, timestamps, and extended attributes (including SELinux contexts and file capabilities) are retained. On Linux, `cp --attributes-only --preserve=all` carries those labels and metadata onto the staged replacement.
+4. On Linux, if replacing the executable requires administrator privileges, hookd stages the verified download and requests escalation through `sudo`, `doas`, or `pkexec`, then retries the install there. A failed or unavailable escalation leaves the current executable untouched.
+5. After a successful replacement, if the updated executable path is referenced by an existing host service, hookd restarts that service in its original context: the matching systemd user or system unit, launchd `gui` or `system` domain, or Windows service. User-space services restart without elevation; system services run directly when already root, use passwordless `sudo -n` when available, and otherwise explain why administrator privileges are needed before requesting elevation through `sudo`, `doas`, `pkexec`, macOS administrator authorization, or Windows UAC. No service is restarted when hookd was already up to date or the upgrade failed. A restart failure reports `HOOKD-UPG005` after the binary has been updated.
+6. A failed download or checksum mismatch leaves the current executable untouched. Errors print a `HOOKD-UPG*` diagnostic and exit `1`; invalid options or arguments exit `2`.
 
-`hookd upgrade` takes no options or arguments (use `-h` for help) and needs `curl` on `PATH`. Since it replaces the file on disk, restart your hookd service afterward to run the new binary, for example `systemctl --user restart hookd`. macOS has no release asset, so `hookd upgrade` fails with `HOOKD-UPG001`; use a local source build. If you installed with mise, `mise upgrade github:SansarWork/hookd` is also available.
+`hookd upgrade` takes no options or arguments (use `-h` for help) and needs `curl` on `PATH`. After a successful replacement it automatically detects and restarts a matching host service; if no service references the updated executable, start or restart the service manually, for example `systemctl --user restart hookd`.
+
+The self-update rule written by `hookd init` runs plain `hookd upgrade` when a release is published for `"[github]:SansarWork/hookd"`. It uses `ps:` on Windows when PowerShell is available, `cmd:` on Windows otherwise, and `sh:` elsewhere; service restarts happen inside `hookd upgrade` itself. If you installed with mise, `mise upgrade github:SansarWork/hookd` is also available. Unsupported platforms report `HOOKD-UPG001`; Linux, macOS, and Windows have release assets.
 
 ## Build from source
 
 From the hookd source directory:
 
 ```sh
-blood check
-blood test
-blood build hookd.main -o hookd --release --opt z --strip-blame
+make check
+make lint
+make test
+make build
 ```
 
-`--opt z` optimizes for code size, and `--strip-blame` removes source-location tables from the release executable. The repository's `make build` runs the same command. Install the result wherever your service manager expects it:
+The Makefile and CI regenerate `version.blood` from `package.blood` before running Blood, so `version.blood` is generated and not committed. If you invoke Blood directly, run `sh scripts/sync-version.sh` first. `--opt z` optimizes for code size, and `--strip-blame` removes source-location and blame tables from the release executable; `make build` runs `blood build hookd.main` with both flags. Install the result wherever your service manager expects it:
 
 ```sh
 install -m 0755 hookd ~/.local/bin/hookd
 hookd --version
 ```
 
-On macOS (Apple silicon or Intel), install Xcode Command Line Tools, Blood 0.0.29, and Clang 16+, then run the same build commands. To cross-compile an Intel binary from Apple silicon, pass `--target macos-x64`.
+On macOS (Apple silicon or Intel), install Xcode Command Line Tools, Blood 0.0.29, and Clang 16+, then run the same build commands. To cross-compile an Intel binary from Apple silicon, run `sh scripts/sync-version.sh` first and then `blood build hookd.main --target macos-x64 --release --opt z --strip-blame -o hookd-macos-x64`.
 
 Dependencies come from Blood's first-party packages: `http`, `yaml`, `otel`, `otel.http`, and `bsqlite`.
 
@@ -417,7 +423,11 @@ The database stores deduplication claims, the pending spool, and optional captur
 hookd init
 ```
 
-`hookd init` writes a fully annotated `hookd.yaml` that showcases the whole feature set; optional entries are included as comments. Pass a path to write somewhere else, or `-f` / `--force` to overwrite an existing file. Without `--force`, an existing target fails with `HOOKD-IO003`.
+`hookd init` writes a fully annotated `hookd.yaml` that showcases the whole feature set, including an active self-update rule for `"[github]:SansarWork/hookd"`; optional entries are included as comments. The self-update rule selects the host's shell (`ps:` or `cmd:` on Windows, `sh:` elsewhere) and runs plain `hookd upgrade`; service restarts happen inside `hookd upgrade` when the replaced executable matches an existing host service.
+
+`hookd init -s` / `--start[=METHOD]` also installs and starts (or restarts) hookd as a host service using the resolved absolute config and executable paths: `systemd-user` or `systemd-system` on Linux, `launchd-user` or `launchd-system` on macOS, or `windows-service` for an existing Windows service. Without `=METHOD`, hookd uses the only available mechanism, reports `HOOKD-SVC001` if none is available, and requires a method (`HOOKD-CLI001`) when several are available. System-level installation explains the privileged files and commands and asks `[y/N]` consent before escalating; declining or lacking an escalation helper exits with `HOOKD-SVC003`, and manager failures report `HOOKD-SVC002`. With `--start`, the self-update rule uses the absolute executable path and `secret_env` is commented out because host services do not inherit the invoking shell's environment.
+
+Pass a path to write somewhere else, or `-f` / `--force` to overwrite an existing file or service definition. Without `--force`, an existing config target fails with `HOOKD-IO003`. See the [CLI reference](/docs/cli/#hookd-init) for the full per-method behavior.
 
 Then use the validation loop:
 
@@ -443,15 +453,15 @@ For a guided first run, use the [Quick start](/docs/quickstart/).
 | `replay` | Re-run a captured delivery synchronously with the current config. |
 | `list` | Show the resolved config, server settings, secret source, and commands. |
 | `check` | Validate the config and host environment; non-zero exit on errors. |
-| `init [PATH]` | Write the annotated example config. |
+| `init [PATH]` | Write the annotated example config, including a host-tailored self-update rule; `-s`/`--start[=METHOD]` also installs and starts or restarts a host service. |
 | `completions <shell>` | Print a bash, zsh, or fish completion script. |
-| `upgrade` | Verify and replace the running executable with the latest GitHub release asset. |
+| `upgrade` | Verify and replace the running executable with the latest GitHub release asset, preserving metadata, escalating privileges when needed, and restarting a matching host service. |
 
 Global options are `-c, --config PATH`, `-h, --help`, and `-v, --version`. There are no aliases and no separate `help` or `version` subcommands. Every subcommand also accepts `-h` / `--help`.
 
 ## Shell completions
 
-Completions cover subcommands (including `upgrade`), options, file paths, provider and status values, and common event names.
+Completions cover subcommands (including `upgrade` and `init --start`), options, file paths, provider/status values, common event names, and service start methods.
 
 ```sh
 # bash — current shell, or install for future shells
@@ -470,7 +480,7 @@ An unsupported or missing shell argument prints a `HOOKD-CLI*` diagnostic and ex
 
 ## Run it as a service
 
-For a laptop demo, `hookd serve` in a terminal is enough. For a real deployment behind a reverse proxy, run hookd under systemd, keep it on loopback, store the webhook secret in an environment file, and follow [Deploy behind a reverse proxy](/docs/deployment/). Podman Quadlet commands need particular attention: hookd chooses `systemctl --user` for non-root users and the system manager for root, so the service account and Quadlet settings must agree.
+For a laptop demo, `hookd serve` in a terminal is enough. For a real deployment behind a reverse proxy, run hookd as a host service, keep it on loopback, store the webhook secret in an environment file, and follow [Deploy behind a reverse proxy](/docs/deployment/). For a new host, `hookd init --start[=METHOD]` can generate the config and install/start a systemd user or system unit on Linux, launchd service on macOS, or restart an existing Windows service; the manual systemd unit and service-hardening notes are in the deployment guide. Podman Quadlet commands need particular attention: hookd chooses `systemctl --user` for non-root users and the system manager for root, so the service account and Quadlet settings must agree.
 "###,
         ),
         page(

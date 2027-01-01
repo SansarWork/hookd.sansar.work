@@ -7,7 +7,7 @@ pub const SITE_NAME: str = "hookd"
 pub const SITE_TAGLINE: str = "Webhooks in. Commands out."
 /// Placeholder filled with the latest hookd release version at response time.
 pub const HOOKD_VERSION_TOKEN: str = "__HOOKD_VERSION__"
-pub const DOCS_DATE: str = "2026-12-29"
+pub const DOCS_DATE: str = "2027-01-01"
 
 pub struct PageSpec {
     pub slug: str
