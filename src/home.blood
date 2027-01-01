@@ -136,7 +136,7 @@ pub fn render_home(
           <div data-hookd-downloads-chart>
             <p class="adoption-chart-placeholder">Loading download trend…</p>
           </div>
-          <figcaption class="m-0 mt-2 font-mono text-[11px] leading-[1.5] text-faint">Approximate cumulative downloads by release date; each version is colored separately. GitHub reports lifetime downloads per release, not daily history.</figcaption>
+          <figcaption class="m-0 mt-2 font-mono text-[11px] leading-[1.5] text-faint">Approximate cumulative downloads by release date; each version is colored separately. Versions with zero downloads are included. GitHub reports lifetime downloads per release, not daily history.</figcaption>
         </figure>
       </div>
     </div>

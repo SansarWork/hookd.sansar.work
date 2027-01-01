@@ -78,7 +78,8 @@
 
   // Adoption estimate: sum public GitHub release binary downloads across every hookd
   // version, and plot an approximate smooth cumulative curve by release publication date.
-  // Checksum sidecars, SHA256SUMS.txt, and hookdw assets are excluded.
+  // Checksum sidecars, SHA256SUMS.txt, and hookdw assets are excluded. Releases with
+  // zero downloads stay on the timeline so every published version is represented.
   const downloadTargets = document.querySelectorAll('[data-hookd-downloads]');
   const downloadChart = document.querySelector('[data-hookd-downloads-chart]');
   if (downloadTargets.length) {
@@ -112,8 +113,9 @@
           for (const asset of assets) {
             if (!asset || !isHookdBinaryAsset(asset.name)) continue;
             const count = Number(asset.download_count);
-            if (Number.isFinite(count) && count > 0) downloads += count;
+            if (Number.isFinite(count) && count >= 0) downloads += count;
           }
+          // Keep zero-download versions: they still belong on the version timeline.
           releases.push({ time, downloads, version });
         }
         const link = res.headers.get('Link') || '';
@@ -132,6 +134,7 @@
     const formatCount = (value) => {
       try { return value.toLocaleString('en-US'); } catch (_err) { return String(value); }
     };
+    const formatDownloads = (value) => value === 0 ? '0 downloads' : formatCount(value) + (value === 1 ? ' download' : ' downloads');
     const formatAxis = (value) => {
       if (value >= 1000000) return (value / 1000000).toFixed(1).replace(/\.0$/, '') + 'M';
       if (value >= 1000) return (value / 1000).toFixed(1).replace(/\.0$/, '') + 'k';
@@ -271,8 +274,7 @@
         });
         const title = svgNode('title', {});
         const label = c.point.version || formatTickDate(c.point.time, span);
-        const versionDownloads = formatCount(c.point.downloads) + (c.point.downloads === 1 ? ' download' : ' downloads');
-        title.textContent = `${label} · ${formatFullDate(c.point.time)} · ${versionDownloads} · ${formatCount(c.point.total)} cumulative`;
+        title.textContent = `${label} · ${formatFullDate(c.point.time)} · ${formatDownloads(c.point.downloads)} · ${formatCount(c.point.total)} cumulative`;
         dot.append(title);
         svg.append(dot);
       }
@@ -296,7 +298,7 @@
           y: countY,
           'text-anchor': 'middle'
         });
-        countLabel.textContent = formatCount(c.point.downloads) + (c.point.downloads === 1 ? ' download' : ' downloads');
+        countLabel.textContent = formatDownloads(c.point.downloads);
         svg.append(countLabel);
         const dateLabel = svgNode('text', {
           class: 'adoption-chart-axis',
