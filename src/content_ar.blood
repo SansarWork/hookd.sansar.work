@@ -1,0 +1,3089 @@
+/// Generated translations (ar) for the HookD documentation site.
+namespace hookd.docs
+
+pub fn ar_pages() -> Vec<PageSpec> {
+    [
+        page(
+            r###"quickstart"###,
+            r###"بداية سريعة"###,
+            r###"انتقل من دليل فارغ إلى نشر GitOps المعدني باستخدام hookd: قم بتثبيت acme/storefront وتكوينه ومحاكاة الأحداث واحصل على خطاف ويب حقيقي."###,
+            r###"ابدأ هنا"###,
+            r###"## ماذا ستبني
+
+في غضون عشر دقائق تقريبًا، سيكون لديك مشغل خطاف GitOps فعال لـ **`acme/storefront`**، وهو مستودع واجهة المتجر المستخدم في كل مثال في هذه المستندات. ستقوم بتثبيت `hookd` - وهو ملف تنفيذي واحد مستقل بحجم أقل من 5 ميجابايت - وكتابة `hookd.yaml` قصيرة، ومحاكاة حدثين محليًا، وبدء تشغيل المستمع، وتوجيه خطاف ويب لموفر حقيقي إليه.
+
+في النهاية:
+
+- يؤدي الضغط إلى `main` إلى مطابقة أمر واحد وتشغيل `deploy-main` ضمن قفل `storefront-deploy`؛
+- الإصدار المفتوح أو المعاد فتحه يتطابق مع `triage-issue`؛
+- يتم التحقق من كل عملية تسليم وإلغاء تكرارها وتخزينها مؤقتًا في SQLite والرد عليها باستخدام `202 Accepted` قبل تشغيل الأوامر.
+
+نفس النمط هو كل ما تحتاجه من GitOps على المعدن العاري، أو VM، أو مربع الحافة: يصل حدث Git، ويقوم البرنامج النصي بفحص الالتزام المطلوب أو يقوم Quadlet بطرح الحاوية المعلنة.
+
+> **حالة استخدام الذكاء الاصطناعي:** يعد المسار نفسه طريقة رائعة لتنبيه عملاء الذكاء الاصطناعي من المشكلات، وPRs، وMRs، والمراجعات، والتعليقات. يقوم HookD بالتحقق من الحدث الخارجي وتصفيته ووضعه في قائمة الانتظار بشكل حتمي، ثم يبدأ استدعاء جديد للذكاء الاصطناعي بدون رأس فقط عندما يتطابق - لا يوجد وكيل استقصاء ولا يوجد حرق رمزي في المنتصف. راجع [وكلاء الذكاء الاصطناعي من المشكلات وPRs](/docs/ai-agents/).
+
+> **قبل البدء:** أنت بحاجة إلى Shell (وPowerShell على Windows) و`curl`. يعد النفق مثل ngrok أو smee أو `gh webhook forward` مفيدًا للخطوة 5. تتم تغطية نشر الإنتاج في [النشر خلف وكيل عكسي](/docs/deployment/).
+
+## 1. قم بتثبيت HookD
+
+على Linux أو macOS، قم بتثبيت الإصدار الأحدث بأمر واحد:
+
+```sh
+curl -fsSL __SITE_ORIGIN__/install.sh | sh
+```
+
+في Windows، قم بتشغيل هذا في PowerShell:
+
+```powershell
+irm __SITE_ORIGIN__/install.ps1 | iex
+```
+
+أو قم بالتثبيت على Linux أو macOS أو Windows باستخدام mise (mise en place):
+
+```sh
+mise use -g github:SansarWork/hookd@latest
+```
+
+تغطي أصول الإصدار المعدة مسبقًا Linux وmacOS وWindows. يتحقق المثبتون من المجموع الاختباري للإصدار ويضعون الملف الثنائي على المستخدم الخاص بك `PATH`. راجع [التثبيت والتشغيل](/docs/installation/) للحصول على الدلائل المخصصة ودبابيس الإصدار والتحقق من المجموع الاختباري و`hookd upgrade`.
+
+تأكيد الأعمال الثنائية:
+
+```sh
+hookd --version
+# hookd __HOOKD_VERSION__
+```
+
+## 2. قم بإنشاء مساحة عمل واجهة المتجر
+
+أنشئ دليلاً للمثال وأضف نموذجين من حمولات GitHub. تحتاج الحمولات فقط إلى الحقول التي يقرأها HookD والحقول التي ستستخدمها أوامرك.
+
+```sh
+mkdir -p ~/storefront/fixtures
+cd ~/storefront
+```
+
+`fixtures/push-main.json`:
+
+```json
+{
+  "ref": "refs/heads/main",
+  "repository": { "full_name": "acme/storefront" },
+  "sender": { "login": "mira" }
+}
+```
+
+`fixtures/issue-opened.json`:
+
+```json
+{
+  "action": "opened",
+  "issue": {
+    "number": 412,
+    "title": "Checkout button overlaps total on mobile",
+    "html_url": "https://github.com/acme/storefront/issues/412"
+  },
+  "repository": { "full_name": "acme/storefront" },
+  "sender": { "login": "mira" }
+}
+```
+
+الآن قم بإنشاء `hookd.yaml` في `~/storefront`:
+
+```yaml
+server:
+  host: 127.0.0.1
+  port: 8787
+  secret_env: GITHUB_WEBHOOK_SECRET
+  cwd: .
+  timeout_secs: 300
+
+acme/storefront:
+  - name: deploy-main
+    event: push
+    when:
+      ref: refs/heads/main
+    concurrency: storefront-deploy
+    sh: 'echo "deploying $HOOKD_REF in $HOOKD_REPOSITORY for $HOOKD_SENDER"'
+
+  - name: triage-issue
+    events: [issues.opened, issues.reopened]
+    sh: 'echo "triage $HOOKD_EVENT in $HOOKD_REPOSITORY"'
+```
+
+هناك ثلاثة أشياء يجب ملاحظتها بالفعل:
+
+1. مفتاح المستوى الأعلى `acme/storefront` هو **نطاق المستودع**. لا تتطابق عمليات التسليم لأي مستودع آخر مع أي شيء.
+2. يحتوي `deploy-main` على مرشح حمولة: فقط الدفع الذي يتطابق `ref` تمامًا مع `refs/heads/main`. يتم تجاهل عمليات الدفع لتمييز الفروع.
+3. يستمع `triage-issue` إلى حدثين مؤهلين بقائمة `events` واحدة.
+
+## 3. التحقق والمحاكاة
+
+تصدير سر التنمية. لا يتم استخدامه بواسطة `hookd test`، لكن `hookd check` و`hookd list` و`hookd serve` يتحققون من وجود المتغير المسمى بواسطة `secret_env`.
+
+```sh
+export GITHUB_WEBHOOK_SECRET="local-development-secret"
+hookd check
+```
+
+الناتج المتوقع:
+
+```text
+ok: hookd.yaml is valid (2 command(s) in 1 repository scope(s), http://127.0.0.1:8787/)
+```
+
+اسأل `list` عما فهمه HookD من الملف، ثم قم بمعاينة عملية الدفع المحاكية وتشغيلها:
+
+```sh
+hookd list
+hookd test --event push --payload fixtures/push-main.json --dry-run
+hookd test --event push --payload fixtures/push-main.json
+```
+
+يقوم الاختبار الحقيقي بطباعة الأمر المطابق، ورمز الخروج الخاص به ومدته، ومخرجاته المقطوعة:
+
+```text
+event: push
+repository: acme/storefront
+sender: mira
+matched 1 command(s):
+  [ok] deploy-main (exit 0, 6 ms)
+    stdout:
+      deploying refs/heads/main in acme/storefront for mira
+all commands succeeded
+```
+
+الآن جرب حمولة المشكلة. عدم اجتياز `--action opened`: يقرأ `hookd test` `action` من الحمولة JSON ويقوم بإنشاء الحدث المؤهل `issues.opened`.
+
+```sh
+hookd test --event issues --payload fixtures/issue-opened.json
+```
+
+`hookd test` متزامن ولا يفتح أبدًا مأخذ توصيل أو يتحقق من التوقيع أو يلمس قاعدة بيانات التسليم. إنها أسرع طريقة للتكرار على الأنماط ومرشحات `when`.
+
+## 4. ابدأ المستمع
+
+ابدأ `hookd serve` في المقدمة:
+
+```sh
+hookd serve
+```
+
+يقوم بتسجيل عنوان الخادم ونقاط نهاية الصحة والمقاييس الممكنة وكل أمر تم تحميله. في محطة أخرى، تحقق من الحيوية والاستعداد:
+
+```sh
+curl -i http://127.0.0.1:8787/healthz
+curl -i http://127.0.0.1:8787/readyz
+```
+
+كلاهما يجيب على `200` بجسم صغير JSON. اترك `hookd serve` قيد التشغيل.
+
+## 5. إرسال تسليم حقيقي
+
+لا يمكن لموفر خدمة الإنترنت الوصول إلى `127.0.0.1`. للتطوير المحلي، قم بكشف المنفذ `8787` باستخدام نفق (على سبيل المثال `ngrok http 8787`، أو عميل صغير، أو `gh webhook forward`) واستخدم عنوان URL الخاص بالنفق HTTPS.
+
+في مستودع GitHub الخاص بك، افتح **الإعدادات → Webhooks → إضافة webhook**:
+
+1. **عنوان URL للحمولة:** عنوان URL للنفق، على سبيل المثال `https://abc123.example.ngrok-free.app/`.
+2. **نوع المحتوى:** `application/json`.
+3. **سرية:** نفس قيمة `GITHUB_WEBHOOK_SECRET`.
+4. **ما هي الأحداث؟** اختر الأحداث الفردية (`Pushes` و`Issues`) أو "أرسل لي كل شيء".
+5. حفظ. GitHub يرسل `ping`؛ تم قبوله مع `202`، لكن لا يوجد أمر يطابق `ping` حتى الآن.
+
+قم بفتح أو إعادة فتح مشكلة في `acme/storefront`، أو دفع الالتزام إلى `main`. في محطة `hookd serve`، يجب أن ترى قبول التسليم، ثم نتيجة `triage-issue` أو `deploy-main`. HTTP `202` تعني *مخزنة وفي قائمة الانتظار*؛ تصل نتيجة الأمر بعد لحظة في السجل.
+
+> **لماذا قد لا يؤدي التسليم الحقيقي إلى أي شيء؟** يجب أن يتطابق اسم المستودع مع `acme/storefront` تمامًا (لا يهم حالة ASCII)، ويجب أن يتطابق الحدث والإجراء مع النمط، ويجب أن تكون كل ورقة `when` صحيحة. قم بتشغيل `hookd test --dry-run` بنفس الحمولة لرؤية المطابقة بشكل منفصل عن العرض. راجع [التشخيص واستكشاف الأخطاء وإصلاحها](/docs/diagnostics/).
+
+## 6. اجعله نشرًا حقيقيًا لـ GitOps
+
+كانت أوامر الصدى عبارة عن عجلات تدريب. استبدل `deploy-main` بـ `./scripts/deploy.sh` بحيث يؤدي الضغط إلى `main` إلى التحقق من الحالة المرغوبة لـ Git على المضيف - على سبيل المثال `git fetch --prune origin` و`git checkout --detach origin/main` - ثم إنشاء الخدمة أو ترحيلها أو إعادة تشغيلها. أبقِ النص خاملاً؛ النص الكامل موجود في [مثال واجهة المتجر الكاملة](/docs/recipes/#the-scripts).
+
+تعمل بقية الوثائق على تطوير هذا الإعداد الدقيق:
+
+- [تكوين HookD](/docs/configuration/) - تم شرح كل مستودع وخادم وإعدادات أوامر في السياق.
+- [الأحداث والمرشحات](/docs/events/) - الإصدارات الثابتة والعلامات وحزم الحاويات وأشجار `when` المتداخلة.
+- [الأوامر والحمولات](/docs/commands/) — نصوص برمجية حقيقية، ومتغيرات البيئة، والتزامن، والاسترداد المعلق.
+- [وكلاء الذكاء الاصطناعي من المشكلات وPRs](/docs/ai-agents/) - تنشيط تشغيل الذكاء الاصطناعي الجديد من أحداث المستودع دون حرق السياق في المنتصف.
+- [النشر باستخدام Podman Quadlets](/docs/quadlets/) — أعلن عن طرح الحاوية في وحدة systemd.
+- [مثال كامل لواجهة المتجر](/docs/recipes/) - التكوين النهائي والبرامج النصية والتركيبات في مكان واحد.
+- [التثبيت والتشغيل](/docs/installation/) - الأنظمة الأساسية والترقيات والخدمات.
+
+إذا كنت تفضل القراءة قبل البناء، فابدأ بـ [كيف يعمل HookD](/docs/concepts/).
+"###,
+        ),
+        page(
+            r###"installation"###,
+            r###"التثبيت والتشغيل"###,
+            r###"قم بتثبيت HookD على Linux أو macOS أو Windows بأمر واحد، أو ابدأ تشغيله كخدمة مضيفة، أو قم بالترقية في مكانه باستخدام ترقية hookd، أو قم بالإنشاء من المصدر."###,
+            r###"ابدأ هنا"###,
+            r###"## المتطلبات
+
+يأتي `hookd` كملف تنفيذي واحد مستقل بمساحة أقل من 5 ميجابايت. تغطي أصول الإصدار المعدة مسبقًا Linux (x64 وarm64 أو glibc أو static musl)، وmacOS (x64 وarm64)، وWindows (x64 وarm64). إنه يعمل على أجهزة معدنية مجردة، وأجهزة افتراضية، وأجهزة متطورة، وأجهزة كمبيوتر محمولة بدون وقت تشغيل، أو Node/Bun، أو Kubernetes؛ يتم دعم macOS بالأصول المعدة مسبقًا وإصدارات المصدر، ويظل Quadlets يعمل بنظام التشغيل Linux فقط.
+
+يحتاج تثبيت الإصدار إلى shell (`sh` أو PowerShell) و`curl`/`wget`، أو [mise](https://mise.jdx.dev/) على Linux، أو macOS، أو Windows. يحتاج البناء من المصدر إلى Blood 0.0.29 وClang 16+ و`make`. يستخدم تصدير `hookd upgrade` وOpenTelemetry برنامج النظام `curl`.
+
+| مكون | مطلوب ل |
+| --- | --- |
+| Linux، macOS، أو Windows (مُصمم مسبقًا) | تشغيل أوامر المستمع و shell. |
+| أدوات سطر أوامر macOS + Xcode | بناء HookD من المصدر على Apple silicon أو Intel. |
+| `sh` و`curl` أو `wget` | المثبت Linux وmacOS. |
+| بوويرشيل 5.1+ | المثبت Windows. |
+| [mise](https://mise.jdx.dev/) | مدير الأدوات الاختياري لأصول إصدار Linux وmacOS وWindows. |
+| Blood 0.0.29، كلانج 16+، `make` | بناء `hookd` من المصدر. |
+| Linux مع systemd الصحي + Podman | أوامر Quadlet فقط. |
+| `curl` | تصدير `hookd upgrade` وOpenTelemetry OTLP/HTTP. |
+| `cp` (Linux) | الحفاظ على البيانات التعريفية والتسميات القابلة للتنفيذ أثناء `hookd upgrade`. |
+| `sudo`، `doas`، أو `pkexec` (Linux، اختياري) | رفع بديل `hookd upgrade` المحمي. |
+| `jq` | الراحة في أمثلة الصدفة في هذه المستندات. |
+
+الملف القابل للتنفيذ مستقل بذاته عن الأدوات المضيفة التي يستدعيها بالفعل: الأصداف، `systemctl` لـ Quadlets، `curl` لـ `hookd upgrade` وOTLP القياس عن بعد، وعلى Linux `cp` بالإضافة إلى مساعد اختياري لتصعيد الامتيازات عندما يجب على `hookd upgrade` الاحتفاظ بالبيانات الوصفية أو استبدال ملف قابل للتنفيذ محمي. `hookd` يتحدث بشكل عادي HTTP؛ يتم توفير TLS بواسطة وكيل عكسي في الإنتاج.
+
+## التثبيت بأمر واحد
+
+يجلب كلا المثبتين **أحدث إصدار ثابت من GitHub** ويحسبان دليل التثبيت لكل مستخدم (`~/.local/bin` على Linux، `$HOME\.local\bin` على Windows). قم بتمرير `--version` / `-Version` أو `--dir` / `-InstallDir` (أو متغيرات البيئة المطابقة) لتجاوز الإصدار أو الدليل.
+
+### Linux و macOS
+
+```sh
+curl -fsSL __SITE_ORIGIN__/install.sh | sh
+```
+
+يكتشف البرنامج النصي Linux (x64 أوarm64 أو glibc أو musl) أو macOS (Intel أو Apple silicon)، ويقوم بتنزيل الأصل المطابق من أحدث إصدار، ويتحقق منه مقابل ملف `<asset>.sha256` الخاص بالإصدار، ويثبت `hookd` على `~/.local/bin/hookd` باستخدام الوضع `0755`. يقوم بطباعة الإصدار المثبت وتذكير إذا لم يكن `~/.local/bin` موجودًا على `PATH`. على macOS يقوم بتثبيت `hookd-macos-x64` أو `hookd-macos-arm64`؛ تظل أوامر Quadlet خاصة بنظام التشغيل Linux فقط.
+
+إذا لم يكن `~/.local/bin` موجودًا على `PATH`، فقم بإضافته إلى ملف تعريف Shell الخاص بك:
+
+```sh
+export PATH="$HOME/.local/bin:$PATH"
+```
+
+اختر دليلاً آخر أو قم بتثبيت إصدار (يتم تمرير الوسائط بعد `-s --` عند النقل إلى `sh`):
+
+```sh
+# Install to a custom directory
+curl -fsSL __SITE_ORIGIN__/install.sh | sh -s -- --dir "$HOME/bin"
+
+# Install a specific release
+curl -fsSL __SITE_ORIGIN__/install.sh | sh -s -- --version __HOOKD_VERSION__
+```
+
+تعمل نفس الخيارات كمتغيرات البيئة، وهو مناسب لـ CI:
+
+```sh
+curl -fsSL __SITE_ORIGIN__/install.sh | HOOKD_VERSION=__HOOKD_VERSION__ HOOKD_INSTALL_DIR="$HOME/bin" sh
+```
+
+لتثبيت `/usr/local/bin` على مستوى النظام (باستخدام sudo):
+
+```sh
+curl -fsSL __SITE_ORIGIN__/install.sh | sudo sh -s -- --dir /usr/local/bin
+```
+
+### Windows (باورشيل)
+
+قم بتشغيل هذا في PowerShell (Windows PowerShell 5.1 أو PowerShell 7+):
+
+```powershell
+irm __SITE_ORIGIN__/install.ps1 | iex
+```
+
+يحدد البرنامج النصي `hookd-windows-x64.exe` أو `hookd-windows-arm64.exe`، ويتحقق من المجموع الاختباري SHA-256، ويثبت `hookd.exe` على `$HOME\.local\bin`، ويضيف هذا الدليل إلى المستخدم الخاص بك `PATH`. افتح محطة جديدة بعد التثبيت حتى يظهر `PATH` المحدث.
+
+قم بتثبيت إصدار أو تخصيص التثبيت باستخدام متغيرات البيئة قبل السطر الواحد:
+
+```powershell
+$env:HOOKD_VERSION = "__HOOKD_VERSION__"
+$env:HOOKD_INSTALL_DIR = "$HOME\bin"
+irm __SITE_ORIGIN__/install.ps1 | iex
+```
+
+عند تشغيل البرنامج النصي من ملف، تكون المعلمات المكافئة هي `-Version`، و`-InstallDir`، و`-NoPathUpdate`:
+
+```powershell
+Invoke-WebRequest -UseBasicParsing -Uri __SITE_ORIGIN__/install.ps1 -OutFile install.ps1
+.\install.ps1 -Version __HOOKD_VERSION__ -InstallDir C:\Tools\hookd
+```
+
+### mise (mise في المكان)
+
+[mise](https://mise.jdx.dev/) هو مدير أدوات عبر الأنظمة الأساسية وخليفة لـ rtx (شعاره هو "mise en place"). تعمل أصول الإصدار HookD's Linux وmacOS وWindows GitHub مع الواجهة الخلفية `github:` المدمجة في mise:
+
+```sh
+mise use -g github:SansarWork/hookd@latest
+```
+
+يقوم `mise use -g` بكتابة الأداة إلى تكوين mise العالمي الخاص بك ويضع شريحة `hookd` على `PATH`. لتثبيت HookD لكل مشروع بدلاً من ذلك، قم بتشغيل `mise use github:SansarWork/hookd@__HOOKD_VERSION__` في دليل المشروع؛ الناتج `mise.toml` هو:
+
+```toml
+[tools]
+"github:SansarWork/hookd" = "__HOOKD_VERSION__"
+```
+
+أوامر مفيدة أخرى:
+
+```sh
+mise install                        # install tools declared in mise.toml
+mise ls github:SansarWork/hookd     # show the installed version and path
+mise upgrade github:SansarWork/hookd
+mise uninstall github:SansarWork/hookd
+```
+
+إذا كان `mise` جديدًا بالنسبة لك، فقم بتشغيل `mise activate` لـ Shell الخاص بك أو استخدم `mise x -- hookd ...` للأوامر لمرة واحدة. استخدم `mise ls-remote github:SansarWork/hookd` لسرد الإصدارات المنشورة. (قامت mise بإزالة الواجهة الخلفية القديمة `ubi:`؛ `github:` هي المكافئة المدعومة.)
+
+## المنصات المدعومة
+
+| منصة | وحدة المعالجة المركزية | الأصول | المثبت |
+| --- | --- | --- | --- |
+| Linux (جليبك) | x86_64 | `hookd-linux-x64` | `install.sh`، mise، أو `hookd upgrade` |
+| Linux (موصل، ثابت) | x86_64 | `hookd-linux-x64-musl` | `install.sh`، mise، أو `hookd upgrade` |
+| Linux (جليبك) | ذراع64 | `hookd-linux-arm64` | `install.sh`، mise، أو `hookd upgrade` |
+| Linux (موصل، ثابت) | ذراع64 | `hookd-linux-arm64-musl` | `install.sh`، mise، أو `hookd upgrade` |
+| macOS | x86_64 | `hookd-macos-x64` | `install.sh`، mise، أو `hookd upgrade` |
+| macOS | ذراع64 | `hookd-macos-arm64` | `install.sh`، mise، أو `hookd upgrade` |
+| Windows | x86_64 | `hookd-windows-x64.exe` | `install.ps1`، mise، أو `hookd upgrade` |
+| Windows | ذراع64 | `hookd-windows-arm64.exe` | `install.ps1`، mise، أو `hookd upgrade` |
+
+تغطي أصول الإصدار المعدة مسبقًا Linux وmacOS وWindows. macOS يدعم أوامر المستمع و shell ولكن ليس Quadlets؛ ويمكن أيضًا إنشاؤه محليًا على Apple silicon أو Intel بعد تثبيت Xcode Command Line Tools وBlood 0.0.29 وClang 16+. `hookd upgrade` يحدد `hookd-macos-x64` أو `hookd-macos-arm64` على macOS؛ تقوم الأنظمة الأساسية غير المدعومة فقط بالإبلاغ عن `HOOKD-UPG001`.
+
+## التنزيل اليدوي والتحقق من المجموع الاختباري
+
+يتم نشر كل أصل في `https://github.com/SansarWork/hookd/releases/latest/download/<asset>` مع ملف `<asset>.sha256` المطابق وملف `SHA256SUMS.txt` المدمج. على سبيل المثال، على Linux x64:
+
+```sh
+curl -fsSL -O https://github.com/SansarWork/hookd/releases/latest/download/hookd-linux-x64
+curl -fsSL -O https://github.com/SansarWork/hookd/releases/latest/download/hookd-linux-x64.sha256
+sha256sum -c hookd-linux-x64.sha256
+install -m 0755 hookd-linux-x64 ~/.local/bin/hookd
+```
+
+في macOS، استخدم `hookd-macos-x64` أو `hookd-macos-arm64` وتحقق منها باستخدام `shasum -a 256` مقابل ملف `.sha256` المطابق. في Windows، استخدم `Get-FileHash .\hookd-windows-x64.exe -Algorithm SHA256` وقارنه بالملف `.sha256`. يقوم كلا المثبتين من سطر واحد بإجراء هذا التحقق تلقائيًا.
+
+## الترقية في المكان
+
+يستبدل `hookd upgrade` الملف القابل للتنفيذ قيد التشغيل بأحدث أصول إصدار GitHub للنظام الأساسي الحالي:
+
+```sh
+hookd upgrade
+```
+
+ماذا يحدث:
+
+1. يكتشف `hookd` النظام الأساسي، وفي Linux، ما إذا كان الثنائي الجاري تشغيله هو glibc أو static musl من مترجم ELF الخاص به. فهو يحدد أصل إصدار Linux أو macOS (`hookd-macos-x64` أو `hookd-macos-arm64`) أو Windows.
+2. يقوم بتنزيل `<asset>.sha256` المطابق من أحدث إصدار `SansarWork/hookd` ويقارنه مع الملف القابل للتنفيذ قيد التشغيل SHA-256. إذا كانت متطابقة، فإنه يطبع أن HookD محدث بالفعل ويخرج من `0` دون تنزيل الملف الثنائي.
+3. وإلا فإنه يقوم بتنزيل أحدث الأصول، ويتحقق من SHA-256 الخاص به مقابل المجموع الاختباري المنشور، ويستبدل المسار الحقيقي القابل للتنفيذ تلقائيًا. يتم الاحتفاظ بالارتباطات الرمزية إلى HookD (يتم استبدال الهدف، وليس الرابط)، ويتم الاحتفاظ ببتات الأذونات الحالية القابلة للتنفيذ، والملكية، والطوابع الزمنية، والسمات الموسعة (بما في ذلك سياقات SELinux وإمكانيات الملف). في Linux، يحمل `cp --attributes-only --preserve=all` تلك التسميات والبيانات الوصفية إلى الاستبدال المرحلي.
+4. في Linux، إذا كان استبدال الملف القابل للتنفيذ يتطلب امتيازات المسؤول، فإن HookD يقوم بمرحلة التنزيل الذي تم التحقق منه ويطلب التصعيد من خلال `sudo` أو `doas` أو `pkexec`، ثم يعيد محاولة التثبيت هناك. يؤدي التصعيد الفاشل أو غير المتوفر إلى ترك الملف القابل للتنفيذ الحالي دون تغيير.
+5. بعد الاستبدال الناجح، إذا تمت الإشارة إلى المسار القابل للتنفيذ المحدث بواسطة خدمة مضيفة موجودة، فإن HookD يعيد تشغيل تلك الخدمة في سياقها الأصلي: مستخدم systemd المطابق أو وحدة النظام، أو مجال `gui` أو `system`، أو خدمة Windows. إعادة تشغيل خدمات مساحة المستخدم بدون رفع؛ تعمل خدمات النظام مباشرة عندما تكون جذرًا بالفعل، وتستخدم `sudo -n` بدون كلمة مرور عندما تكون متاحة، وتشرح بخلاف ذلك سبب الحاجة إلى امتيازات المسؤول قبل طلب الترقية من خلال تفويض المسؤول `sudo`، أو `doas`، أو `pkexec`، أو macOS، أو Windows UAC. لا تتم إعادة تشغيل أي خدمة عندما يكون HookD محدثًا بالفعل أو عندما تفشل الترقية. تقارير فشل إعادة التشغيل `HOOKD-UPG005` بعد تحديث الملف الثنائي.
+6. يؤدي فشل التنزيل أو عدم تطابق المجموع الاختباري إلى ترك الملف القابل للتنفيذ الحالي دون تغيير. أخطاء طباعة تشخيص `HOOKD-UPG*` والخروج من `1`؛ الخيارات أو الوسائط غير الصالحة تخرج من `2`.
+
+لا يأخذ `hookd upgrade` أي خيارات أو وسائط (استخدم `-h` للمساعدة) ويحتاج إلى `curl` على `PATH`. بعد الاستبدال الناجح، يقوم تلقائيًا باكتشاف الخدمة المضيفة المطابقة وإعادة تشغيلها؛ في حالة عدم وجود خدمة تشير إلى الملف القابل للتنفيذ المحدث، قم بتشغيل الخدمة أو إعادة تشغيلها يدويًا، على سبيل المثال `systemctl --user restart hookd`.
+
+تعمل قاعدة التحديث الذاتي التي كتبها `hookd init` على تشغيل `hookd upgrade` بشكل عادي عند نشر إصدار لـ `"[github]:SansarWork/hookd"`. يستخدم `ps:` على Windows عندما يكون PowerShell متاحًا، و`cmd:` على Windows بخلاف ذلك، و`sh:` في أي مكان آخر؛ تتم إعادة تشغيل الخدمة داخل `hookd upgrade` نفسها. إذا قمت بالتثبيت مع mise، فإن `mise upgrade github:SansarWork/hookd` متاح أيضًا. تقرير الأنظمة الأساسية غير المدعومة `HOOKD-UPG001`؛ لدى Linux وmacOS وWindows أصول إصدار.
+
+## البناء من المصدر
+
+من الدليل المصدر HookD:
+
+```sh
+make check
+make lint
+make test
+make build
+```
+
+يقوم Makefile وCI بإعادة إنشاء `version.blood` من `package.blood` قبل تشغيل Blood، لذلك يتم إنشاء `version.blood` وعدم الالتزام به. إذا قمت باستدعاء Blood مباشرةً، فقم بتشغيل `sh scripts/sync-version.sh` أولاً. يقوم `--opt z` بتحسين حجم التعليمات البرمجية، ويقوم `--strip-blame` بإزالة موقع المصدر وجداول اللوم من الإصدار القابل للتنفيذ؛ يقوم `make build` بتشغيل `blood build hookd.main` بكلا العلمين. قم بتثبيت النتيجة أينما يتوقعها مدير الخدمة الخاص بك:
+
+```sh
+install -m 0755 hookd ~/.local/bin/hookd
+hookd --version
+```
+
+على macOS (Apple silicon أو Intel)، قم بتثبيت Xcode Command Line Tools، وBlood 0.0.29، وClang 16+، ثم قم بتشغيل نفس أوامر البناء. لتجميع ثنائي Intel من Apple silicon، قم بتشغيل `sh scripts/sync-version.sh` أولاً ثم `blood build hookd.main --target macos-x64 --release --opt z --strip-blame -o hookd-macos-x64`.
+
+تأتي التبعيات من حزم الطرف الأول لـ Blood: `http`، و`yaml`، و`otel`، و`otel.http`، و`bsqlite`.
+
+## اكتشاف التكوين
+
+تقوم معظم الأوامر بحل ملف تكوين واحد بهذا الترتيب:
+
+1. `--config PATH` (أو `-c PATH`)،
+2. متغير البيئة `HOOKD_CONFIG`،
+3. `./hookd.yaml` إذا كان موجودا،
+4. `$HOME/.config/hookd.yaml` إذا كان موجودا،
+5. `/etc/hookd/hookd.yaml` إذا كان موجودا،
+6. وإلا فإن `./hookd.yaml` (وبالتالي فإن `init` لديه هدف افتراضي).
+
+توجد قاعدة بيانات التسليم دائمًا **بجانب ملف التكوين المحدد**:
+
+| مسار التكوين | سجل التسليم SQLite |
+| --- | --- |
+| `./hookd.yaml` | `./hookd.deliveries.sqlite3` |
+| `$HOME/.config/hookd.yaml` | `$HOME/.config/hookd.deliveries.sqlite3` |
+| `/etc/hookd/hookd.yaml` | `/etc/hookd/hookd.deliveries.sqlite3` |
+
+تقوم قاعدة البيانات بتخزين مطالبات إلغاء البيانات المكررة، والتخزين المؤقت المعلق، واللقطات الاختيارية. يقوم `hookd list` بطباعة التكوين ومسار قاعدة البيانات الذي تم اختياره.
+
+## أوامرك الأولى
+
+```sh
+hookd init
+```
+
+يكتب `hookd init` `hookd.yaml` المشروح بالكامل والذي يعرض مجموعة الميزات بأكملها، بما في ذلك قاعدة التحديث الذاتي النشطة لـ `"[github]:SansarWork/hookd"`؛ يتم تضمين الإدخالات الاختيارية كتعليقات. تحدد قاعدة التحديث الذاتي غلاف المضيف (`ps:` أو `cmd:` على Windows، `sh:` في أي مكان آخر) وتقوم بتشغيل `hookd upgrade` العادي؛ تتم إعادة تشغيل الخدمة داخل `hookd upgrade` عندما يتطابق الملف القابل للتنفيذ المستبدل مع خدمة مضيفة موجودة.
+
+يقوم `hookd init -s` / `--start[=METHOD]` أيضًا بتثبيت وتشغيل (أو إعادة تشغيل) HookD كخدمة مضيفة باستخدام التكوين المطلق الذي تم حله والمسارات القابلة للتنفيذ: `systemd-user` أو `systemd-system` على Linux أو `launchd-user` أو `launchd-system` على macOS، أو `windows-service` لقائمة موجودة خدمة Windows. بدون `=METHOD`، يستخدم HookD الآلية الوحيدة المتاحة، ويبلغ `HOOKD-SVC001` في حالة عدم توفر أي منها، ويتطلب طريقة (`HOOKD-CLI001`) عند توفر العديد منها. يشرح التثبيت على مستوى النظام الملفات والأوامر المميزة ويطلب موافقة `[y/N]` قبل التصعيد؛ رفض أو عدم وجود مساعد التصعيد يخرج مع `HOOKD-SVC003`، وتقرير فشل المدير `HOOKD-SVC002`. باستخدام `--start`، تستخدم قاعدة التحديث الذاتي المسار القابل للتنفيذ المطلق ويتم التعليق على `secret_env` لأن الخدمات المضيفة لا ترث بيئة shell التي يتم استدعاءها.
+
+قم بتمرير مسار للكتابة في مكان آخر، أو `-f` / `--force` للكتابة فوق تعريف ملف أو خدمة موجود. بدون `--force`، يفشل هدف التكوين الموجود مع `HOOKD-IO003`. راجع [مرجع CLI](/docs/cli/#hookd-init) للتعرف على السلوك الكامل لكل طريقة.
+
+ثم استخدم حلقة التحقق من الصحة:
+
+```sh
+hookd check
+hookd list
+hookd test --event issues.opened --repository acme/storefront --dry-run
+```
+
+- يقوم `check` بتوزيع والتحقق من صحة YAML وأشكال الأوامر ودعم المضيف للأصداف وصحة systemd لأي أمر Quadlet.
+- يقوم `list` بإجراء نفس التحقق من الصحة وطباعة إعدادات الخادم، ومسار سجل التسليم، والمصدر السري (ليس القيمة السرية أبدًا)، وكل أمر بأحداثه.
+- يقوم `test` بتشغيل الأوامر المطابقة بشكل متزامن لحدث تمت محاكاته، بدون HTTP أو التوقيعات أو إلغاء البيانات المكررة أو قاعدة البيانات.
+
+للتشغيل الأول الموجه، استخدم [البدء السريع](/docs/quickstart/).
+
+## خريطة الأوامر
+
+| الأمر | الغرض |
+| --- | --- |
+| `serve` | استمع إلى خطافات الويب للموفر، واقبل عمليات التسليم وتخزينها مؤقتًا، وقم بتنفيذ أوامر المطابقة بشكل غير متزامن، وأعد التحميل على `SIGHUP`، واستنزف `SIGINT`/`SIGTERM`. |
+| `test` | محاكاة حدث واحد محليًا وتشغيل الأوامر المطابقة له بشكل متزامن. |
+| `deliveries` | قم بإدراج عمليات التسليم التي تم التقاطها من سجل SQLite، الأحدث أولاً، ويتم تصفيتها اختياريًا حسب الحالة. |
+| `replay` | أعد تشغيل التسليم الملتقط بشكل متزامن مع التكوين الحالي. |
+| `list` | إظهار التكوين الذي تم حله وإعدادات الخادم والمصدر السري والأوامر. |
+| `check` | التحقق من صحة التكوين والبيئة المضيفة؛ الخروج غير الصفر على الأخطاء. |
+| `init [PATH]` | اكتب تكوين المثال المشروح، بما في ذلك قاعدة التحديث الذاتي المصممة خصيصًا للمضيف؛ يقوم `-s`/`--start[=METHOD]` أيضًا بتثبيت خدمة مضيفة وبدء تشغيلها أو إعادة تشغيلها. |
+| `completions <shell>` | قم بطباعة نص إكمال bash أو zsh أو Fish. |
+| `upgrade` | تحقق من الملف القابل للتنفيذ قيد التشغيل واستبدله بأحدث أصول إصدار GitHub، مع الاحتفاظ ببيانات التعريف، وتصعيد الامتيازات عند الحاجة، وإعادة تشغيل خدمة مضيفة مطابقة. |
+
+الخيارات العامة هي `-c, --config PATH`، و`-h, --help`، و`-v, --version`. لا توجد أسماء مستعارة ولا توجد أوامر فرعية منفصلة لـ `help` أو `version`. يقبل كل أمر فرعي أيضًا `-h` / `--help`.
+
+## استكمالات القشرة
+
+تغطي عمليات الإكمال الأوامر الفرعية (بما في ذلك `upgrade` و`init --start`)، والخيارات، ومسارات الملفات، وقيم الموفر/الحالة، وأسماء الأحداث الشائعة، وطرق بدء الخدمة.
+
+```sh
+# bash — current shell, or install for future shells
+source <(hookd completions bash)
+hookd completions bash > ~/.local/share/bash-completion/completions/hookd
+
+# zsh — put the file in a directory on $fpath, then restart zsh
+hookd completions zsh > "${fpath[1]}/_hookd"
+
+# fish
+hookd completions fish | source
+hookd completions fish > ~/.config/fish/completions/hookd.fish
+```
+
+تقوم وسيطة Shell غير المدعومة أو المفقودة بطباعة تشخيص `HOOKD-CLI*` وتخرج من الصفر.
+
+## تشغيله كخدمة
+
+للحصول على عرض توضيحي للكمبيوتر المحمول، يكفي وجود `hookd serve` في المحطة الطرفية. للحصول على نشر حقيقي خلف وكيل عكسي، قم بتشغيل HookD كخدمة مضيفة، واحتفظ بها في وضع الاسترجاع، وقم بتخزين سر خطاف الويب في ملف بيئة، واتبع [النشر خلف وكيل عكسي](/docs/deployment/). بالنسبة لمضيف جديد، يمكن لـ `hookd init --start[=METHOD]` إنشاء التكوين وتثبيت/بدء مستخدم systemd أو وحدة النظام على Linux، أو تشغيل الخدمة على macOS، أو إعادة تشغيل خدمة Windows موجودة؛ توجد وحدة systemd اليدوية وملاحظات تقوية الخدمة في دليل النشر. تحتاج أوامر Podman Quadlet إلى اهتمام خاص: يختار HookD `systemctl --user` للمستخدمين غير الجذر ومدير النظام للجذر، لذلك يجب أن يتفق حساب الخدمة وإعدادات Quadlet.
+"###,
+        ),
+        page(
+            r###"concepts"###,
+            r###"كيف يعمل HookD"###,
+            r###"فهم HookD باعتباره GitOps معدنيًا مجردًا: دورة حياة التسليم، ونموذج 202-ثم التشغيل، والطبقات المطابقة، والحدود التي يحافظ عليها HookD عمدًا."###,
+            r###"ابدأ هنا"###,
+            r###"## GitOps بدون الكتلة
+
+HookD هو برنامج عداء يحركه الحدث ويجعل GitOps يعمل على جهاز عادي. Git هو مصدر الحقيقة؛ يتحقق البرنامج النصي للنشر من الالتزام المطلوب أو يعلن Quadlet عن الحاوية، ويتأكد HookD من تشغيل العمل بأمان. لا يوجد مستوى تحكم Kubernetes لتثبيته ولا يوجد مُصالح استقصاء:
+
+- **توجد الحالة التعريفية في Git.** ضع `hookd.yaml` والبرامج النصية و`quadlets/*.container` في المستودع.
+- **أحداث Git هي المشغل.** خطاف ويب للدفع أو التحرير أو وضع علامة أو حزمة موقعة من GitHub أو GitLab أو Gitea أو Bitbucket أو مرسل عام يبدأ الأمر المطابق.
+- ** يطبق الأمر الحالة المطلوبة. ** عادةً ما يقوم برنامج نصي صغير غير فعال بتشغيل `git fetch` و`git checkout`، ثم يقوم بإنشاء خدمة systemd أو ترحيلها أو إعادة تشغيلها؛ أو يقوم Quadlet بكتابة الوحدة وإعادة تشغيل Podman من خلال systemd.
+- **HookD يحرس المسار.** فهو يتحقق من SQLite، ويزيل التكرارات، ويخزن مؤقتًا، ويجري تسلسلًا لعمليات النشر ذات الصلة، ويحدد المهلات، ويجعل حالات الفشل مرئية. يقوم ملف واحد قابل للتنفيذ يقل حجمه عن 5 ميغابايت بتنفيذ كل ذلك على الأجهزة المعدنية أو الأجهزة الافتراضية أو الصناديق الطرفية أو أجهزة الكمبيوتر المحمولة.
+
+## دورة حياة التسليم
+
+يأخذ كل تسليم عبر الويب نفس المسار، سواء كان ذلك من GitHub، أو GitLab، أو Gitea، أو Bitbucket، أو مرسل مخصص:
+
+```text
+POST / (server.path)
+  │
+  ├─ 1. Detect provider         auto-detect headers, or server.provider forces one
+  ├─ 2. Require event header    missing name → 400
+  ├─ 3. Verify signature/token  over the raw body, constant time → 401 on failure
+  ├─ 4. Read event fields       event_name, action, repository, sender, ref
+  ├─ 5. Claim delivery id       deduplicate in SQLite (when provider id is present)
+  ├─ 6. Spool pending delivery  same SQLite transaction as the claim
+  ├─ 7. Reply 202 Accepted      {"ok":true,"accepted":true,...}
+  │
+  └─ 8. Background workers
+        match repository scope → event pattern → when conditions
+        run matching commands in order (or the Quadlet actions)
+        update capture status, logs, metrics, traces
+```
+
+تحدث الخطوات من 1 إلى 7 أثناء قبول الطلب، بحيث يحصل مقدم الخدمة على إجابة سريعة. الخطوة 8 غير متزامنة. يؤكد `202` أنه تم تخزين تسليم تم التحقق منه وغير مكرر؛ لا يقول أن الأمر نجح. تظهر نتائج الأوامر في السجلات والتتبعات وحالة الالتقاط (عند تمكينها).
+
+> **عمليات التسليم المكررة** توقف عند الخطوة 5 وأجب على `200` بـ `"accepted":false,"duplicate":true`. لا توجد أوامر في قائمة الانتظار. لا يمكن إلغاء تكرار التسليم بدون معرف تسليم الموفر ويتم تخزينه مؤقتًا دائمًا.
+
+## قطع التسليم
+
+يقوم HookD بتحويل كل طلب إلى حقول تمت تسويتها:
+
+| الميدان | المصدر | مرت على الأوامر كما |
+| --- | --- | --- |
+| اسم الحدث | رأس الموفر (أو الحمولة لـ GitLab/عام) | `HOOKD_EVENT_NAME` |
+| العمل | الحمولة `action`، أو مفتاح الحدث Bitbucket، أو GitLab `object_attributes.action` | `HOOKD_ACTION` |
+| حدث مؤهل | `event` أو `event.action` | `HOOKD_EVENT` |
+| مستودع | الاسم الكامل الخاص بالموفر، مثل `acme/storefront` | `HOOKD_REPOSITORY` |
+| المرسل | تسجيل دخول الموفر/اسم المستخدم/الاسم المستعار | `HOOKD_SENDER` |
+| المرجع | الحمولة `ref`، عند وجودها | `HOOKD_REF` |
+| معرف التسليم | رأس التسليم الخاص بالموفر، عند وجوده | `HOOKD_DELIVERY` |
+| الحمولة الخام | هيئة الطلب | المسار في `HOOKD_PAYLOAD_PATH` |
+
+توقعات الحمولة صغيرة عمدا. أي شيء آخر تحتاجه موجود في ملف JSON الخام؛ اقرأها باستخدام `jq` أو برنامج نصي باللغة التي تختارها. يسرد [الموفرون والأمان](/docs/providers/) الرؤوس الدقيقة ومسارات JSON لكل موفر.
+
+## تتم المطابقة في ثلاث طبقات
+
+لكي يتم التسليم لتشغيل أمر، يجب أن توافق جميع الطبقات الثلاث:
+
+1. **نطاق المستودع.** يجب أن يتطابق مفتاح المستوى الأعلى في `hookd.yaml` مع `HOOKD_REPOSITORY`. النطاقات مؤهلة بالكامل (`acme/storefront`)، وهي غير حساسة لحالة الأحرف في ASCII، وقد تحتوي على أحرف بدل `*`، وقد تكون مسبوقة بموفر (`"[gitlab]:group/project"`). عمليات التسليم بدون حقل مستودع لا تتطابق مع أي شيء.
+2. **نمط الحدث.** يجب أن يتطابق `event` أو `events` للأمر مع الحدث المؤهل (`push`، `issues.opened`، `release.published`، `package.published`، وما إلى ذلك). تدعم الأنماط اسم الحدث والإجراء وأحرف البدل: `issues` و`issues.opened` و`issues.*` و`*.opened` و`*`.
+3. **شروط الحمولة.** تقارن شجرة `when` حقول JSON بالكميات القياسية أو القوائم أو أنماط أحرف البدل، ويمكنها دمج الشروط مع `and` و`or` و`xor` و`not`. الحقول المفقودة والقيم غير العددية تجعل الورقة خاطئة. شرط مثل `release.prerelease: false` يعني أن الحقل موجود وهو `false`.
+
+يتم تشغيل أوامر المطابقة بترتيب التكوين: أقسام المستودع بترتيب الملفات، والأوامر داخل القسم بترتيب القائمة، والأوامر ضمن التسليم المطابق بالتسلسل. لا يؤدي الأمر الفاشل إلى تخطي الأوامر اللاحقة في نفس التسليم.
+
+## قبول، تذكر، تشغيل
+
+الضمانات التشغيلية قصيرة بما يكفي لتضعها في ذهنك:
+
+- **تم التحقق أولاً.** عند تكوين سر، يتم التحقق من التوقيع أو الرمز المميز على النص الأولي قبل تحليل JSON وقبل كتابة أي أمر في قاعدة البيانات. الفشل هو `401` بدون أي آثار جانبية.
+- **متين قبل قبوله.** يتم تخزين التسليم المقبول في التخزين المؤقت المعلق SQLite قبل إرسال `202`. توجد نفس قاعدة البيانات بجانب ملف التكوين.
+- **مرة واحدة على الأكثر لكل معرف تسليم.** تتم المطالبة بمعرفات تسليم الموفر تلقائيًا لمدة 30 يومًا. يتم الإقرار بعمليات إعادة التسليم ولكن لا يتم تشغيلها مرة أخرى. غياب معرف التسليم يعني عدم إلغاء البيانات المكررة.
+- **أوامر غير متزامنة.** يقوم ما يصل إلى `server.workers` من العاملين في الخلفية بتنفيذ عمليات التسليم بشكل متزامن. الأوامر ضمن تسليم واحد متسلسلة. يقوم الحقل `concurrency` بإجراء تسلسل للأوامر التي تشترك في مجموعة مسماة عبر عمليات التسليم والمستودعات.
+- **الاسترداد عمدًا.** يظل العمل المقبول الذي لم يبدأ عندما تتوقف العملية معلقًا. في البداية التالية، يتبع كل أمر مطابق `pending_strategy` الفعال: `skip` (الافتراضي) يسجله ويتجاهله؛ `run` ينفذها. يمكن لـ `run` تكرار أمر تم تشغيله بالفعل إذا تعطلت العملية السابقة في منتصف التسليم، لذا اكتب نصوصًا برمجية غير فعالة.
+- **يمكن ملاحظتها افتراضيًا.** يتم تمكين تحقيقات الصحة افتراضيًا، وتنتقل السجلات إلى stderr، ويتم تشغيل تصدير OTLP فقط عند تعيين متغيرات `OTEL_*`، ويتم الاشتراك في مقاييس Prometheus والالتقاط/إعادة التشغيل.
+- ** مستمع HTTP عادي. ** HookD لا ينهي TLS. قم بربطه بالاسترجاع ووضع Caddy أو nginx أو وكيل TLS آخر في المقدمة.
+
+## أحد الأمثلة الجارية: `acme/storefront`
+
+يمتد كل دليل في هذه الوثائق إلى نفس المستودع:
+
+| حدث | القاعدة | ماذا يفعل |
+| --- | --- | --- |
+| `push` مع `ref: refs/heads/main` | `deploy-main` | يتم تشغيل `./scripts/deploy.sh` ضمن مجموعة التزامن `storefront-deploy`. |
+| `issues.opened`, `issues.reopened` | `triage-issue` | يمرر `$HOOKD_PAYLOAD_PATH` إلى `./scripts/triage-issue.sh`. |
+| `release.published` مع `release.draft: false` و`release.prerelease: false` | `release-stable` | يعمل `./scripts/notify-release.sh`. |
+| `package.published` أو `registry_package.published` مع نوع حزمة الحاوية | `roll-out-container` | يكتب `quadlets/storefront.container`، ويعيد تحميل systemd، ويعيد تشغيل خدمة `storefront`. |
+
+هذا التمرين واقعي عن قصد: فهو يجمع بين مرشح الحمولة، وقائمة لكل حدث، وحالة حزمة الحاوية، وقفل مشترك بين أمرين، وQuadlet. يتم تقديم كل ميزة حيث تلبي حاجة حقيقية، ثم يتم جمعها في [مثال كامل لواجهة المتجر](/docs/recipes/).
+
+## ما وراء GitOps: وكلاء الذكاء الاصطناعي الموجهون بالحدث
+
+تعد دورة حياة التسليم نفسها مناسبة جدًا لوكلاء الذكاء الاصطناعي الذين يتفاعلون مع المشكلات ويسحبون الطلبات وطلبات الدمج والمراجعات والتعليقات. يعالج HookD عمليات الانتظار والتحقق وإلغاء البيانات المكررة والتصفية وقائمة الانتظار والقفل دون استدعاء نموذج؛ يقوم أمر المطابقة بعد ذلك بتشغيل عملية ذكاء اصطناعي جديدة بدون رأس مع حمولة الحدث والخروج الذي يحتاجه فقط. تظل طبقة التوجيه حتمية وخالية من الرموز المميزة، ولا توجد محادثة طويلة الأمد تحمل سياقًا بين الأحداث. راجع [وكلاء الذكاء الاصطناعي من المشكلات وPRs](/docs/ai-agents/) للحصول على المشغلات ومثال التكوين وبناء المطالبة وحواجز الحماية.
+
+## ما HookD ليس كذلك
+
+HookD هو مشغل خطاف ويب صغير ومحلي ويمكن الاعتماد عليه. إنه ** ليس ** نظام CI عام، أو محرك سير عمل DAG، أو منتج SaaS متعدد المستأجرين، أو مدير أسرار. لا توجد لغة تعبير في `when`: الشروط تقارن حقول الحمولة ولا شيء آخر. بالنسبة لأي شيء معقد، ضع المنطق في برنامج نصي، واجعله غير فعال، ودع HookD يتعامل مع التحقق والمتانة والمطابقة والتزامن والملاحظة.
+
+بالنسبة لـ GitOps، فهذا يعني أن HookD ليس وحدة تحكم Kubernetes ولا يقوم باستقصاء الانجراف: فهو يتفاعل مع أحداث Git الموقعة، ويقوم بتشغيل الخروج التعريفي أو طرح Quadlet، ويسجل ما حدث. القيود هي الميزات. يتم عرض تكوين HookD على شاشة واحدة، ويمكن التفكير في التسليم من سجل SQLite، ويمكن إعادة إنتاج الفشل باستخدام `hookd test` أو `hookd replay`.
+
+## الخطوات التالية
+
+- اتبع [البدء السريع](/docs/quickstart/) لبناء المستمع الأول.
+- اقرأ [تكوين HookD](/docs/configuration/) للتعرف على ملف التكوين بعمق.
+- احتفظ بـ [Operations](/docs/operations/) بالقرب منك عند تجاوز الاختبار المحلي.
+"###,
+        ),
+        page(
+            r###"configuration"###,
+            r###"تكوين HookD"###,
+            r###"تعرف على شكل hookd.yaml للأنظمة المعدنية العارية GitOps، وكيفية توافق نطاقات وأوامر المستودع معًا، وكيف يكتشف التحقق من الصحة الأخطاء مبكرًا."###,
+            r###"أدلة"###,
+            r###"## سياسة GitOps في ملف YAML واحد
+
+`hookd.yaml` هو النصف التعريفي لإعداد GitOps المعدني العاري. قم بتنفيذها بجانب البرامج النصية ووحدات Quadlet: فهي تقول **أين يستمع HookD**، و**أي أحداث المستودع مهمة**، و**ما يجب تشغيله** عند وصولها. يقوم أمر النشر النموذجي بعد ذلك بتطبيق بقية الحالة المطلوبة من Git باستخدام برنامج نصي صغير غير فعال.
+
+يحتوي الملف على وظيفتين، تم تعيينهما لنوعين من مفاتيح المستوى الأعلى:
+
+- `server:` عبارة عن تعيين واحد لإعدادات المستمع والسر والتنفيذ وإمكانية المراقبة.
+- كل مفتاح آخر ذو مستوى أعلى هو **نطاق مستودع** قيمته عبارة عن قائمة من الأوامر.
+
+هذا هو الشكل كله. يتم رفض المفاتيح غير المعروفة باستخدام `HOOKD-CFG002`، وتقترح تلميحات الأخطاء المطبعية أقرب مفتاح صالح.
+
+يبدأ أصغر تكوين مفيد لواجهة المتجر مثل [البدء السريع](/docs/quickstart/):
+
+```yaml
+server:
+  host: 127.0.0.1
+  port: 8787
+  path: /
+  secret_env: GITHUB_WEBHOOK_SECRET
+  cwd: .
+  timeout_secs: 300
+
+acme/storefront:
+  - name: deploy-main
+    event: push
+    when:
+      ref: refs/heads/main
+    concurrency: storefront-deploy
+    sh: ./scripts/deploy.sh
+```
+
+## كتلة `server`
+
+تحتوي إعدادات الخادم على إعدادات افتراضية معقولة، لذا اكتب فقط ما تريد تغييره. يوجد جدول الحقول الكامل في [مرجع التكوين](/docs/configuration-reference/#server-fields)؛ هذه هي المجموعات التي ستصل إليها أولاً.
+
+**المستمع.** يتم ضبط `host` على `127.0.0.1` و`port` على `8787`. احتفظ بالمضيف في وضع الاسترجاع ما لم يقوم الوكيل الموجود على نفس المضيف بإعادة توجيهه إليه. `path` الافتراضي هو `/`؛ `/hooks` و`/hooks/` هما نفس المسار، كما أن الشرطة المائلة اللاحقة على الجذر اختيارية.
+
+**المزود والسر.** يكتشف `provider: auto` (الافتراضي) الموفر من الرؤوس. قم بتعيين `github` أو `gitea` أو `gitlab` أو `bitbucket` أو `generic` لفرض ملف تعريف واحد. ضع السر المشترك في `secret_env: GITHUB_WEBHOOK_SECRET` (أو `secret: "literal"` للاختبار فقط). المفتاحان متنافيان، ويتوقف المتغير السري المفقود أو الفارغ عن بدء التشغيل باستخدام `HOOKD-CFG009`.
+
+**التنفيذ الافتراضي.** `cwd` هو دليل العمل للأوامر التي لا تحدد أوامرها الخاصة؛ يحتفظ `cwd` الفارغ بالدليل الذي بدأ منه `hookd`. `cwd: .` مرتبط بنفس دليل العملية. `timeout_secs` الافتراضي هو `0` (بدون مهلة) عالميًا؛ تقوم البداية السريعة بتعيين `300` بحيث لا يمكن تشغيل النشر المعلق إلى الأبد. يمكن تجاوز كلاهما لكل أمر.
+
+**السعة وإيقاف التشغيل.** `workers` افتراضيًا يصل إلى 8 عمال في الخلفية (محددون بحد المضيف). يضيف `queue_depth` (64) فتحات قبول HTTP إلى ما هو أبعد من العمال؛ الطلبات الزائدة تحصل على `503` مع `Retry-After: <retry_after_secs>` (`1` الافتراضي). حدود `drain_secs` (30) تفتح استنزاف اتصال HTTP عند إيقاف التشغيل. `max_body_bytes` الافتراضي هو 10 MiB.
+
+**الاسترداد والالتقاط.** `pending_strategy` الافتراضي هو `skip` لعمليات التسليم المقبولة التي لم تبدأ قبل إعادة التشغيل. `capture.enabled` معطل بشكل افتراضي؛ تمكينه من حفظ الحمولات الكاملة لـ `hookd deliveries` و`hookd replay`، مع ضبط الاحتفاظ بواسطة `capture.retention` (ISO 8601، `P2W` الافتراضي).
+
+**المسابير والمقاييس والسجلات.** يتم تمكين `health` افتراضيًا في `/healthz` و`/readyz`؛ اضبط `health.enabled: false` لتسجيل عدم وجود مسارات صحية. تم تمكين `metrics`: قم بتعيين `metrics: { enabled: true, endpoint: /metrics }` لإضافة نقطة نهاية كشط Prometheus. `log_format` هو `text` بشكل افتراضي؛ قم بتعيين `json` لكائن JSON واحد لكل سطر على stderr (يتم أيضًا قبول مفتاح `log_format` عالي المستوى و`serve --log-format`).
+
+تبدو كتلة الخادم ذات الشكل الإنتاجي لمضيف واجهة المتجر كما يلي:
+
+```yaml
+server:
+  host: 127.0.0.1
+  port: 8787
+  provider: auto
+  log_format: json
+  secret_env: GITHUB_WEBHOOK_SECRET
+  cwd: /srv/storefront
+  timeout_secs: 300
+  workers: 4
+  queue_depth: 64
+  retry_after_secs: 2
+  drain_secs: 30
+  pending_strategy: skip
+  max_body_bytes: 10485760
+  health:
+    enabled: true
+    liveness: /healthz
+    readiness: /readyz
+  metrics:
+    enabled: true
+    endpoint: /metrics
+  capture:
+    enabled: true
+    retention: P2W
+```
+
+## نطاقات المستودع
+
+يقوم كل مفتاح مستودع بتحديد عمليات التسليم حسب المستودع. استخدم الاسم المؤهل بالكامل: `owner/repo` لـ GitHub وGitea وBitbucket، أو مسار مجموعة مثل `group/sub/repo` لـ GitLab.
+
+- يجب أن يحتوي النطاق على مقطعين مفصولين بـ `/` على الأقل. `storefront:` وحده غير صالح؛ اكتب `acme/storefront:`.
+- المطابقة غير حساسة لحالة الأحرف في ASCII. يصف `Acme/Storefront:` و`acme/storefront:` نفس النطاق، ويتم رفض النطاقات المكررة في ملف واحد (`HOOKD-CFG004`).
+- تعمل أحرف البدل `*` في المفاتيح: يطابق `acme/*` كل مستودع ضمن `acme`، ويطابق `acme/team-*` البادئة.
+- بادئة مفتاح مع موفر لفصل المستودعات ذات الاسم نفسه على موفري خدمات مختلفين: `"[gitlab]:acme/storefront":`. مفاتيح الاقتباس التي تبدأ بـ `[`. نطاق غير مسبوق يطابق أي مزود.
+- يتم تشغيل كافة الأقسام المطابقة بترتيب الملفات. في حالة وجود كل من `acme/*` و`acme/storefront`، تصل عمليات تسليم `acme/storefront` إلى كلا القسمين.
+- لا يتطابق التسليم بدون قيمة مستودع مع أي قسم ولا يقوم بتشغيل أي أمر على مستوى المستودع. في `hookd test`، قم بتمرير `--repository acme/storefront` عندما لا تحتوي الحمولة على حقل مستودع.
+
+تم رفض مفتاح `commands:` القديم ذو المستوى الأعلى باستخدام `HOOKD-CFG007`؛ نقل الأوامر ضمن نطاقات المستودع.
+
+## الأوامر
+
+كل عنصر قائمة ضمن المستودع عبارة عن أمر يحتوي على ثلاثة أنواع من الحقول:
+
+- **الهوية:** `name` (اختياري؛ الإعدادات الافتراضية هي `command-1`، `command-2`، ...) يجب أن تكون فريدة ضمن نطاق المستودع الخاص بها.
+- **المشغلات:** واحدة بالضبط من `event` (نمط واحد) أو `events` (قائمة أو تعيين مع كتل `when` الاختيارية لكل حدث).
+- **الإجراء:** واحد بالضبط من `sh` أو `cmd` أو `ps` أو `quadlet`.
+
+تعمل الحقول الاختيارية على تحسين التنفيذ: يقوم `when` بتصفية الحمولة، ويتجاوز `cwd` و`timeout_secs` افتراضيات الخادم، ويسمي `concurrency` قفلًا عامًا، ويختار `pending_strategy` `inherit`، أو `skip`، أو `run` لاسترداد بدء التشغيل.
+
+الأوامر ليست مخصصة لعمليات النشر فقط: يمكن لأمر `sh` أو `ps` تشغيل وكيل AI بدون رأس بشأن المشكلة، أو PR، أو MR، أو المراجعة، أو التعليق، أو أحداث CI. راجع [وكلاء الذكاء الاصطناعي من المشكلات وPRs](/docs/ai-agents/) للحصول على مثال عملي.
+
+إليك قسم واجهة المتجر المتنامي بعد الأدلة الثلاثة الأولى. يصل طرح الحاوية في [Podman Quadlets](/docs/quadlets/).
+
+```yaml
+acme/storefront:
+  - name: deploy-main
+    event: push
+    when:
+      ref: refs/heads/main
+    concurrency: storefront-deploy
+    timeout_secs: 600
+    sh: ./scripts/deploy.sh
+
+  - name: triage-issue
+    events: [issues.opened, issues.reopened]
+    sh: ./scripts/triage-issue.sh "$HOOKD_PAYLOAD_PATH"
+
+  - name: release-stable
+    event: release.published
+    when:
+      release.draft: false
+      release.prerelease: false
+    sh: ./scripts/notify-release.sh "$HOOKD_PAYLOAD_PATH"
+```
+
+يتم تنفيذ الأوامر في تسليم واحد بالتسلسل بهذا الترتيب. الأمر الفاشل لا يوقف الأوامر اللاحقة له؛ يتم تسجيل كل نتيجة وتسجيلها على حدة.
+
+## التحقق من الصحة والتفتيش والاختبار
+
+يشترك كل أمر يقوم بتحميل التكوين في نفس مسار التحقق من الصحة، بما في ذلك `check` و`list` و`serve` و`test` و`deliveries` و`replay`. استخدم جميع حلقات التغذية الراجعة الثلاث:
+
+```sh
+hookd check
+hookd list
+hookd test --event release --payload fixtures/release-stable.json --dry-run
+```
+
+يجيب `check` على ما إذا كان الملف والمضيف صالحين. يعرض `list` ما فهمه HookD، بما في ذلك أحداث كل أمر ومجموعة التزامن. يُظهر `test --dry-run` الأوامر التي تتطابق مع حمولة معينة دون تشغيلها. حذف `--dry-run` للتنفيذ بشكل متزامن.
+
+تحمل الأخطاء رمزًا وموقع YAML (`file:line:column` ومسار المفتاح)، والمشكلة، وعادةً ما تكون تلميحًا. على سبيل المثال:
+
+```text
+hookd: error [HOOKD-CFG002] hookd.yaml:2:3 (server.prot)
+  unknown key 'prot' in server
+  hint: did you mean 'port'? valid keys: host, port, path, provider, metrics, health, secret, secret_env, cwd, timeout_secs, max_body_bytes, workers, queue_depth, retry_after_secs, drain_secs, pending_strategy, capture
+```
+
+توجد القائمة الكاملة للرموز في [التشخيص واستكشاف الأخطاء وإصلاحها](/docs/diagnostics/).
+
+## خمسة أخطاء عليك تجنبها
+
+- **بادئة المستودع مفقودة.** `acme/storefront` صحيح؛ فشل `storefront` في التحقق من الصحة.
+- **خلط مفاتيح التشغيل.** لا يمكن للأمر تعيين كل من `event` و`events`.
+- **خلط مفاتيح الإجراءات.** لا يمكن للأمر تعيين كل من `sh` و`quadlet`، أو مفتاحي الصدفة. تم رفض المفتاح القديم `run:` باستخدام `HOOKD-CFG007`؛ اختر `sh`، أو `cmd`، أو `ps`، أو `quadlet`.
+- **أنماط أحرف البدل غير المُسعرة.** يتعامل YAML مع `*` البادئ كاسم مستعار. اكتب `event: "*"` أو `events: ["*.opened"]`.
+- **قيم منطقية غير متطابقة في `when`.** يتطلب `release.draft: false` أن يكون الحقل موجودًا ومساويًا لـ `false`؛ الحقل المفقود لا يرضي ذلك.
+
+## إعادة التحميل
+
+يقوم `SIGHUP` بإعادة قراءة مسار التكوين بنفس الطريقة التي يقوم بها CLI بتجاوزه والتحقق من صحته وتبديله ذريًا دون إغلاق المستمع. تنطبق معظم الإعدادات، بما في ذلك الأوامر والأسرار والمهلة وإعدادات الالتقاط وتنسيق السجل والمسارات، على الطلبات الجديدة والوظائف الموجودة في قائمة الانتظار. تحافظ إعدادات المستمع وحدود العملية (`host`، `port`، `workers`، `queue_depth`، `retry_after_secs`، `drain_secs`، `max_body_bytes`) على قيم بدء التشغيل الخاصة بها وتسجيل تحذير عند تغييرها. إعادة التحميل الفاشلة تحافظ على التكوين السابق. راجع [إعادة تحميل التكوين باستخدام SIGHUP](/docs/operations/#reload-configuration-with-sighup).
+"###,
+        ),
+        page(
+            r###"events"###,
+            r###"الأحداث والمرشحات"###,
+            r###"قم بمطابقة أحداث موفر Git حسب الاسم والإجراء وحرف البدل والحمولة عندما تكون الظروف، مع وصفات عملية للدفعات والعلامات والإصدارات والحزم."###,
+            r###"أدلة"###,
+            r###"## تصبح تغييرات Git أحداث HookD
+
+يعلن مضيفو Git عن كل ما يهم GitOps: نقل فرع، أو دفع علامة، أو نشر إصدار مستقر، أو وصول صورة حاوية. يقوم HookD بتحويل هذه الإشارات إلى حدث مؤهل ويتيح لمرشحات `when` فحص الحمولة قبل تشغيل البرامج النصية الخاصة بك. يعد التدفق نفسه مثاليًا لوكلاء الذكاء الاصطناعي المعتمدين على الأحداث بشأن المشكلات، PRs، MRs، والمراجعات، والتعليقات - راجع [وكلاء الذكاء الاصطناعي من المشكلات وPRs](/docs/ai-agents/).
+
+## من الرؤوس والحمولة إلى الحدث
+
+لكل عملية تسليم، يجمع HookD **اسم الحدث** من الموفر مع **إجراء** اختياري عالي المستوى من حمولة JSON. عند وجود إجراء، يكون الحدث المؤهل هو `name.action`؛ وإلا فهو مجرد `name`.
+
+- ليس للدفع GitHub أي إجراء، لذا فإن الحدث المؤهل الخاص به هو `push`.
+- تصبح حمولة إصدار GitHub مع `"action": "opened"` `issues.opened`.
+- يرسل Bitbucket `X-Event-Key` مثل `repo:push`؛ يقوم HookD بتطبيعه إلى الحدث `repo` بالإضافة إلى الإجراء `push`، مما يعطي `repo.push`.
+- يستخدم GitLab الحمولة النافعة `object_kind` (أو `event_name`) عند وجودها، ويتم تطبيعها إلى أحرف صغيرة مع الشرطة السفلية؛ يتم تطبيع أسماء الرؤوس مثل `Merge Request Hook` أيضًا.
+
+أنماط الأحداث هي أحرف ASCII صغيرة وتستخدم الحروف والأرقام و`_` و`.` و`*`. نماذج أحرف البدل المدعومة هي الحدث بأكمله (`*`)، أو الاسم بالكامل (`issues`)، أو الإجراء الدقيق (`issues.opened`)، أو أي إجراء لاسم (`issues.*`)، أو أي حدث به إجراء (`*.opened`).
+
+| نمط | مباريات |
+| --- | --- |
+| `*` | كل التسليم، بما في ذلك `ping`. |
+| `issues` | كل تسليم `issues`، مهما كان الإجراء. |
+| `issues.opened` | فقط `issues` مع الإجراء `opened`. |
+| `issues.*` | كل تسليم `issues`، مهما كان الإجراء. |
+| `*.opened` | أي حدث يكون إجراء الحمولة الخاص به هو `opened`. |
+
+أنماط الاقتباس التي تبدأ بـ `*` لذلك لا يقرأها YAML كأسماء مستعارة: `event: "*"`، `events: ["*.opened"]`.
+
+يستخدم فرز المشكلات في واجهة المتجر قائمة بالأنماط الدقيقة:
+
+```yaml
+- name: triage-issue
+  events: [issues.opened, issues.reopened]
+  sh: ./scripts/triage-issue.sh "$HOOKD_PAYLOAD_PATH"
+```
+
+قد يقوم الأمر بتعيين إما `event` (نمط واحد) أو `events` (نمط واحد أو أكثر)، وليس كليهما أبدًا. فشل النمط غير الصالح في التحقق من الصحة باستخدام `HOOKD-CFG005`.
+
+## قم بتصفية حقول الحمولة باستخدام `when`
+
+لا يمكن لأسماء الأحداث وإجراءاتها رؤية معظم الحمولة. فروع الدفع تعيش في `ref`؛ تعيش حالة المسودة في `release.draft`؛ أنواع العبوات تعيش في `package.package_type`. مرشحات تعيين `when` على تلك الحقول - هو الفرق بين نشر كل دفعة ونشر `main` فقط.
+
+```yaml
+- name: deploy-main
+  event: push
+  when:
+    ref: refs/heads/main
+  sh: ./scripts/deploy.sh
+```
+
+قام تعيين `when` بتوزيع مسارات حقل JSON كمفاتيح. يتم دمج كافة المفاتيح في تعيين واحد مع **و**. يمكن أن تكون كل قيمة:
+
+- عددي: سلسلة أو رقم أو منطقي؛
+- قائمة البدائل، وهي **أو** لهذا الحقل الواحد؛
+- سلسلة تحتوي على `*`، والتي تطابق أي سلسلة من الأحرف.
+
+تقارن أسماء الحقول وقيم السلسلة ASCII بشكل غير حساس لحالة الأحرف. تتم مقارنة القيم المنطقية والأرقام باستخدام نص JSON (`true`، `false`، `42`، `1.5`). الحقل المفقود أو القيمة غير العددية (كائن، صفيف، `null`) يجعل هذه الورقة خاطئة. على وجه الخصوص، `release.prerelease: false` يعني "الحقل موجود وهو `false`"، وليس "غير صحيح".
+
+قد تكون `when` ذات المستوى الأعلى أيضًا قائمة بالتعيينات؛ إنه اختصار لـ `or:` على تلك التعيينات:
+
+```yaml
+- name: container-published
+  events: [package.published, registry_package.published]
+  when:
+    - package.package_type: [container, docker]
+    - registry_package.package_type: [container, docker]
+  sh: ./scripts/on-image.sh "$HOOKD_PAYLOAD_PATH"
+```
+
+هنا يفي تسليم GitHub `package.published` بالتعيين الأول عندما يكون `package.package_type` هو `container` أو `docker`؛ تسليم `registry_package.published` يرضي الثاني. تعمل قائمة `when` كـ OR.
+
+## دمج الشروط مع `and` و`or` و`xor` و`not`
+
+تعمل مفاتيح التعيين المحجوزة `and`، و`or`، و`xor`، و`not` على إنشاء أشجار شرط متداخلة. لا تزال مفاتيح الحقول العادية في نفس التعيين يتم دمجها مع مفاتيح التجميع هذه.
+
+```yaml
+- name: release-triage
+  event: release.published
+  when:
+    or:
+      release.draft: false
+      release.prerelease: false
+    and:
+      release.draft: false
+    not:
+      repository.full_name: acme/experimental
+  sh: ./scripts/triage-release.sh "$HOOKD_PAYLOAD_PATH"
+```
+
+- يكون `or:` صحيحًا عندما يكون مُعامل واحد على الأقل صحيحًا.
+- `and:` يكون صحيحًا عندما يكون كل المعامل صحيحًا.
+- يكون `xor:` صحيحًا عندما يكون مُعامل واحد صحيحًا.
+- `not:` يلغي حالته المتداخلة.
+
+تقبل `and` و`or` و`xor` إما التعيين (كل زوج مفتاح/قيمة هو معامل واحد) أو قائمة تعيينات الشرط. استخدم نموذج القائمة عندما يحتاج أحد الفروع إلى عدة عمليات فحص ميدانية مجمعة معًا:
+
+```yaml
+when:
+  xor:
+    - release.draft: false
+      release.prerelease: false
+    - release.tag_name: "v*"
+  not:
+    release.body: "*wip*"
+```
+
+ينطبق هذا عندما يكون أحد الفرعين المجمعين صحيحًا ولا يحتوي نص الإصدار على `wip`. يقبل `not:` التعيين المتداخل أو القائمة؛ القائمة الموجودة داخل `not:` هي عبارة عن OR لإدخالاتها قبل النفي.
+
+## ظروف مختلفة لكل حدث
+
+يمكن أن يكون `events` عبارة عن خريطة بدلاً من القائمة. كل مفتاح هو نمط الحدث؛ قيمته إما فارغة، أو مجمّع `when:` مع الشروط، أو تعيين شرط مباشرة بدون المجمّع.
+
+```yaml
+- name: stable-release
+  events:
+    release.created:
+      when:
+        release.draft: false
+        release.prerelease: false
+    release.published:
+    release.released:
+      when:
+        and:
+          release.draft: false
+          release.prerelease: false
+        or:
+          - release.tag_name: "v*"
+          - release.tag_name: "v1.*"
+  sh: ./scripts/notify-release.sh "$HOOKD_PAYLOAD_PATH"
+```
+
+قواعد تعيينات `events` هي:
+
+- إذا تطابقت عدة مفاتيح مع نفس التسليم (على سبيل المثال `release.*` و`release.published`)، فإن **أي** إدخال مطابق يتم الاحتفاظ بحالته يجعل الأمر متطابقًا.
+- يتم وضع `when` على مستوى الأمر خارج `events` مع `when` لإدخال الحدث المطابق. استخدمه للشروط المشتركة بين كل حدث.
+- من الأفضل كتابة الشروط الخاصة بكل حدث والتي ليست عبارة عن تعيينات `when:` البسيطة ككتل `when:` الصريحة؛ تم رفض خلط الأشقاء بجانب `when:`.
+
+إذا كنت تحتاج فقط إلى حدث واحد بشروط، ففضل نموذج `event:` الأكثر وضوحًا بالإضافة إلى نموذج `when:` ذي المستوى الأعلى. نموذج التعيين مخصص للحالات التي يستمع فيها أمر واحد بشكل حقيقي إلى عدة أحداث باستخدام مرشحات مختلفة.
+
+## وصفات للعلامات والإصدارات والحزم والحاويات
+
+لا تحتوي HookD على قائمة مسموح بها للأحداث الثابتة: يمكن مطابقة أي اسم حدث موفر وحمولة `action`، ويتم تضييق نطاق `when` بشكل أكبر.
+
+| هدف | نمط الحدث | مرشح `when` |
+| --- | --- | --- |
+| تم إنشاء العلامة | `create` | `ref_type: tag` |
+| تم حذف العلامة | `delete` | `ref_type: tag` |
+| تم دفع العلامة (على سبيل المثال `v1.2.3`) | `push` | `ref: "refs/tags/*"` |
+| تم إنشاء الفرع أو حذفه | `create` / `delete` | `ref_type: branch` |
+| تم حفظ مسودة الإصدار | `release.created` | `release.draft: true` |
+| تم تحرير مسودة الإصدار أو حذفها | `release.edited` / `release.deleted` | `release.draft: true` |
+| تم نشر الإصدار المستقر | `release.published` أو `release.released` | `release.draft: false`, `release.prerelease: false` |
+| تم نشر الإصدار المسبق | `release.published` أو `release.prereleased` | `release.prerelease: true` |
+| أي حزمة نشرت | `package.published` أو `registry_package.published` | لا شيء |
+| تم دفع صورة الحاوية | `package.published` / `registry_package.published` | `package.package_type: container` أو قائمة `[container, docker]` |
+| تم نشر حزمة npm | `package.published` | `package.package_type: npm` |
+| قم بإصدار أو تعليق PR باستخدام أمر `/ai` | `issue_comment.created` | `comment.body: "/ai*"` |
+
+بعض تفاصيل المزود التي تستحق المعرفة:
+
+- **العلامات:** GitHub ليس لديه حدث `tag`. يصل إنشاء العلامة أو حذفها إلى `create` أو `delete` مع `ref_type: tag`؛ لتلك الأحداث `HOOKD_REF` هو اسم العلامة أو الفرع. دفع علامة موجودة هو `push` الذي يبدأ `ref` بـ `refs/tags/`؛ `HOOKD_REF` ثم يحتوي على المرجع الكامل.
+- **الإصدارات والمسودات:** إجراءات الإصدار هي `created` و`edited` و`deleted` و`prereleased` و`published` و`unpublished` و`released`. يتم حفظ المسودة بتنسيق `release.created` مع `draft: true`. يتم تشغيل `release.published` للإصدارات المستقرة والإصدارات المسبقة والمسودات التي يتم نشرها، لذا قم بتصفية `release.prerelease` عندما يكون الاختلاف مهمًا. تتضمن الحقول المفيدة `release.tag_name`، و`release.name`، و`release.body`، و`release.html_url`، و`release.assets`.
+- **الطرود والحاويات:** تصل حزم GitHub كـ `package` (إجراءات مثل `published` و`updated`)؛ عمليات التكامل الأقدم وإجراءات GitHub تستخدم `registry_package`. النوع موجود في `package.package_type` أو `registry_package.package_type`. تقرير صور حاوية GHCR عن `container` (أو `CONTAINER`، الذي يطابق حالة الأحرف)؛ يغطي `[container, docker]` أيضًا نوع تسجيل Docker الأقدم. تستخدم واجهة المتجر قائمة `when` لقبول أي شكل من أشكال الحمولة:
+
+```yaml
+- name: roll-out-container
+  events: [package.published, registry_package.published]
+  when:
+    - package.package_type: [container, docker]
+    - registry_package.package_type: [container, docker]
+  concurrency: storefront-deploy
+  quadlet:
+    file: ./quadlets/storefront.container
+    service: storefront
+    action: restart
+```
+
+- **كل شيء آخر:** نفس الآلية تغطي `workflow_run.completed`، `check_run`، `issue_comment.created`، `discussion`، وأي حدث آخر. اقرأ الحقول التي تحتاجها من `$HOOKD_PAYLOAD_PATH` مع `jq`.
+
+## مرشحات الاختبار مع الحمولات الحقيقية
+
+اكتب تركيبات JSON صغيرة لكل حالة تهمك وقم بتشغيل `hookd test` مع `--dry-run` أولاً. بالنسبة لأمر الإصدار المستقر، يجب ألا تتطابق مسودة التثبيت؛ يجب أن تتطابق التركيبات المنشورة غير التجريبية. تذكر أن `--action` يتجاوز `action` للحمولة، ويأخذ `--event` اسم حدث ملموس، اختياريًا مع إجراء (`release.published`)؛ تم رفض `*` بواسطة `test`.
+
+```sh
+hookd test --event release --action published --repository acme/storefront \
+  --payload fixtures/release-stable.json --dry-run
+
+hookd test --event release --action published --repository acme/storefront \
+  --payload fixtures/release-draft.json --dry-run
+```
+
+لاكتشاف شكل الحمولة الصافية الدقيق، افتح تسليمًا حقيقيًا في إعدادات خطاف الويب الخاص بالموفر (GitHub يحتفظ بعلامة التبويب "التسليمات الأخيرة" مع نصوص الطلب والاستجابة)، واحفظ JSON، وافحصه:
+
+```sh
+jq '{action, draft: .release.draft, prerelease: .release.prerelease, tag: .release.tag_name}' delivery.json
+```
+
+> **نصيحة:** تتطابق الورقة التي تستخدم `*` ضمن القيم العددية فقط. `release.body: "*wip*"` يتحقق من حقل السلسلة؛ ولا يبحث في الكائنات المتداخلة. تعالج المسارات المنقطة الكائنات المتداخلة مباشرةً.
+"###,
+        ),
+        page(
+            r###"commands"###,
+            r###"الأوامر والحمولات"###,
+            r###"قم بتشغيل البرامج النصية لـ Shell بأمان من HookD، واقرأ الحمولة الأولية، وتحكم في التزامن والمهلات، وحدد كيفية استرداد العمل المعلق بعد إعادة التشغيل."###,
+            r###"أدلة"###,
+            r###"## حيث يتم تشغيل منطق GitOps
+
+في إعداد GitOps المعدني، تكون الأوامر عبارة عن نصوص برمجية صغيرة غير فعالة تطبق الحالة المرغوبة لـ Git على المضيف. HookD يختار المترجم، ويدخل بيانات تعريف الحدث، ويفرض المهلات والأقفال، ويسجل النتيجة. احتفظ بالمنطق الخاص بالتطبيق في البرامج النصية بدلاً من YAML المضمّن العملاق.
+
+الأوامر هي أيضًا المكان الذي ينتمي إليه استدعاء وكيل الذكاء الاصطناعي: قم بتشغيل وكيل بدون رأس من `sh:` أو `ps:`، وقم بتسليمه `$HOOKD_PAYLOAD_PATH`، واحتفظ بالموجه ضمن نطاق هذا الحدث. يتعامل HookD مع توصيل الأحداث بينما يرى النموذج السياق المحدود فقط؛ راجع [وكلاء الذكاء الاصطناعي من المشكلات وPRs](/docs/ai-agents/).
+
+## اختر كيفية تشغيل الأمر
+
+يختار كل أمر مفتاح إجراء واحد بالضبط. يعد تعيين مفتاحي إجراء بمثابة تعارض (`HOOKD-CFG006`)؛ تم رفض مفتاح `run:` الذي تمت إزالته باستخدام `HOOKD-CFG007`.
+
+| مفتاح | مترجم | مدعوم على |
+| --- | --- | --- |
+| `sh` | `/bin/sh -c -- <script>` على POSIX؛ Git باش `sh.exe -c --` أو `bash.exe -c --` على Windows | Linux، macOS؛ Windows مع Git باش |
+| `cmd` | `cmd.exe /d /s /c <script>` | Windows فقط |
+| `ps` | `powershell.exe` (أو `pwsh.exe`) مع `-NoLogo -NoProfile -NonInteractive -Command <script>` | Windows فقط |
+| `quadlet` | يكتب Podman Quadlet ويستدعي `systemctl` | Linux مع مدير systemd سليم |
+
+تقبل جميع مفاتيح الصدفة الكميات العددية أحادية الخط والكميات العددية YAML متعددة الأسطر (`|`). يتم التحقق من دعم Shell والمضيف عند تحميل التكوين، حتى بالنسبة للأوامر التي قد لا تتطابق أبدًا:
+
+- فشل `cmd:` أو `ps:` على Linux أو macOS أو Wasm مع `HOOKD-CFG011` في موقع YAML.
+- `sh:` على Windows بدون Git Bash يفشل مع `HOOKD-CFG013`.
+- أوامر Quadlet على نظام غير Linux أو بدون مدير systemd تفشل مع `HOOKD-CFG011` أو `HOOKD-CFG012`.
+
+يستخدم أمر نشر واجهة المتجر `sh` ويشير إلى برنامج نصي لمزامنة Git:
+
+```yaml
+- name: deploy-main
+  event: push
+  when:
+    ref: refs/heads/main
+  concurrency: storefront-deploy
+  timeout_secs: 600
+  sh: ./scripts/deploy.sh
+```
+
+يمكن أن تستخدم عمليات نشر Windows نفس نطاق المستودع مع `ps:`:
+
+```yaml
+- name: deploy-windows
+  event: push
+  when:
+    ref: refs/heads/main
+  ps: |
+    Write-Host "deploying $env:HOOKD_REPOSITORY"
+    ./scripts/deploy.ps1
+```
+
+## المضيفين Windows
+
+يدعم Windows خدمة webhook وأوامر shell وبقية CLI والتكوين باستثناء Quadlets:
+
+- `cmd:` يمر عبر `cmd.exe`؛ يمر `ps:` عبر `powershell.exe` (يعود إلى `pwsh.exe`)؛ يستخدم `sh:` Git Bash (`sh.exe` أو `bash.exe`) ويفشل مع `HOOKD-CFG013` إذا كان Git Bash مفقودًا.
+- يتم قبول المسارات بنمط Windows لـ `--config`، و`--payload`، و`server.cwd`، والأمر `cwd`، وحقول المسار الأخرى؛ قيم CLI ليست مضبوطة لمسار Unix.
+- تستخدم الملفات المؤقتة للحمولة الدليل المؤقت للمضيف (`TEMP`، `TMP`، `TMPDIR`، ثم `%SystemRoot%\Temp`) باسم غير متوقع وأذونات للمالك فقط.
+- يتم رفض أوامر Quadlet وخياراتها في Windows (وmacOS) مع `HOOKD-CFG011`.
+
+## تم تمرير البيئة إلى الأوامر
+
+ترث الأوامر بيئة HookD بالإضافة إلى هذه المتغيرات، المعينة لكل أمر مطابق:
+
+| متغير | مثال | معنى |
+| --- | --- | --- |
+| `HOOKD_EVENT` | `issues.opened` | اسم الحدث المؤهل (`push` عند عدم وجود إجراء). |
+| `HOOKD_EVENT_NAME` | `issues` | اسم حدث الموفر، تم تطبيعه لـ GitLab وBitbucket. |
+| `HOOKD_ACTION` | `opened` | الإجراء، أو فارغة عندما لا يكون هناك شيء. |
+| `HOOKD_DELIVERY` | `72d3162e-...` | معرف تسليم المزود، أو فارغ. |
+| `HOOKD_REPOSITORY` | `acme/storefront` | اسم المستودع المستخرج، أو فارغ. |
+| `HOOKD_SENDER` | `mira` | تسجيل دخول المرسل/اسم المستخدم المستخرج، أو فارغ. |
+| `HOOKD_REF` | `refs/heads/main` | حمولة المستوى الأعلى `ref`، أو فارغة. |
+| `HOOKD_PAYLOAD_PATH` | `/tmp/hookd-payload-...` | ملف مؤقت خاص بالمالك فقط يحتوي على نص JSON الأولي. |
+
+لا تقم أبدًا باستيفاء حقول الحمولة النافعة في أمر Shell بنفسك. لا تكتب برنامجًا نصيًا يقوم بتوسيع بيانات الحدث إلى بنية Shell غير مقتبسة. قم بتمرير البيانات عبر متغيرات البيئة هذه أو اقرأ ملف JSON واقتبس المتغيرات في البرامج النصية.
+
+## قراءة الحمولة الخام
+
+لكل تسليم مطابق، يكتب HookD نص الطلب الأولي إلى ملف مؤقت جديد ويسميه في `HOOKD_PAYLOAD_PATH`. في POSIX، يتم إنشاء الملف حصريًا باستخدام الوضع `0600` تحت اسم غير متوقع؛ في Windows يستخدم الدليل المؤقت للمضيف مع حماية مكافئة للمالك فقط. تتم إزالة الملف بعد انتهاء كافة الأوامر المطابقة لهذا التسليم.
+
+يقوم أمر فرز واجهة المتجر بتسليم المسار إلى البرنامج النصي:
+
+```yaml
+- name: triage-issue
+  events: [issues.opened, issues.reopened]
+  sh: ./scripts/triage-issue.sh "$HOOKD_PAYLOAD_PATH"
+```
+
+داخل `scripts/triage-issue.sh`:
+
+```sh
+#!/bin/sh
+set -eu
+payload="$1"
+event="${HOOKD_EVENT:?missing HOOKD_EVENT}"
+number=$(jq -r '.issue.number // empty' "$payload")
+title=$(jq -r '.issue.title // "(untitled)"' "$payload")
+url=$(jq -r '.issue.html_url // empty' "$payload")
+printf '%s #%s: %s %s\n' "$event" "$number" "$title" "$url"
+```
+
+لإجراء فحص مضمن سريع، قم بتشغيل `jq` مباشرة:
+
+```yaml
+- name: log-issue
+  event: issues
+  sh: jq -r '.issue.title, .issue.html_url' "$HOOKD_PAYLOAD_PATH"
+```
+
+الحمولة هي الموفر الخام JSON. مرشحات `when` لا تعيد كتابتها أبدًا. إذا أرسل المزود حمولة كبيرة، يكون الجسم بأكمله متاحًا حتى `server.max_body_bytes`.
+
+## دليل العمل والمهلات
+
+يقوم `server.cwd` بتعيين دليل العمل الافتراضي لكل أمر. يتجاوزه `cwd` الخاص بالأمر. يتم تسليم المسارات التي تم تمريرها إلى `cwd` إلى العملية الفرعية كما هو مذكور، لذلك يتم حل المسارات النسبية مقابل الدليل الذي بدأ منه `hookd` - وليس مقابل دليل ملف التكوين. في الإنتاج، تفضل المسارات المطلقة مثل `/srv/storefront`، أو ابدأ HookD بدليل عمل معروف.
+
+```yaml
+server:
+  cwd: /srv/storefront
+
+acme/storefront:
+  - name: triage-issue
+    events: [issues.opened, issues.reopened]
+    cwd: ./scripts
+    timeout_secs: 60
+    sh: ./triage-issue.sh "$HOOKD_PAYLOAD_PATH"
+```
+
+يتجاوز `timeout_secs` الخاص بالأمر `server.timeout_secs`. `0` يعني عدم وجود حد. تحدد المهلة تنفيذ الأمر، بما في ذلك استدعاءات `systemctl` لأمر Quadlet. وهو **لا** يشمل الوقت المستغرق في انتظار قفل `concurrency`. تم الإبلاغ عن أمر انتهاء المهلة على أنه فشل مع `timed_out: true`؛ الأوامر بعد ذلك في نفس التسليم لا تزال تعمل، وتصبح حالة الالتقاط `failed`.
+
+يستخدم `hookd test` و`hookd replay` نفس قواعد المهلة. استخدم مهلة سخية لعمليات سحب الصور وإعادة تشغيل الحاوية (على سبيل المثال `600` لـ `deploy-main`)، ومهلات ضيقة لبرامج الإشعارات النصية حتى لا يحتفظ عميل HTTP المتوقف بالعامل إلى الأبد.
+
+## السيطرة على التزامن
+
+افتراضيًا، يتم تشغيل ما يصل إلى عمليات تسليم `server.workers` بالتوازي، بينما يتم تشغيل الأوامر داخل عملية تسليم واحدة بشكل تسلسلي. أضف `concurrency: <group>` لإجراء تسلسل للأوامر التي يجب ألا تتداخل - حاجز الحماية الرئيسي عند نشر الدفع وطرح الصورة يلمس نفس المضيف:
+
+```yaml
+acme/storefront:
+  - name: deploy-main
+    event: push
+    when:
+      ref: refs/heads/main
+    concurrency: storefront-deploy
+    timeout_secs: 600
+    sh: ./scripts/deploy.sh
+
+  - name: roll-out-container
+    events: [package.published, registry_package.published]
+    when:
+      - package.package_type: [container, docker]
+      - registry_package.package_type: [container, docker]
+    concurrency: storefront-deploy
+    quadlet:
+      file: ./quadlets/storefront.container
+      service: storefront
+```
+
+- الأقفال حصرية و**على مستوى الخادم**. لا يتم تشغيل الأوامر التي تشارك مجموعة في نفس الوقت أبدًا، حتى عبر عمليات التسليم أو نطاقات المستودعات، بغض النظر عما إذا كانت أوامر shell أو أوامر Quadlet.
+- لا تزال الأوامر التي تحتوي على مجموعات مختلفة، أو لا توجد مجموعة، تعمل بشكل متزامن حتى `server.workers`.
+- ينتظر التسليم أن تصبح مجموعته مجانية قبل بدء الأمر. يتم تحرير القفل عند انتهاء الأمر أو فشله أو انتهاء مهلته. لا يتم احتساب الانتظار ضمن `timeout_secs`، ولكنه يشغل عامل الخلفية.
+- تظل الأوامر ضمن عملية تسليم واحدة متسلسلة. إذا كان هناك أمران متتاليان في نفس التسليم يشتركان في المجموعة، فسيتم الحصول على القفل وتحريره حول كل واحد.
+- أسماء المجموعات عالمية. عندما يتعين نشر مستودعين بشكل مستقل، قم بتضمين المستودع في اسم المجموعة، مثل `storefront-deploy` و`api-deploy`.
+
+يعرض `hookd list` و`hookd test --dry-run` مجموعة كل أمر حتى تتمكن من تأكيد المشاركة.
+
+## قرر ما سيحدث بعد إعادة التشغيل
+
+يتم تخزين كل تسليم مقبول في التخزين المؤقت المعلق قبل استجابة `202`. إذا توقف `hookd` قبل بدء الأمر، أو تعطل في منتصف التسليم، فسيظل الصف المعلق قائمًا. في البداية التالية، يقوم HookD بتسجيل كل تسليم معلق، وإعادة مطابقته مع التكوين الحالي، وحل سياسة الاسترداد لكل أمر مطابق:
+
+- `pending_strategy: skip` أو `run` في الأمر هو تجاوز محلي؛
+- يستخدم `pending_strategy: inherit` (الافتراضي في الأوامر) `server.pending_strategy`، والذي يكون `skip` افتراضيًا.
+
+```yaml
+server:
+  pending_strategy: skip
+
+acme/storefront:
+  - name: triage-issue
+    events: [issues.opened, issues.reopened]
+    pending_strategy: run
+    timeout_secs: 60
+    sh: ./scripts/triage-issue.sh "$HOOKD_PAYLOAD_PATH"
+```
+
+باستخدام التكوين أعلاه، يتم تشغيل `triage-issue` المعلق عند بدء التشغيل، بينما يتم تسجيل الأوامر الأخرى التي كانت معلقة وتخطيها. عندما يحتوي تسليم واحد على استراتيجيات مختلطة، يتم تنفيذ الأوامر التي تم حلها لـ `run` فقط؛ تتم إزالة الصف المعلق بعد انتهاء تلك الأوامر.
+
+> **يتم الاسترداد مرة واحدة على الأقل لـ `run`.** إذا تعطل HookD بعد نجاح الأمر ولكن قبل مسح الصف المعلق، فسيتم تشغيل الأمر مرة أخرى عند إعادة التشغيل. احتفظ بالبرامج النصية غير فعالة (آمنة للتشغيل مرتين) وفضل `skip` الافتراضي للآثار الجانبية التي لا يمكن تكرارها. ينطبق `pending_strategy` فقط على استرداد بدء التشغيل؛ عمليات التسليم الجديدة التي يتم قبولها بعد بدء التشغيل تقوم دائمًا بتشغيل كافة الأوامر المطابقة.
+
+## رموز النظام والفشل والخروج
+
+ضمن عملية التسليم، يتم تشغيل الأوامر المطابقة واحدًا تلو الآخر على عامل الخلفية. يحصل كل أمر على سجل السجل الخاص به والامتداد والمهلة والنتيجة. يتم تسجيل وتسجيل الفشل (خروج غير صفري، أو انتهاء المهلة، أو خطأ النشر)، ولا يلغي الأوامر اللاحقة. نظرًا لأن الأوامر المطابقة تعمل بشكل تسلسلي، فإن الأمر البطيء يؤخر الأوامر التي تليها؛ استخدم عمليات تسليم منفصلة أو قم بإزالة تبعيات الترتيب بين الأوامر لإبقائها مستقلة.
+
+للتشغيلات المحلية:
+
+| رمز الخروج | `hookd test` و `hookd replay` |
+| --- | --- |
+| `0` | نجح كل أمر مطابق، أو لم يتطابق أي شيء. |
+| `1` | فشل أمر مطابق واحد على الأقل. |
+| `2` | خطأ في الاستخدام أو التكوين أو الحمولة أو البحث؛ التشخيص يذهب إلى stderr. |
+
+لا يقوم `hookd serve` بتشفير نتائج الأوامر في استجابة خطاف الويب: تحصل عمليات التسليم المقبولة التي تم التحقق منها على `202`، والتكرارات تحصل على `200`، وتظهر نتائج الأوامر في السجلات وحالة الالتقاط.
+
+## اكتب نصوصًا تتصرف بشكل جيد
+
+البرامج النصية هي المكان الذي ينتمي إليه المنطق الخاص بواجهة المتجر. هناك ثلاث عادات تجعلهم جديرين بالثقة مع HookD ومع تكرار GitOps:
+
+1. **الفشل بصوت عالٍ.** ابدأ بـ `set -eu` (أو ما يعادله بلغتك) حتى يرى HookD مخرجًا غير الصفر ويسجل `failed`.
+2. **اقرأ البيانات، لا مصدرها.** استخدم `jq -r` أو محلل JSON على `$HOOKD_PAYLOAD_PATH`؛ لا تقم أبدًا بإنشاء محتوى حمولة `eval` أو إنشاء أوامر Shell من الحقول غير المقتبسة.
+3. **اجعل عمليات إعادة التشغيل الناجحة غير ضارة.** يجب أن تتسامح عمليات السحب وتحديثات الصور وكتابة الوحدات والإشعارات مرة واحدة، نظرًا لأن `pending_strategy: run` وعمليات إعادة التشغيل اليدوية يمكن أن تؤدي إلى تكرار التسليم.
+
+الحد الأدنى من البرنامج النصي لنشر واجهة المتجر الذي يطبق الحالة المطلوبة لـ Git:
+
+```sh
+#!/bin/sh
+# /srv/storefront/scripts/deploy.sh
+set -eu
+cd /srv/storefront
+git fetch --prune origin
+git checkout --detach origin/main
+printf 'deployed %s for %s (%s)\n' \
+  "$(git rev-parse --short HEAD)" "${HOOKD_REPOSITORY:-acme/storefront}" "${HOOKD_EVENT:-push}"
+# Add build, migration, or restart steps here.
+```
+
+الحد الأدنى من إشعار الإصدار:
+
+```sh
+#!/bin/sh
+# /srv/storefront/scripts/notify-release.sh
+set -eu
+payload="$1"
+tag=$(jq -r '.release.tag_name // empty' "$payload")
+name=$(jq -r '.release.name // .release.tag_name // empty' "$payload")
+printf 'stable release %s (%s) is live\n' "$tag" "$name"
+```
+
+تظهر المزيد من الإصدارات الكاملة في [مثال واجهة المتجر الكاملة](/docs/recipes/#the-scripts).
+"###,
+        ),
+        page(
+            r###"ai-agents"###,
+            r###"وكلاء منظمة العفو الدولية من القضايا وPRs"###,
+            r###"يمكنك تحويل المشكلات وسحب الطلبات ودمج الطلبات والمراجعات والتعليقات إلى عمليات تشغيل مركزة للذكاء الاصطناعي دون الاحتفاظ بنموذج أو نص في المنتصف."###,
+            r###"أدلة"###,
+            r###"## حالة استخدام رائعة: اسمح لأحداث المستودع بإيقاظ الذكاء الاصطناعي
+
+يكون عملاء الذكاء الاصطناعي في أفضل حالاتهم عندما يتلقون مهمة محددة ذات سياق صغير ذي صلة. تصبح باهظة الثمن وهشة عندما تظل مفتوحة لمراقبة الأحداث، أو إعادة قراءة نفس الموضوع، أو إجراء محادثات كاملة بين الخطوات. يقوم HookD بإجراء فصل نظيف: يرسل الموفر مشكلة، أو طلب سحب (PR)، أو طلب دمج (MR)، أو مراجعة، أو تسمية، أو تعليق، أو حدث CI؛ يقوم HookD بالتحقق وإلغاء التكرارات وقوائم الانتظار والمرشحات والأقفال في التعليمات البرمجية الحتمية؛ عندها فقط يقوم أمر قصير الأمد باستدعاء عملية الذكاء الاصطناعي مع حقول الحمولة والخروج التي تحتاجها هذه المهمة.
+
+إن تقسيم العمل هذا هو ما يبقي الرموز والسياق بعيدًا عن الوسط:
+
+- **لا يوجد نموذج في حلقة التوجيه.** انتظار خطافات الويب، والتحقق من التوقيعات، وإلغاء تكرار معرفات التسليم، ومطابقة الأحداث، وتقييم مرشحات `when`، وعمليات التشغيل التسلسلية، كل ذلك يحدث في HookD دون استدعاء نموذج. لا ينفق الحدث غير المطابق أي رموز مميزة للذكاء الاصطناعي.
+- **استدعاء واحد جديد لكل حدث مطابق.** يبدأ الأمر عملية ذكاء اصطناعي جديدة مقطوعة الرأس بمطالبة مدمجة تم إنشاؤها من `$HOOKD_PAYLOAD_PATH` والمستودع المحلي. لا توجد محادثة طويلة الأمد لتبقى على قيد الحياة، ولا يوجد وكيل اقتراع، ولا يوجد نص منسوخ من حدث إلى آخر.
+- **الحمولة الأولية هي الذاكرة.** يقوم HookD بتخزين التسليم الذي تم التحقق منه وتمرير JSON الدقيق على القرص. تعمل عمليات إعادة المحاولة والإعادة والتدقيق على إعادة استخدام هذه الحمولة بدلاً من لصقها خلال المحادثة.
+- ** تعتبر ضوابط السلامة والتكلفة حتمية. ** يتم فرض عمليات التسليم الموقعة، ومنع التكرارات، والتخزين المؤقت SQLite قبل `202`، ومهلات كل أمر، وتأمين التزامن، و`pending_strategy: skip` قبل استدعاء النموذج وحوله.
+
+## إشارات تستحق الأسلاك إلى وكيل
+
+يمكن لأي حدث موفر يمكن لـ HookD التحقق منه تنبيه أمر AI. هذه هي نقاط البداية الشائعة:
+
+| إشارة خارجية | مهمة الذكاء الاصطناعي النموذجية |
+| --- | --- |
+| تم فتح المشكلة أو إعادة فتحها أو تصنيفها | الفرز، وإعادة الإنتاج، والسؤال عن التفاصيل المفقودة، واقتراح مالك. |
+| المشكلة، PR، أو التعليق MR | قم بتشغيل طلب `/ai ...` صريح من المشرف. |
+| PR أو MR مفتوح أو متزامن | قم بمراجعة الاختلافات، والتحقق من الاختبارات، وتلخيص المخاطر، ووضع علامة على الانحدارات. |
+| المراجعة المقدمة أو التغييرات المطلوبة | قم بالرد على التعليقات البشرية أو قم بتحديث قائمة المراجعة. |
+| تم تطبيق التصنيف، مثل `ai-review` | بوابة بشرية متعمدة قبل إنفاق الرموز النموذجية. |
+| فحص CI أو فشل سير العمل | تشخيص السجلات الفاشلة واقتراح الإصلاح أو الخطوة التالية. |
+| تم نشر الإصدار أو الحزمة | قم بتدوين الملاحظات أو تحديث الوثائق أو التحقق من النشر. |
+
+تختلف أسماء الأحداث ومسارات الحمولة حسب الموفر. يستخدم GitHub أنماطًا مثل `issues.opened`، و`issue_comment.created`، و`pull_request.opened`، و`pull_request.labeled`، و`pull_request_review.submitted`. يقوم GitLab بتطبيع `object_kind` لأحداث مثل `issue` و`merge_request`، مع إجراءات من `action` أو `object_attributes.action`. يقوم Bitbucket بتطبيع مفاتيح `resource:action`، ويمكن لمرسلي HMAC توفير أي اسم للحدث. احفظ تسليمًا حقيقيًا، وافحصه باستخدام `jq`، وأثبت التطابق مع `hookd test --dry-run` قبل توصيل الوكيل.
+
+## مثال: مشغلات صريحة لـ `acme/storefront`
+
+استدعاء البوابة بالذكاء الاصطناعي باستخدام إشارات بشرية متعمدة بدلاً من تنبيه العميل لكل تعديل. يضيف هذا التكوين أمرين: تعليق المشرف `/ai triage` يبدأ فرز المشكلات، وتطبيق التسمية `ai-review` على طلب سحب غير مسودة يبدأ المراجعة. تشترك عمليات التشغيل في مجموعة متزامنة واحدة بحيث لا يقوم وكيلان بتحرير نفس عملية السحب مرة واحدة، ويمنع `pending_strategy: skip` تكرار مكالمة باهظة الثمن بعد إعادة التشغيل.
+
+```yaml
+acme/storefront:
+  - name: ai-triage
+    event: issue_comment.created
+    when:
+      comment.body: "/ai triage*"
+    concurrency: storefront-ai
+    timeout_secs: 180
+    pending_strategy: skip
+    cwd: /srv/agents/storefront
+    sh: ./scripts/run-ai.sh triage "$HOOKD_PAYLOAD_PATH"
+
+  - name: ai-review
+    event: pull_request.labeled
+    when:
+      label.name: ai-review
+      pull_request.draft: false
+    concurrency: storefront-ai
+    timeout_secs: 600
+    pending_strategy: skip
+    cwd: /srv/agents/storefront
+    sh: ./scripts/run-ai.sh review "$HOOKD_PAYLOAD_PATH"
+```
+
+استخدم عملية سحب مخصصة مثل `/srv/agents/storefront` بدلاً من دليل نشر الإنتاج، لذلك لا يمكن للوكيل الذي يقوم بفحص الملفات أو تحريرها أن يسابق برنامج نصي للنشر. بالنسبة إلى GitLab MRs أو Bitbucket PRs، استخدم أسماء الأحداث والحقول المقيسة من حمولة محفوظة بنفس النمط؛ يبقى الأمر وعقده الفوري دون تغيير.
+
+## أنشئ موجهًا صغيرًا، وليس نصًا
+
+يقوم `scripts/run-ai.sh` باستخراج الحقول التي تحتاجها المهمة فقط، ويكتب ملف مطالبة مضغوطًا، ويستدعي الوكيل مقطوع الرأس CLI مرة واحدة. يظل خطاف الويب الأولي في `$HOOKD_PAYLOAD_PATH`؛ لا يتم تحريفه أبدًا في بناء جملة Shell.
+
+```sh
+#!/bin/sh
+# /srv/agents/storefront/scripts/run-ai.sh <task> <payload>
+set -eu
+task="$1"
+payload="$2"
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+
+jq -r --arg task "$task" --arg event "${HOOKD_EVENT:-}" --arg repo "${HOOKD_REPOSITORY:-}" '
+  (.issue // .pull_request // .object_attributes // {}) as $item
+  | [
+      "Task: \($task)",
+      "Event: \($event)",
+      "Repository: \($repo)",
+      "Item: #\($item.number // $item.iid // "?") \($item.title // "untitled")",
+      "URL: \($item.html_url // $item.url // "")",
+      "Trigger: \((.comment.body // .object_attributes.note // "") | gsub("\n"; " "))",
+      "",
+      ($item.body // $item.description // "" | .[0:4000])
+    ] | join("\n")
+' "$payload" > "$tmp/prompt.md"
+
+# Replace with your headless agent CLI (for example a coding agent or local model).
+# Keep the call single-shot; emit a report, patch, or review result for this event.
+your-agent --prompt-file "$tmp/prompt.md" --cwd /srv/agents/storefront
+```
+
+ضع الميزانية النموذجية في الوكيل CLI نفسه، وليس في المنسق طويل العمر. يمكن أن تتضمن المطالبة ملخص الحدث، أو شريحة محدودة من المشكلة أو نص PR، والفرق المسحوب أو الملفات ذات الصلة؛ ويجب ألا يتضمن مشكلات غير ذات صلة أو سجل الدردشة القديم أو الأسرار. إذا كان يجب الرد على المهمة، فاطلب خطوة مراجعة بشرية أو أمر منفصل ذو امتيازات أقل لنشر تعليق أو فتح PR/MR.
+
+## احتفظ بالنص غير الموثوق به بعيدًا عن مقعد السائق
+
+تعتبر نصوص المشكلة وأوصاف PR وتعليقات MR ورسائل الالتزام مدخلات يتحكم فيها المهاجم. يعد الحقن الفوري خطرًا حقيقيًا عندما يكون لدى الوكيل حق الوصول للكتابة:
+
+- تعامل مع كل حقل حمولة كنص غير موثوق به. قم بتمريرها فقط من خلال ملف JSON ومتغيرات البيئة؛ لا تقم أبدًا بتوسيعها إلى أوامر Shell أو مصدرها.
+- امنح الوكيل أصغر نطاق لبيانات الاعتماد ونظام الملفات الذي يحتاجه. قم بتفضيل التحليل للقراءة فقط أولاً، وعزل عملية الدفع، واطلب موافقة الإنسان قبل دفع الإنتاج أو دمجه أو تغييره.
+- بوابة الإجراءات باهظة الثمن أو القابلة للكتابة مع تعليقات `/ai ...` الصريحة أو التسميات التي يطبقها المشرف. استخدم `when` لتخطي المسودات والروبوتات والفروع غير ذات الصلة في حالة وجودها.
+- استخدم `timeout_secs` قصير، وقم بإجراء تسلسل لعمليات السحب المشتركة باستخدام `concurrency`، وقم بتعيين `pending_strategy: skip`، وتعامل مع الحمولات التي تم التقاطها في SQLite كبيانات حساسة.
+- لا تضع أبدًا رموز الموفر أو مفاتيح طراز API في الموجه؛ وتزويدهم من خلال بيئة الخدمة أو المدير السري.
+
+## اختبر التوجيه قبل إنفاق الرمز المميز
+
+تتيح لك التركيبات إثبات نصف التوجيه دون استدعاء أي نموذج. يقوم `hookd test --dry-run` بالتحقق من صحة التكوين والمرشحات والتطابقات دون تشغيل الأمر. التعليق العادي يجب أن لا يتطابق مع أي شيء؛ يجب أن يتطابق `/ai triage` مع `ai-triage`؛ يجب أن يتم رفض مسودة PR التي تحمل التسمية بواسطة مرشح المسودة.
+
+```sh
+hookd test --event issue_comment --payload fixtures/issue-comment.json --dry-run
+hookd test --event pull_request --action labeled --payload fixtures/pr-labeled.json --dry-run
+```
+
+بمجرد أن تكون التطابقات صحيحة، قم بتشغيل نفس التركيبات بدون `--dry-run` مقابل وكيل كعب الروتين الذي يطبع موجهه ويخرج. ثم قم بتبديل البرنامج النصي إلى استدعاء النموذج الحقيقي. للتعرف على قواعد المطابقة الأساسية، راجع [الأحداث والمرشحات](/docs/events/)، وللتعرف على سلوك الحمولة والمهلة والقفل والاسترداد، راجع [الأوامر والحمولات](/docs/commands/).
+"###,
+        ),
+        page(
+            r###"quadlets"###,
+            r###"النشر باستخدام Podman Quadlets"###,
+            r###"استخدم أوامر HookD Quadlet لكتابة وحدات Podman، وإعادة تحميل systemd، وبدء أو إعادة تشغيل الخدمات من أحداث Git على Linux المعدني."###,
+            r###"أدلة"###,
+            r###"## حاويات تصريحية على المعدن العاري
+
+يتيح لك Podman Quadlets وصف الحاوية كملف وحدة عادي مثل `storefront.container`. يقوم مولد Quadlet الخاص بـ systemd بتحويله إلى خدمة. احتفظ بملف الوحدة في Git مع بقية الحالة المطلوبة، ويمكن لـ HookD امتلاك الطرح: اكتب الوحدة، وقم بتشغيل `daemon-reload`، ثم `start` أو `restart` الخدمة التي تم إنشاؤها.
+
+تستخدم واجهة المتجر هذا لطرح الحاويات. يقوم حدث `package.published` أو `registry_package.published` لصورة الحاوية بكتابة `storefront.container` وإعادة تشغيل `storefront.service`، تحت نفس قفل `storefront-deploy` أثناء الدفع إلى `main`.
+
+> **متطلبات المضيف:** تعمل أوامر Quadlet فقط على Linux مع مدير systemd السليم ومولد Podman Quadlet. يقوم HookD بفحص كل هدف Quadlet تم تكوينه قبل متابعة `check` و`list` و`serve` و`test`، حتى لو لم يتطابق أمر Quadlet مع التسليم الذي يتم اختباره.
+
+## وحدة واجهة المتجر
+
+احتفظ بملف الوحدة في المستودع في `quadlets/storefront.container`:
+
+```ini
+[Unit]
+Description=Acme storefront web container
+
+[Container]
+ContainerName=storefront
+Image=ghcr.io/acme/storefront:latest
+PublishPort=8080:8080
+Environment=NODE_ENV=production
+
+[Service]
+Restart=on-failure
+
+[Install]
+WantedBy=default.target
+```
+
+يعطي جذع اسم الملف `storefront` نوع الوحدة `container` والخدمة المولدة `storefront.service`. يتيح إبقاء الوحدة في التحكم في الإصدار أن تقوم عمليات النشر بتحديثها باستخدام التطبيق.
+
+## قم بتوصيله بخطاف الويب
+
+يقوم أمر الطرح بتسمية الملف ويتجاوز بشكل اختياري اسم الوحدة أو الخدمة:
+
+```yaml
+acme/storefront:
+  - name: roll-out-container
+    events: [package.published, registry_package.published]
+    when:
+      - package.package_type: [container, docker]
+      - registry_package.package_type: [container, docker]
+    concurrency: storefront-deploy
+    quadlet:
+      file: ./quadlets/storefront.container
+      service: storefront
+      action: restart
+```
+
+يتم حل `file: ./quadlets/storefront.container` بالنسبة إلى `cwd` الفعال للأمر (`cwd` الخاص بالأمر، وإلا `server.cwd`). في إعداد الإنتاج، `server.cwd` هو `/srv/storefront`، لذا فإن HookD يقرأ `/srv/storefront/quadlets/storefront.container`. `service: storefront` اختياري؛ فهو يجعل هدف `systemctl` واضحًا. `action: restart` هو الإعداد الافتراضي ويمكن حذفه.
+
+عند التسليم المطابق hookd:
+
+1. التحقق من صحة مصدر الوحدة واسم الهدف؛
+2. يكتب ملف الوحدة في دليل systemd Quadlet للمدير المحدد؛
+3. يدير `systemctl [--user] daemon-reload`؛
+4. يقوم بتشغيل `systemctl [--user] restart storefront.service` (أو `start` مع `action: start`).
+
+يستخدم كلا استدعاءي `systemctl` مهلة الأمر أو الخادم ويظهران في السجلات والنتائج والتتبعات مثل أي أمر آخر. إذا فشل `daemon-reload`، فإن HookD يتوقف عند هذا الحد ولا يحاول إجراء الخدمة.
+
+## الوحدات المضمنة ووحدات الملفات
+
+يختار تعيين `quadlet` **إما** `file:` **أو** مفتاحًا من النوع المضمّن. ضبط كليهما أو مفتاحين من النوع هو `HOOKD-CFG006`.
+
+يجب أن يقوم المحتوى المضمن بتعيين `name:`:
+
+```yaml
+- name: deploy-inline
+  event: push
+  when:
+    ref: refs/heads/main
+  quadlet:
+    container: |
+      [Container]
+      Image=ghcr.io/acme/storefront:latest
+      PublishPort=8080:8080
+    name: storefront
+    action: restart
+```
+
+يعمل نموذج الملف مع أي نوع Quadlet؛ يعطي الامتداد النوع ويعطي جذع الملف الاسم ما لم يتجاوزه `name:`:
+
+| نوع Quadlet | امتداد الملف | الخدمة المولدة للاسم `demo` |
+| --- | --- | --- |
+| `container`, `kube` | `.container`, `.kube` | `demo.service` |
+| `pod` | `.pod` | `demo-pod.service` |
+| `volume` | `.volume` | `demo-volume.service` |
+| `network` | `.network` | `demo-network.service` |
+| `image` | `.image` | `demo-image.service` |
+| `build` | `.build` | `demo-build.service` |
+| `artifact` | `.artifact` | `demo-artifact.service` |
+
+قائمة الملحقات مغلقة: `.container`، `.pod`، `.volume`، `.network`، `.image`، `.build`، `.kube`، و`.artifact`. يتم رفض الملحقات غير المعروفة. تسمح الأسماء بالحروف والأرقام، `_`، `-`، `.`، و`@`.
+
+## حقول Quadlet
+
+| الميدان | مطلوب | معنى |
+| --- | --- | --- |
+| `file` أو مفتاح الكتابة | نعم، واحد بالضبط | المسار إلى أي ملف Quadlet مدعوم، أو مفتاح واحد مضمّن: `container`، `pod`، `volume`، `network`، `image`، `build`، `kube`، `artifact`. |
+| `name` | مضمنة: نعم. الملف: اختياري. | اسم الوحدة الأساسية بدون امتداد؛ مكتوبة كـ `<name>.<type>`. الافتراضيات إلى جذع الملف. |
+| `service` | لا | تجاوز اسم قاعدة الخدمة التي تم إنشاؤها. يتم إلحاق `.service` إذا تم حذفه. يكون هذا مفيدًا عندما يقوم Quadlet بضبط `ServiceName=`. |
+| `dir` | لا | تجاوز الدليل الهدف. يمتد `~/` الرائد إلى الدليل الرئيسي للمستخدم الحالي. |
+| `user` | لا | قوات `true` `systemctl --user`؛ `false` يفرض على مدير النظام. عند حذفه، يستخدم uid الفعال `0` مدير النظام ويستخدم كل مستخدم آخر `--user`. |
+| `action` | لا | `restart` (افتراضي) أو `start`. |
+
+## أين تذهب الوحدات وأي نظام يعمل
+
+بدون `dir:`، يتبع الدليل الهدف والمدير بعضهما البعض:
+
+| المتصل / الإعداد | systemctl | الدليل الهدف الافتراضي |
+| --- | --- | --- |
+| الجذر، تم حذف `user` أو `false` | مدير النظام | `/etc/containers/systemd` |
+| بدون جذر، تم حذف `user` أو `true` | `systemctl --user` | `$XDG_CONFIG_HOME/containers/systemd`، يعود إلى `~/.config/containers/systemd` |
+| `dir: ~/...` | المدير الذي تم اختياره بواسطة `user` أو uid | يتم توسيع `~` مع الدليل الرئيسي للمستخدم الحالي |
+
+اختر المدير المناسب لحساب الخدمة. يحتاج المستخدم غير الجذر إلى **مدير مستخدم systemd** لاستخدام `systemctl --user`؛ في خدمة نظام يتم تشغيلها بدون جلسة مستخدم، إما استخدام وحدة على مستوى النظام مع `user: false` والامتيازات المطلوبة، أو تشغيل HookD نفسها كخدمة مستخدم مع تمكين التباطؤ، كما هو موضح في [النشر خلف وكيل عكسي](/docs/deployment/). لا تفترض أن خدمة نظام غير جذر يمكنها التحكم في مدير مستخدم ليس لديه.
+
+إذا تعذر تحديد الدليل الرئيسي لمستخدم Quadlet، فستفشل عملية التحقق باستخدام `HOOKD-CFG010`؛ اضبط `XDG_CONFIG_HOME` أو `HOME` أو `quadlet.dir`.
+
+## التحقق من صحة المضيف والفشل
+
+قبل تحميل أي تكوين يحتوي على أمر Quadlet، يقوم HookD بالتحقق من صحة المضيف:
+
+- في Windows، أو macOS، أو Wasm، يتم رفض الأمر باستخدام `HOOKD-CFG011` في موقع YAML الخاص به.
+- في Linux، يقوم HookD باستكشاف المدير لكل أهداف Quadlet باستخدام `systemctl is-system-running` أو `systemctl --user is-system-running`.
+- تم رفض `systemctl` المفقود أو init غير النظامي أو مدير مستخدم متوقف أو مدير صيانة/متدهور باستخدام `HOOKD-CFG012`، بما في ذلك ملف الأمر والسطر والعمود ومسار مفتاح `...quadlet`.
+- تم أيضًا رفض المهلة أثناء التحقيق.
+
+التكوينات التي لا تحتوي على أوامر Quadlet لا تعمل أبدًا على تشغيل `systemctl` أثناء التحقق من الصحة. في وقت التشغيل، يتم تسجيل إجراء الكتابة أو إعادة التحميل أو الخدمة الفاشل كنتيجة أمر فاشل؛ الأوامر اللاحقة في التسليم لا تزال قيد التشغيل. يكون الطرح الذي يفشل في منتصف الطريق (كتابة الملف، فشل إعادة التحميل) مرئيًا في السجلات وحالة الالتقاط؛ قم بإصلاح الوحدة وتشغيل التسليم مرة أخرى أو استخدم `hookd replay`.
+
+## استكمال طرح واجهة المتجر
+
+جنبًا إلى جنب مع أمر النشر من [التكوين](/docs/configuration/)، يقوم تكوين واجهة المتجر بإجراء تسلسل لعمليات نشر الصدفة وطرح الحاويات في قفل واحد:
+
+```yaml
+server:
+  cwd: /srv/storefront
+
+acme/storefront:
+  - name: deploy-main
+    event: push
+    when:
+      ref: refs/heads/main
+    concurrency: storefront-deploy
+    timeout_secs: 600
+    sh: ./scripts/deploy.sh
+
+  - name: roll-out-container
+    events: [package.published, registry_package.published]
+    when:
+      - package.package_type: [container, docker]
+      - registry_package.package_type: [container, docker]
+    concurrency: storefront-deploy
+    timeout_secs: 600
+    quadlet:
+      file: ./quadlets/storefront.container
+      service: storefront
+      action: restart
+```
+
+مستخدم الخدمة هو `deploy`، ويعمل HookD كخدمة مستخدم systemd، ويستخدم كلا الأمرين `systemctl --user` مقابل مدير مستخدم `deploy`. يجمع [المثال الكامل](/docs/recipes/) هذا مع البرامج النصية والبيئة وتركيبات الاختبار.
+"###,
+        ),
+        page(
+            r###"deployment"###,
+            r###"النشر خلف وكيل عكسي"###,
+            r###"قم بتشغيل HookD كخدمة مستخدم systemd غير المميزة للمعادن العارية GitOps: قم بإنهاء TLS باستخدام Caddy أو nginx، وأشر GitHub إليه، وتحقق من المسار."###,
+            r###"أدلة"###,
+            r###"## مضيف إنتاج GitOps على المعدن العاري
+
+يستمع HookD عمدًا إلى HTTP العادي. يمتلك الوكيل العكسي نقطة نهاية TLS العامة ويعيد توجيهها إلى HookD عند الاسترجاع، بينما يعمل HookD كخدمة مستخدم systemd غير مميزة مع سجل SQLite الدائم بجانب التكوين الخاص به:
+
+```text
+GitHub (or another provider)
+        │  HTTPS  POST https://hooks.acme.example/
+        ▼
+Caddy or nginx  ── TLS termination, public :443 ──┐
+        │  HTTP  127.0.0.1:8787                   │
+        ▼                                         │
+hookd (user service "deploy")                     │
+  ├─ verifies the signature, dedupes, spools      │
+  ├─ replies 202                                  │
+  └─ runs scripts and systemctl --user Quadlets ──┘
+        │
+        ▼
+/srv/storefront  ·  ~/.config/containers/systemd  ·  systemd --user
+```
+
+المثال يفترض:
+
+- المضيف `storefront-1`، Linux مع systemd وPodman بلا جذور.
+- مستخدم مخصص `deploy`، مع الدليل الرئيسي `/home/deploy`.
+- الخروج من التطبيق، والبرامج النصية، و`quadlets/` تحت `/srv/storefront`.
+- تم تثبيت HookD في `/usr/local/bin/hookd`.
+- اسم مضيف خطاف الويب العام `hooks.acme.example`.
+- لا يوجد تعرض لجدار الحماية للمنفذ `8787`: فقط الوكيل يتصل به.
+
+تشغيل HookD كـ **خدمة مستخدم** يحافظ على تماسك مسار Quadlet: يستدعي HookD غير الجذر `systemctl --user`، وهذا المدير موجود لـ `deploy`. إذا كنت تفضل خدمة نظام الجذر، فقم بتعيين `quadlet.user: false` على أوامر Quadlet وتأكد من أن حساب الخدمة يتمتع بالامتيازات اللازمة لتشغيل مدير النظام؛ لا يمكن لخدمة نظام غير جذر استخدام مدير مستخدم ليس لديها جلسة معه.
+
+## تحضير المضيف
+
+كمستخدم لديه حق الوصول إلى Sudo:
+
+```sh
+sudo useradd --create-home --shell /bin/bash deploy
+sudo install -d -o deploy -g deploy -m 0755 /srv/storefront
+sudo install -m 0755 ./hookd /usr/local/bin/hookd
+sudo loginctl enable-linger deploy
+```
+
+يتيح `enable-linger` لمدير systemd لمستخدم `deploy` البدء عند التمهيد والاستمرار في التشغيل بدون تسجيل دخول تفاعلي، وهو ما تحتاجه خدمة المستخدم وأوامر Quadlet. قم بتأكيد عمل Podman بدون الجذر ومدير المستخدم كـ `deploy`:
+
+```sh
+sudo -iu deploy
+podman info --format '{{.Host.Security.Rootless}}'
+systemctl --user is-system-running
+```
+
+يجب أن يُبلغ `systemctl --user is-system-running` عن `running`؛ يرفض التحقق من صحة Quadlet الخاص بـ HookD مديري الصيانة المتدهورين (`HOOKD-CFG012`)، لذا تحقق من أي وحدات متدهورة قبل الاعتماد على Quadlets. يقوم أمر `install -d` أعلاه بإنشاء `/srv/storefront` المملوك لـ `deploy` مع الوضع `0755`.
+
+قم بتعبئة دليل التطبيق مع الخروج من واجهة المتجر، و`scripts/`، و`quadlets/storefront.container` كمستخدم `deploy`.
+
+## تثبيت التكوين والسر
+
+قم بإنشاء ملفين كـ `deploy` في دليل `~/.config` الخاص به: ملف التكوين وملف البيئة mode-`0600` الذي يقرأه systemd قبل بدء تشغيل الخطاف.
+
+`~/.config/hookd.env`، الوضع `0600`:
+
+```sh
+GITHUB_WEBHOOK_SECRET=replace-with-a-long-random-secret
+```
+
+أنشئ القيمة باستخدام مدير كلمات المرور أو `openssl rand -hex 32`، وأدخل القيمة نفسها بالضبط في نموذج خطاف الويب الخاص بـ GitHub. لا تضع السر مباشرة في `hookd.yaml` عند استخدام ملف بيئة.
+
+`~/.config/hookd.yaml`:
+
+```yaml
+server:
+  host: 127.0.0.1
+  port: 8787
+  provider: auto
+  log_format: json
+  secret_env: GITHUB_WEBHOOK_SECRET
+  cwd: /srv/storefront
+  timeout_secs: 300
+  workers: 4
+  queue_depth: 64
+  drain_secs: 30
+  pending_strategy: skip
+  health:
+    enabled: true
+    liveness: /healthz
+    readiness: /readyz
+  metrics:
+    enabled: true
+    endpoint: /metrics
+  capture:
+    enabled: true
+    retention: P2W
+
+acme/storefront:
+  - name: deploy-main
+    event: push
+    when:
+      ref: refs/heads/main
+    concurrency: storefront-deploy
+    timeout_secs: 600
+    sh: ./scripts/deploy.sh
+
+  - name: triage-issue
+    events: [issues.opened, issues.reopened]
+    timeout_secs: 60
+    sh: ./scripts/triage-issue.sh "$HOOKD_PAYLOAD_PATH"
+
+  - name: release-stable
+    event: release.published
+    when:
+      release.draft: false
+      release.prerelease: false
+    timeout_secs: 60
+    sh: ./scripts/notify-release.sh "$HOOKD_PAYLOAD_PATH"
+
+  - name: roll-out-container
+    events: [package.published, registry_package.published]
+    when:
+      - package.package_type: [container, docker]
+      - registry_package.package_type: [container, docker]
+    concurrency: storefront-deploy
+    timeout_secs: 600
+    quadlet:
+      file: ./quadlets/storefront.container
+      service: storefront
+      action: restart
+```
+
+يتم إنشاء قاعدة بيانات التسليم بجانب التكوين في `~/.config/hookd.deliveries.sqlite3`. تم تمكين نقطة النهاية `metrics` هنا ولكن يجب حظرها أو تقييدها في الوكيل؛ انظر أدناه.
+
+التحقق من الصحة باستخدام نفس البيئة والدليل الذي تستخدمه الخدمة:
+
+```sh
+cd /srv/storefront
+set -a; . ~/.config/hookd.env; set +a
+HOOKD_CONFIG=~/.config/hookd.yaml /usr/local/bin/hookd check
+```
+
+## قم بتشغيل HookD كخدمة مستخدم
+
+بالنسبة للمضيف الجديد، يمكن لـ `hookd init --start=systemd-user` كتابة التكوين ووحدة `hookd.service` ضمن `~/.config/systemd/user` وتمكينه/إعادة تشغيله تلقائيًا؛ تكون الوحدة اليدوية أدناه مفيدة عندما يكون لديك بالفعل تكوين إنتاج أو تريد تعزيز الخدمة بشكل إضافي.
+
+إنشاء `~/.config/systemd/user/hookd.service`:
+
+```ini
+[Unit]
+Description=hookd webhook runner
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/srv/storefront
+Environment=HOOKD_CONFIG=%h/.config/hookd.yaml
+EnvironmentFile=%h/.config/hookd.env
+ExecStart=/usr/local/bin/hookd serve
+ExecReload=/bin/kill -HUP $MAINPID
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=default.target
+```
+
+يطابق `HOOKD_CONFIG` اكتشاف التكوين، ولكن ذكره بشكل صريح يزيل أي غموض مع `./hookd.yaml` في دليل العمل. `ExecReload` هو ما يجعل `systemctl --user reload hookd` يرسل `SIGHUP`.
+
+تمكينه وبدء تشغيله كـ `deploy`:
+
+```sh
+systemctl --user daemon-reload
+systemctl --user enable --now hookd
+systemctl --user status hookd --no-pager
+journalctl --user -u hookd -f
+```
+
+مع تمكين سجلات JSON، يسهل إعادة توجيه سطر لكل حدث إلى مسار السجل الخاص بك. قبل إشراك الوكيل، تحقق محليًا على المضيف:
+
+```sh
+curl -sS http://127.0.0.1:8787/healthz
+# {"ok":true,"status":"ok"}
+curl -sS http://127.0.0.1:8787/readyz
+# {"ok":true,"status":"ready"}
+```
+
+## قم بإنهاء TLS بـ Caddy
+
+Caddy هو أقصر مسار: قم بتوجيه اسم المضيف إلى المضيف، واسمح للمنفذين 80 و443، ودع Caddy يحصل على الشهادات. الحد الأدنى `/etc/caddy/Caddyfile`:
+
+```caddyfile
+hooks.acme.example {
+    encode zstd gzip
+
+    # Keep Prometheus metrics off the public internet.
+    @metrics path /metrics
+    respond @metrics 404
+
+    reverse_proxy 127.0.0.1:8787
+}
+```
+
+أعد تحميل Caddy وتحقق من التحقيقات العامة:
+
+```sh
+sudo systemctl reload caddy
+curl -sS https://hooks.acme.example/healthz
+curl -sS https://hooks.acme.example/readyz
+```
+
+`/healthz`، `/readyz`، `/metrics`، والجذر `/` جميعها تعيش على نفس المستمع HookD، لذلك يقرر الوكيل ما يمكن للجمهور رؤيته. يعد حظر `/metrics` خيارًا افتراضيًا آمنًا؛ يعتبر مسار التحقيق العام جيدًا لأن ردود السلامة لا تحتوي على بيانات حساسة.
+
+## أو قم بإنهاء TLS بـ nginx
+
+مع الشهادات التي تم إصدارها بالفعل (على سبيل المثال بواسطة certbot)، تبدو كتلة خادم nginx كما يلي:
+
+```nginx
+server {
+    listen 443 ssl;
+    http2 on;
+    server_name hooks.acme.example;
+
+    ssl_certificate     /etc/letsencrypt/live/hooks.acme.example/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/hooks.acme.example/privkey.pem;
+
+    client_max_body_size 10m;
+
+    location = /metrics {
+        return 404;
+    }
+
+    location / {
+        proxy_pass http://127.0.0.1:8787;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+}
+```
+
+في إصدارات nginx قبل 1.25، استخدم `listen 443 ssl http2;` بدلاً من `http2 on;`. `client_max_body_size 10m` يطابق HookD الافتراضي `server.max_body_bytes`؛ إذا قمت بتغيير أحدهما، فاحتفظ بالآخر محاذاة. أعد التحميل باستخدام `sudo systemctl reload nginx` واختبر نقاط نهاية الصحة العامة كما هو مذكور أعلاه.
+
+## أشر GitHub إلى الوكيل
+
+في `acme/storefront` على GitHub، افتح **الإعدادات → Webhooks → إضافة webhook**:
+
+- **عنوان URL للحمولة:** `https://hooks.acme.example/`
+- **نوع المحتوى:** `application/json`
+- **سر:** القيمة المخزنة في `GITHUB_WEBHOOK_SECRET`
+- **التحقق من طبقة المقابس الآمنة:** ممكّن (يقدم الوكيل شهادة صالحة)
+- **الأحداث:** على الأقل عمليات الدفع والإصدارات والحزم أو "أرسل لي كل شيء".
+
+يرسل GitHub على الفور `ping`، الذي يحصل على `202 Accepted` ولا يتطابق مع أي شيء في التكوين أعلاه. استخدم طريقة عرض **التسليمات الأخيرة** الخاصة بـ GitHub لفحص نص الاستجابة (`"accepted": true`) ورمز الحالة. ثم اضغط على `main` أو افتح مشكلة واتبع `journalctl --user -u hookd -f`. يجب أن يُظهر التشغيل داخل التسليم خط `command_result`؛ تنتقل حالة الالتقاط في قاعدة البيانات من `pending` إلى `running` إلى `success` أو `failed`.
+
+إذا كانت تحقيقات الصحة العامة تعمل ولكن GitHub يستقبل `401`، فإن القيم السرية تختلف أو أن ملف تعريف الموفر خاطئ. إذا قام الوكيل بإرجاع `404`، فتحقق من `server.path` وما إذا كان الوكيل يعيد كتابة المسار. المزيد من المساعدة المستندة إلى الأعراض موجودة في [التشخيص واستكشاف الأخطاء وإصلاحها](/docs/diagnostics/).
+
+## الترقيات والنسخ الاحتياطية والتراجع
+
+قم بترقية الملف الثنائي في مكانه باستخدام `hookd upgrade` كـ `deploy` (أو مالك الملف القابل للتنفيذ). بعد الاستبدال الناجح، يكتشف `hookd upgrade` خدمة مضيفة موجودة يقوم تعريفها بتشغيل المسار القابل للتنفيذ المحدث وإعادة تشغيله تلقائيًا في مستخدم أو وحدة نظام systemd الأصلية لتلك الخدمة، أو إطلاق مجال `gui` أو `system`، أو سياق خدمة Windows؛ ليست هناك حاجة إلى إعادة تشغيل منفصلة عند اكتشاف الخدمة:
+
+```sh
+hookd upgrade
+# If no host service was detected, restart it manually:
+systemctl --user restart hookd
+```
+
+يقرأ `hookd upgrade` المجموع الاختباري لإصدار GitHub الأخير لأصول النظام الأساسي الحالي (Linux، أو macOS، أو Windows)، ويتخطى التنزيل عندما يتطابق الملف القابل للتنفيذ قيد التشغيل بالفعل، ويتحقق من SHA-256 للثنائي الذي تم تنزيله، ويستبدل المسار الحقيقي ذريًا مع الحفاظ على الارتباطات الرمزية وأذونات الملف القابل للتنفيذ الحالي، والملكية، والطوابع الزمنية، والسمات/التسميات الموسعة (بما في ذلك سياقات SELinux وقدرات الملفات). فهو يحتاج إلى `curl` على `PATH`، ويستخدم `cp` على Linux لنقل تلك التسميات وبيانات التعريف إلى الاستبدال المرحلي، وعلى Linux، إذا كان استبدال الملف القابل للتنفيذ يتطلب امتيازات المسؤول، فيقوم بمراحل التنزيل الذي تم التحقق منه وإعادة محاولة التثبيت من خلال `sudo` أو `doas` أو `pkexec`. إعادة تشغيل خدمات مساحة المستخدم بدون رفع؛ يتم إعادة تشغيل خدمات النظام مباشرة كجذر، واستخدام `sudo -n` بدون كلمة مرور عند توفرها، وشرح متطلبات الامتياز قبل التصعيد. تقارير فشل إعادة التشغيل `HOOKD-UPG005` بعد تحديث الملف الثنائي. لا تتم إعادة تشغيل أي خدمة عندما يكون HookD محدثًا بالفعل أو عندما تفشل الترقية.
+
+تعمل قاعدة التحديث الذاتي التي تم إنشاؤها بواسطة `hookd init` على تشغيل `hookd upgrade` العادي في أحداث `"[github]:SansarWork/hookd"` `release.published`، لذلك تحصل على إعادة تشغيل الخدمة التلقائية عندما يتطابق الملف القابل للتنفيذ المحدث مع خدمة مضيفة. إذا كنت تفضل الاستبدال اليدوي، فقم بتثبيت البرنامج الثنائي الجديد وأعد التشغيل بنفس الطريقة:
+
+```sh
+sudo install -m 0755 ./hookd-new /usr/local/bin/hookd
+sudo -iu deploy systemctl --user restart hookd
+```
+
+لتغيير `hookd.yaml`، قم بتحريره وتشغيل `systemctl --user reload hookd` (باسم `deploy`). تقوم عمليات إعادة التحميل غير الصالحة بتسجيل التشخيص والاحتفاظ بالتكوين السابق؛ تحتاج تغييرات المستمع وحد العامل إلى إعادة التشغيل.
+
+قم بعمل نسخة احتياطية من ثلاثة أشياء: `~/.config/hookd.yaml`، و`~/.config/hookd.env` (في متجرك السري)، وسجل التسليم `~/.config/hookd.deliveries.sqlite3` عندما تهتم بمعرفات إلغاء البيانات المكررة أو عمليات الالتقاط. يمكن عمل نسخة احتياطية من SQLite عبر الإنترنت:
+
+```sh
+sqlite3 ~/.config/hookd.deliveries.sqlite3 ".backup 'hookd-deliveries-$(date +%F).sqlite3'"
+```
+
+يتم دعم استعادة قاعدة البيانات القديمة أثناء إيقاف HookD؛ تذكر أنه يتم تقليم معرفات التسليم الأقدم من 30 يومًا، لذا فإن قاعدة البيانات المستعادة تمنع فقط تكرار المعرفات التي لا تزال تحتوي عليها. تنتهي صلاحية الصفوف الملتقطة أيضًا وفقًا لـ `capture.retention`.
+
+## قائمة التحقق الأمنية
+
+- HookD يربط `127.0.0.1`؛ الوكيل هو المستمع العام الوحيد.
+- يتم إنهاء TLS لدى الوكيل بشهادة صالحة.
+- `GITHUB_WEBHOOK_SECRET` هي قيمة عشوائية طويلة، تم الاحتفاظ بها خارج YAML والسجلات، ووضع `0600` في ملف env.
+- `/metrics` محظور أو مقيد على الوكيل إلا إذا كنت تنوي كشفه.
+- تعمل الأوامر كـ `deploy` مع الأذونات التي تحتاجها البرامج النصية وPodman بدون جذور فقط.
+- تتعامل البرامج النصية مع `$HOOKD_PAYLOAD_PATH` ومتغيرات البيئة كبيانات غير موثوقة.
+- تتعامل أوامر وكيل الذكاء الاصطناعي أيضًا مع المشكلة وPR وMR والمراجعة ونص التعليق على أنها مدخلات غير موثوق بها؛ تكتب بيانات اعتماد وكيل النطاق ونظام الملفات بإحكام وتتبع [حواجز حماية وكيل الذكاء الاصطناعي](/docs/ai-agents/#keep-untrusted-text-out-of-the-drivers-seat).
+- يحتوي الالتقاط والسجلات على خطة للاحتفاظ؛ تحتوي اللقطات على حمولات كاملة.
+- أنت تعرف الأوامر الآمنة للتكرار ضمن `pending_strategy: run`.
+"###,
+        ),
+        page(
+            r###"operations"###,
+            r###"تشغيل واستعادة HookD"###,
+            r###"قم بتشغيل HookD مثل جهاز GitOps: قراءة السجلات، والتحقق من الصحة، وإعادة التحميل والصرف بأمان، وإلغاء التكرار، والتقاط وإعادة التشغيل، وتصدير Prometheus أو OpenTelemetry."###,
+            r###"أدلة"###,
+            r###"## تم قبوله، ومعلق، وتم إنجازه
+
+يصبح تصحيح الأخطاء التشغيلية أسهل عند فصل ثلاث حالات:
+
+1. **نتيجة HTTP:** `202` تعني أنه تم التحقق منها وإلغاء التكرارات والتخزين المؤقت بشكل دائم؛ `200` مع `duplicate: true` يعني أنه تمت رؤيته بالفعل؛ `400`، و`401`، و`413`، و`500`، و`503` تعني أنه لم يتم قبول التسليم.
+2. **الصف المعلق:** يحتفظ التخزين المؤقت في SQLite بعمليات التسليم المقبولة التي لم تنته أوامرها بعد. الصفوف البقاء على قيد الحياة الاغلاق وتحطم.
+3. **نتيجة الأمر:** يسجل كل أمر مطابق النجاح أو الفشل مع حالة الخروج، والمدة، وعلامة المهلة، وstdout/stderr المشذبة. تلخص حالة الالتقاط التسليم كـ `success` أو `failed` أو `skipped`.
+
+الأوامر غير متزامنة حسب التصميم. يرى الموفر `202` حتى إذا فشل النشر بعد دقيقة واحدة، لذا فإن التنبيهات تنتمي إلى السجلات/المقاييس/حالة الالتقاط، وليس إلى استجابة خطاف الويب وحدها.
+
+## قراءة السجلات
+
+تذهب السجلات إلى stderr. يُصدر `log_format: text` الافتراضي خطوطًا يمكن للإنسان قراءتها. قم بتعيين `server.log_format: json` (أو `log_format: json` ذي المستوى الأعلى، أو قم بتمرير `--log-format json` إلى `serve`) لإصدار كائن JSON واحد في كل سطر:
+
+```yaml
+server:
+  log_format: json
+```
+
+يتجاوز `--log-format` التكوين وينجو من عمليات إعادة تحميل `SIGHUP`. يتم استبدال القيم السرية لخطاف الويب التي تم تكوينها بـ `[REDACTED]` في النص وحقول JSON وstdout وstderr ورسائل الخطأ.
+
+أنواع السجلات التي يمكنك التصفية عليها:
+
+- **`delivery`** — الحالة `accepted`، `duplicate`، `rejected`، `error`، `pending`، أو `skipped`، مع `event`، `event_name`، `action`، `delivery`، `repository`، `sender`، `ref`، `provider`، `message`، `level`، و`http_status`، `pending_id`، و`capture_id` حيثما ينطبق ذلك.
+- **`command_result`** — `name` (أيضًا `command`)، `ok`، `status`، `timed_out`، `elapsed_ms`، `stdout` و`stderr`، `error`، `message`، `level`، والبيانات الوصفية للحدث.
+- **سجلات دورة الحياة** — أنواع مثل `server_start`، و`command_loaded`، و`pending`، و`reload`، و`shutdown`، و`server_stop`، و`error`، ولكل منها `level`، و`message`، وسياق منظم.
+
+على سبيل المثال، إظهار نتائج الأوامر الفاشلة فقط من وحدة Journald:
+
+```sh
+journalctl --user -u hookd -o cat | jq -c 'select(.type == "command_result" and (.ok | not))'
+```
+
+في الوضع النصي، تسرد سجلات بدء التشغيل كل أمر تم تحميله مع نطاق المستودع وأنماطه، ومعرف/حدث/مستودع سجل التسليمات المقبولة، ويسجل كل أمر الحالة والمدة والمخرجات المقطوعة. تشمل الخطوط التمثيلية `hookd: duplicate delivery ignored event=... delivery=...`، و`hookd: reloaded configuration from '...' (...)`، و`hookd: stopped`.
+
+## نقاط النهاية الصحية
+
+يتم تمكين نقاط النهاية الصحية بشكل افتراضي على مستمع خطاف الويب، خارج `server.path`، ولا تتطلب أي سر أو رأس حدث.
+
+| طلب | الاستجابة بينما صحية | أثناء الاغلاق |
+| --- | --- | --- |
+| `GET /healthz` (الحيوية) | `200` `{"ok":true,"status":"ok"}` | `200` (العملية حية) |
+| `GET /readyz` (الاستعداد) | `200` `{"ok":true,"status":"ready"}` | `503` `{"ok":false,"status":"draining"}` |
+
+قم بإعادة تسميتها أو إلغاء الاشتراك ضمن `server.health`:
+
+```yaml
+server:
+  health:
+    enabled: true
+    liveness: /healthz
+    readiness: /readyz
+```
+
+مع `enabled: false`، لا يتم تسجيل أي مسارات صحية ويعودون `404`. يجب أن تكون المسارات المخصصة مسارات صالحة، ومتميزة عن بعضها البعض، ومسار خطاف الويب، وأي نقطة نهاية للمقاييس. تتجاوز طلبات الصحة فتحات العامل وسجل التسليم والأوامر. ترجع الطرق الأخرى على المسارات الصحية `405`. تعتبر الاستجابات الصحية آمنة للكشف عن مسبار الاسترجاع أو القائمة المسموح بها للوكيل؛ لا يحملون أي أسرار.
+
+## إعادة تحميل التكوين مع SIGHUP
+
+أرسل `SIGHUP` (أو قم بتشغيل `systemctl --user reload hookd` مع الوحدة من دليل النشر). يعيد HookD قراءة نفس مسار التكوين باستخدام نفس تجاوزات CLI، والتحقق من صحة YAML، ودعم المضيف، والأسرار، وتجميع المسار، ثم يقوم بتبديل اللقطة النشطة ذريًا.
+
+تطبيق مباشر على الطلبات والوظائف الجديدة:
+
+- نطاقات وأوامر المستودع، وأنماط الأحداث، والمرشحات، والبرامج النصية، Quadlets؛
+- المزود، `server.path`، ونقاط النهاية الصحية، ونقطة نهاية المقاييس والتمكين؛
+- `cwd`، المهلات، `pending_strategy`، إعدادات الالتقاط، `log_format`؛
+- `server.secret`/`secret_env`، مجموعات التزامن.
+
+يتم تطبيقه فقط عند إعادة التشغيل (يتم تسجيل تحذير عند التغيير):
+
+- `server.host`, `server.port`, `server.workers`, `server.queue_depth`, `server.retry_after_secs`, `server.drain_secs`, `server.max_body_bytes`.
+
+في حالة الفشل، تتم طباعة التشخيص القياسي على stderr، متبوعًا بـ `hookd: config reload failed; keeping the previous configuration`. يظل المستمع والمسارات والتكوين النشط دون تغيير. تحافظ عمليات التسليم الجارية على اللقطة التي بدأت بها؛ عمليات التسليم في قائمة الانتظار ولكن لم تبدأ، استخدم اللقطة الجديدة. `SIGHUP` لا يستنزف الخادم أبدًا أو يخرج منه.
+
+## اغلاق بأمان
+
+يبدأ `SIGINT` و`SIGTERM` عملية استنزاف رائعة:
+
+- يتوقف المستمع عن قبول اتصالات جديدة ويتم إغلاق الاتصالات بـ `Connection: close` ضمن `server.drain_secs` (الافتراضي `30`؛ `0` يغلق على الفور). لقد استلمت عمليات التسليم المقبولة بالفعل `202`، لذا فإن هذا عادةً ما يكون سريعًا.
+- الأوامر وQuadlets قيد التشغيل بالفعل **لا** يتم إلغاؤها أو إيقافها؛ HookD ينتظرهم حتى ينتهيوا. لا يزال كل منها محددًا بـ `timeout_secs` الخاص به.
+- تبقى عمليات التسليم في قائمة الانتظار التي لم تبدأ أوامرها في التخزين المؤقت المعلق للبدء التالي.
+- تقارير سجل إيقاف التشغيل تم استنزافها والأعداد المعلقة، متبوعة بـ `hookd: stopped`؛ حالة الخروج هي `0`. يتم تسجيل الإشارات الإضافية أثناء التصريف وتجاهلها.
+
+نظرًا لأنه يُسمح بإنهاء العمل الجاري، اختر systemd `TimeoutStopSec` أطول من أطول أمر عادي بالإضافة إلى `drain_secs`.
+
+## إلغاء البيانات المكررة وسجل SQLite
+
+تقوم قاعدة بيانات SQLite بجانب ملف التكوين بتخزين مطالبات التسليم والصفوف المعلقة واللقطات الاختيارية. يستخدم إلغاء البيانات المكررة معرف تسليم الموفر (`X-GitHub-Delivery`، `X-Gitea-Delivery`، GitLab `X-Gitlab-Webhook-UUID` / `X-Gitlab-Event-UUID`، Bitbucket `X-Request-UUID`، أو رؤوس التسليم العامة).
+
+- تتم المطالبة بتسليم جديد تم التحقق منه وتخزينه مؤقتًا في معاملة واحدة، ثم يتم الرد على `202` بـ `{"ok":true,"accepted":true,"event":"...","delivery":"...","duplicate":false}`.
+- يتم الرد على معرف التسليم المتكرر `200` بـ `{"ok":true,"accepted":false,"event":"...","delivery":"...","duplicate":true}`. لم يتم وضع أي أمر في قائمة الانتظار.
+- لا يزال التسليم الذي لا يحتوي على معرف تسليم (أو معرفًا فارغًا) يتم تخزينه مؤقتًا وتشغيله، ولكن لا يتم إلغاء تكراره مطلقًا.
+- يتم تقليم المعرفات المطالب بها بعد **30 يومًا**، عند بدء التشغيل وعند كل مطالبة. لا تنتهي صلاحية الصفوف المعلقة عن طريق الاحتفاظ بالمعرف؛ تظل حتى يتم تنفيذها أو تخطيها عند بدء التشغيل.
+- يتم إلغاء البيانات المكررة مرة واحدة على الأكثر حتى في حالة فشل أمر المحاولة الأولى. استخدم `hookd replay` (أدناه) لتشغيل التسليم الملتقط مرة أخرى.
+- إذا كانت قاعدة البيانات غير قابلة للقراءة أو تالفة، فسيفشل بدء التشغيل مع تسمية الملف `HOOKD-IO001`. في حالة فشل المطالبة أو التخزين المؤقت أثناء معالجة الطلب، يجيب الخادم على `500` ولا يقوم بتشغيل أي أوامر.
+
+للسماح بإعادة تسليم الموفر **نفس المعرف** مرة أخرى عن قصد من خلال HTTP، قم بإيقاف HookD وقم بإزالة المطالبة وأي صف معلق، أو قم بإزالة ملف قاعدة البيانات إذا لم تكن بحاجة إلى أي سجل:
+
+```sh
+systemctl --user stop hookd
+sqlite3 ~/.config/hookd.deliveries.sqlite3 \
+  "DELETE FROM deliveries WHERE delivery = 'THE-ID'; DELETE FROM pending_deliveries WHERE delivery = 'THE-ID';"
+systemctl --user start hookd
+```
+
+قد تتغير أسماء الجداول بين الإصدارات؛ `hookd replay --delivery ID` هو المسار المدعوم لإعادة تشغيل التسليم الملتقط ولا يتطلب SQL يدويًا. تحقق من المخطط الحالي باستخدام `.schema` قبل حذف الصفوف يدويًا.
+
+## استرداد عمليات التسليم المعلقة في البداية
+
+عند بدء التشغيل، يقوم HookD بتسجيل كل تسليم مقبول معلق، وإعادة مطابقته مع التكوين الحالي، وحل سياسة لكل أمر مطابق:
+
+- يفوز `pending_strategy` على مستوى الأوامر لـ `skip` أو `run`؛
+- وإلا فسيتم تطبيق `server.pending_strategy` (`skip` بشكل افتراضي).
+
+يقوم `skip` بتسجيل الأمر على أنه تم تجاهله؛ إذا لم يتم تحديد أي أمر للتشغيل، تتم إزالة الصف المعلق. يقوم `run` بتسجيل الأوامر المحددة ووضعها في قائمة الانتظار؛ تقوم الاستراتيجيات المختلطة بتنفيذ الأوامر التي تم حلها إلى `run` فقط، ثم قم بإزالة الصف بعد انتهائها. تعمل عمليات التسليم الجديدة التي يتم قبولها بعد بدء التشغيل دائمًا على تشغيل كل أمر مطابق.
+
+استخدم `run` للعمل غير الفعال مثل تحديث مصدر النشر أو إرسال إشعار مرة واحدة على الأقل. تفضل `skip` للآثار الجانبية غير المتكررة. إذا تعطل HookD في منتصف عملية التسليم، فقد يقوم `run` بتنفيذ الأوامر التي اكتملت بالفعل قبل التعطل.
+
+## التقاط وإعادة التسليم
+
+الالتقاط هو الاشتراك:
+
+```yaml
+server:
+  capture:
+    enabled: true
+    retention: P2W
+```
+
+عند التمكين، يتم حفظ كل تسليم حقيقي تم التحقق منه - بما في ذلك التكرارات المخزنة بالحالة `duplicate` - في جدول `captures` مع حمولة JSON الأولية وبيانات تعريف الموفر. `retention` هي مدة ISO 8601 مثل `P2W` (الافتراضي، أسبوعين)، أو `P30D`، أو `PT12H`؛ تستخدم السنوات 365 يومًا وتستخدم الأشهر 30 يومًا، ولا يتم قبول الكسور، ويتم التسامح مع `T` الفارغ. يتم حذف اللقطات منتهية الصلاحية عند بدء التشغيل وعند كل تسليم مقبول.
+
+التقاط قيم الحالة:
+
+| الحالة | معنى |
+| --- | --- |
+| `pending` | مقبول ومحفوظ، في انتظار التنفيذ. |
+| `running` | بدأ أحد العمال في تنفيذ عملية التسليم. |
+| `success` | نجحت كافة الأوامر المطابقة. |
+| `failed` | فشل أمر مطابق واحد على الأقل أو انتهت مهلته. |
+| `skipped` | لا توجد أوامر متطابقة، أو أن استرداد بدء التشغيل قد تجاوز عملية التسليم. |
+| `duplicate` | تم رؤية معرف التسليم بالفعل؛ لم يكن هناك شيء في قائمة الانتظار. |
+
+فحص وإعادة:
+
+```sh
+hookd deliveries
+hookd deliveries --status failed
+hookd replay --delivery d-4f2a --dry-run
+hookd replay --delivery d-4f2a
+```
+
+يقوم `deliveries` بطباعة معرف الالتقاط الرقمي والحالة والحدث ومعرف تسليم الموفر والمستودع والطوابع الزمنية وتفاصيل الحالة، الأحدث أولاً. قم بالتصفية باستخدام `-t`/`--status` (`all`، `pending`، `running`، `success`، `failed`، `skipped`، `duplicate`).
+
+يبحث `replay` عن `-d`/`--delivery ID` بواسطة معرف تسليم الموفر (يفضل عمليات الالتقاط غير المكررة) أو بواسطة معرف الالتقاط الرقمي، ويعيد حساب الإسقاطات من الحمولة الأولية المخزنة، ويطبع ملخصًا، ويقوم بتشغيل الأوامر المطابقة بشكل متزامن مع التكوين **الحالي**. `--dry-run` يطبع الأوامر المطابقة فقط. تنتهي إعادة التشغيل من `0` عندما تنجح جميع الأوامر المطابقة أو عندما لا يتطابق أي شيء، و`1` عند فشل الأمر، و`2` عند أخطاء الاستخدام أو التكوين أو البحث. فهو يتجاوز عمليات التحقق من توقيع HTTP وإلغاء البيانات المكررة، ولا يتطلب تشغيل أي خادم، ويترك حالة الالتقاط الأصلية المسجلة دون تغيير. تحتفظ عمليات الالتقاط بالحمولات الكاملة حتى نافذة الاحتفاظ بالالتقاط؛ تعامل مع قاعدة البيانات بنفس العناية التي تعامل بها حمولات المزود الخاص بك. تحتفظ صفوف التخزين المؤقت المعلقة بمرجع لالتقاطها بحيث يتم تحديث الحالة عند الإكمال الطبيعي واسترداد بدء التشغيل؛ لا يؤدي انتهاء صلاحية الالتقاط إلى حذف الصفوف المعلقة.
+
+يُعد الالتقاط وإعادة التشغيل مفيدًا أيضًا للأوامر المدعومة بالذكاء الاصطناعي: قم بإعادة تشغيل نفس الحمولة المخزنة بمطالبة أو نموذج أو ميزانية منقحة دون نسخ نص أو مطالبة الموفر بإعادة التسليم.
+
+## فضح مقاييس Prometheus
+
+يتم تمكين عرض Prometheus ويتم تعطيله عند حذف `metrics` أو `enabled: false`:
+
+```yaml
+server:
+  metrics:
+    enabled: true
+    endpoint: /metrics
+```
+
+تقوم `GET /metrics` بارجاع النص Prometheus (`text/plain; version=0.0.4; charset=utf-8`). تقوم الطرق الأخرى على نقطة النهاية المسجلة بإرجاع `405`. يقع المسار على نفس المستمع مثل خطافات الويب والفحوصات الصحية، لذا قم بحظره أو جدار الحماية إذا كان من الممكن الوصول إلى HookD خارج نطاق الاسترجاع. الحد الأدنى من التكوين كشط:
+
+```yaml
+scrape_configs:
+  - job_name: hookd
+    static_configs:
+      - targets: ["127.0.0.1:8787"]
+```
+
+المقاييس التي تم تصديرها (سواء محليًا أو عبر OTLP):
+
+| متري | اكتب | معنى |
+| --- | --- | --- |
+| `hookd_deliveries_total` | عداد | تم استلام عمليات تسليم Webhook، بما في ذلك الطلبات المرفوضة والمكررة. |
+| `hookd_commands_matched_total` | عداد | الأوامر التي تم تكوينها مطابقة لعمليات التسليم. |
+| `hookd_commands_succeeded_total` | عداد | الأوامر التي نجحت. |
+| `hookd_commands_failed_total` | عداد | الأوامر التي فشلت أو انتهت مهلتها. |
+| `hookd_delivery_duration_seconds` | الرسم البياني | مدة قبول Webhook. |
+| `hookd_command_duration_seconds` | الرسم البياني | مدة تنفيذ الأمر، بما في ذلك حالات الفشل والمهلات. |
+
+## تصدير آثار ومقاييس OpenTelemetry
+
+يتم تشغيل تصدير OTLP/HTTP تلقائيًا عند تكوين متغيرات `OTEL_*` القياسية؛ مع عدم تعيين أي شيء، لا توجد حركة مرور على الشبكة OTLP. يستخدم التصدير برنامج النظام `curl` باعتباره نقل HTTP/TLS الخاص به، لذلك يجب أن يكون `curl` على `PATH` عند تمكين القياس عن بعد.
+
+```sh
+export OTEL_EXPORTER_OTLP_ENDPOINT="http://localhost:4318"
+export OTEL_EXPORTER_OTLP_PROTOCOL="http/protobuf"
+export OTEL_SERVICE_NAME="hookd-storefront"
+export OTEL_RESOURCE_ATTRIBUTES="deployment.environment.name=production"
+hookd serve
+```
+
+قم بإضافة هذه المتغيرات إلى `~/.config/hookd.env` لخدمة المستخدم systemd. قائمة متغيرات البيئة الكاملة، بما في ذلك نقاط النهاية الخاصة بالإشارة، والرؤوس، والضغط، والمهلات، وأخذ العينات، موجودة في [مرجع التكوين](/docs/configuration-reference/#opentelemetry-environment-variables).
+
+ما يتم تصديره:
+
+- امتداد `Server` واحد لكل تسليم خطاف ويب HTTP، يُسمى `POST <server.path>`. وهو يواصل سياق تتبع W3C الوارد (`traceparent`/`tracestate`) ويحمل أسلوب/مسار/حالة HTTP بالإضافة إلى `hookd.event` و`hookd.event.name` و`hookd.action` و`hookd.delivery` و`hookd.repository` و`hookd.sender` و`hookd.ref`. تنتهي فترات القبول عند `202`/`200` أو مع حالة الخطأ عند الرفض.
+- امتداد `Internal` واحد لكل أمر مطابق، يسمى `hookd.command <name>`، مع اسم الأمر، `ok`، `status`، `timed_out`، و`elapsed_ms`. تقوم الأوامر الفاشلة بتعيين حالة الخطأ وتسجيل حدث استثناء `CommandFailed`. تكون فترات الأوامر مستقلة عن فترة القبول القصيرة وتتدفق بعد التنفيذ.
+- مقاييس HookD الستة المذكورة أعلاه عند تكوين مصدر المقاييس. تقوم إعدادات OTLP غير الصالحة بتسجيل تحذير وتعطيل الإشارة المتأثرة دون إيقاف الخادم. يتم تسجيل أخطاء التصدير إلى stderr ولا تفشل مطلقًا في قبول خطاف الويب. لا يتم تصدير السجلات عبر OTLP؛ استخدم ستدير / جورنالد.
+
+## الترقية والنسخ الاحتياطي والاستعادة
+
+قم بترقية الثنائي باستخدام `hookd upgrade` (راجع [الترقية في مكانها](/docs/installation/#upgrade-in-place)). فهو يحتفظ بالبيانات التعريفية/التسميات الخاصة بالملف القابل للتنفيذ، ويطلب تصعيد الامتيازات للبدائل المحمية، وبعد الاستبدال الناجح، يتم إعادة تشغيل خدمة مضيفة موجودة يقوم تعريفها بتشغيل المسار القابل للتنفيذ المحدث. أعد التشغيل يدويًا فقط في حالة عدم اكتشاف أي خدمة مطابقة؛ تقارير فشل إعادة التشغيل `HOOKD-UPG005` بعد تحديث الملف الثنائي. للعودة إلى الوضع السابق، احتفظ بالإصدار الثنائي السابق أو قم بتثبيت إصدار مثبت باستخدام برنامج التثبيت المكون من سطر واحد، واستعد التكوين إذا تغير، وأعد تشغيل الوحدة.
+
+قم بعمل نسخة احتياطية من `~/.config/hookd.yaml`، واحتفظ بـ `~/.config/hookd.env` في مديرك السري، وقم بعمل نسخة احتياطية من `~/.config/hookd.deliveries.sqlite3` عند حذف المعرفات أو التقاط المادة. استخدم النسخة الاحتياطية عبر الإنترنت لـ SQLite أثناء تشغيل HookD، أو انسخ الملف أثناء إيقاف HookD. للاستعادة، أوقف HookD، ثم ضع قاعدة البيانات والتكوين في مكانهما الصحيح، وتحقق من الصحة باستخدام `hookd check`، ثم ابدأ من جديد. تقوم قاعدة البيانات المستعادة بإلغاء تكرار المعرفات التي لا تزال تحتفظ بها (تنتهي المطالبات بعد 30 يومًا).
+"###,
+        ),
+        page(
+            r###"recipes"###,
+            r###"مثال كامل لواجهة المتجر"###,
+            r###"إعداد acme/storefront GitOps النهائي في مكان واحد: الإنتاج hookd.yaml، ووحدة Quadlet، وثلاثة نصوص برمجية، وتركيبات JSON، وأوامر الاختبار المحلية."###,
+            r###"أدلة"###,
+            r###"## الصورة النهائية
+
+تقوم هذه الصفحة بتجميع كل قطعة من المثال قيد التشغيل في إعداد GitOps المعدني الكامل. يفترض تخطيط الإنتاج من [النشر خلف وكيل عكسي](/docs/deployment/):
+
+- التكوين: `/home/deploy/.config/hookd.yaml`
+- ملف env السري: `/home/deploy/.config/hookd.env` (`GITHUB_WEBHOOK_SECRET`)
+- قاعدة بيانات التسليم: `/home/deploy/.config/hookd.deliveries.sqlite3` (بجانب التكوين)
+- دليل التطبيق ودليل عمل الأوامر: `/srv/storefront`
+- HookD يعمل كخدمة مستخدم `deploy` systemd
+- عنوان URL العام للخطاف على الويب: `https://hooks.acme.example/`
+
+الأوامر الأربعة هي نفسها التي تم تقديمها عبر الأدلة:
+
+| حدث | الأمر | النتيجة |
+| --- | --- | --- |
+| ادفع إلى `main` | `deploy-main` | يقوم بتشغيل البرنامج النصي للنشر تحت `storefront-deploy`؛ يقوم البرنامج النصي بإحضار Git ويتحقق من `origin/main`. |
+| تم فتح الموضوع أو إعادة فتحه | `triage-issue` | طباعة ملخص المشكلة من الحمولة الأولية. |
+| تم نشر الإصدار المستقر | `release-stable` | يطبع إشعار الإصدار. |
+| تم نشر حزمة الحاوية | `roll-out-container` | يكتب واجهة المتجر Quadlet ويعيد تشغيل خدمة المستخدم. |
+
+والنتيجة هي GitOps بدون مجموعة: Git يحمل التكوين والبرامج النصية وQuadlet؛ تؤدي أحداث Git الموقعة إلى بدء عملية الدفع أو الطرح؛ يقوم HookD بالتحقق من كل محاولة وتخزينها مؤقتًا وتأمينها والإبلاغ عنها.
+
+تعد نفس السباكة الخاصة بالحدث مناسبة تمامًا لوكلاء الذكاء الاصطناعي المستند إلى الأحداث: راجع [وكلاء الذكاء الاصطناعي من المشكلات وPRs](/docs/ai-agents/) للحصول على متغير يتم تشغيله بواسطة التعليقات والتسميات التي تستدعي تشغيل الذكاء الاصطناعي الجديد والمحدود.
+
+## كامل `hookd.yaml`
+
+```yaml
+server:
+  host: 127.0.0.1
+  port: 8787
+  path: /
+  provider: auto
+  log_format: json
+  secret_env: GITHUB_WEBHOOK_SECRET
+  cwd: /srv/storefront
+  timeout_secs: 300
+  workers: 4
+  queue_depth: 64
+  retry_after_secs: 2
+  drain_secs: 30
+  pending_strategy: skip
+  max_body_bytes: 10485760
+  health:
+    enabled: true
+    liveness: /healthz
+    readiness: /readyz
+  metrics:
+    enabled: true
+    endpoint: /metrics
+  capture:
+    enabled: true
+    retention: P2W
+
+acme/storefront:
+  - name: deploy-main
+    event: push
+    when:
+      ref: refs/heads/main
+    concurrency: storefront-deploy
+    timeout_secs: 600
+    sh: ./scripts/deploy.sh
+
+  - name: triage-issue
+    events: [issues.opened, issues.reopened]
+    timeout_secs: 60
+    sh: ./scripts/triage-issue.sh "$HOOKD_PAYLOAD_PATH"
+
+  - name: release-stable
+    event: release.published
+    when:
+      release.draft: false
+      release.prerelease: false
+    timeout_secs: 60
+    sh: ./scripts/notify-release.sh "$HOOKD_PAYLOAD_PATH"
+
+  - name: roll-out-container
+    events: [package.published, registry_package.published]
+    when:
+      - package.package_type: [container, docker]
+      - registry_package.package_type: [container, docker]
+    concurrency: storefront-deploy
+    timeout_secs: 600
+    quadlet:
+      file: ./quadlets/storefront.container
+      service: storefront
+      action: restart
+```
+
+إذا تم حذف Prometheus فقط عبر الاسترجاع، فاحتفظ بـ `metrics.enabled: true` وقم بحظر `/metrics` في الوكيل العكسي، كما هو الحال في دليل النشر. إذا لم تقم باستخلاص المقاييس، فاحذف كتلة `metrics` بالكامل؛ يتم تعطيله عند حذفه.
+
+## وحدة Quadlet
+
+`/srv/storefront/quadlets/storefront.container`:
+
+```ini
+[Unit]
+Description=Acme storefront web container
+
+[Container]
+ContainerName=storefront
+Image=ghcr.io/acme/storefront:latest
+PublishPort=8080:8080
+Environment=NODE_ENV=production
+
+[Service]
+Restart=on-failure
+
+[Install]
+WantedBy=default.target
+```
+
+نظرًا لأن HookD يعمل كمستخدم غير جذر `deploy`، فإن الطرح يستدعي `systemctl --user`، ويكتب إلى `~/.config/containers/systemd/storefront.container` (أو `$XDG_CONFIG_HOME/containers/systemd` عند التعيين)، ويشغل `systemctl --user daemon-reload`، ويعيد تشغيل `storefront.service`.
+
+## البرامج النصية
+
+الثلاثة جميعهم يعيشون تحت `/srv/storefront/scripts/` ويجب أن يكونوا قابلين للتنفيذ (`chmod 0755`). إنهم صغار وعاجزون عمدا. استبدل خطوط `printf` بخطوات البناء أو الدردشة أو النشر الحقيقية.
+
+`scripts/deploy.sh`:
+
+```sh
+#!/bin/sh
+set -eu
+cd /srv/storefront
+git fetch --prune origin
+git checkout --detach origin/main
+# Add your build or migration steps here. If this script is also responsible
+# for restarting the app, keep it serialized with Quadlet rollouts through the
+# storefront-deploy concurrency group.
+printf 'deployed %s for %s (%s)\n' \
+  "$(git rev-parse --short HEAD)" "${HOOKD_REPOSITORY:-acme/storefront}" "${HOOKD_EVENT:-push}"
+```
+
+`scripts/triage-issue.sh`:
+
+```sh
+#!/bin/sh
+set -eu
+payload="$1"
+event="${HOOKD_EVENT:?missing HOOKD_EVENT}"
+number=$(jq -r '.issue.number // empty' "$payload")
+title=$(jq -r '.issue.title // "(untitled)"' "$payload")
+url=$(jq -r '.issue.html_url // empty' "$payload")
+printf 'triage %s: #%s %s %s\n' "$event" "$number" "$title" "$url"
+```
+
+`scripts/notify-release.sh`:
+
+```sh
+#!/bin/sh
+set -eu
+payload="$1"
+tag=$(jq -r '.release.tag_name // empty' "$payload")
+name=$(jq -r '.release.name // .release.tag_name // empty' "$payload")
+url=$(jq -r '.release.html_url // empty' "$payload")
+printf 'stable release %s (%s) %s\n' "$tag" "$name" "$url"
+```
+
+## تركيبات الاختبار
+
+قم بإنشاء `fixtures/` داخل الخروج مع الحمولات التي تشبه عمليات تسليم الموفر الحقيقي. يمكن حذف الحقول التي لم يستخدمها التكوين لإبقاء التركيبات قابلة للقراءة.
+
+`fixtures/push-main.json`:
+
+```json
+{
+  "ref": "refs/heads/main",
+  "repository": { "full_name": "acme/storefront" },
+  "sender": { "login": "mira" }
+}
+```
+
+`fixtures/issue-opened.json`:
+
+```json
+{
+  "action": "opened",
+  "issue": {
+    "number": 412,
+    "title": "Checkout button overlaps total on mobile",
+    "html_url": "https://github.com/acme/storefront/issues/412"
+  },
+  "repository": { "full_name": "acme/storefront" },
+  "sender": { "login": "mira" }
+}
+```
+
+`fixtures/release-stable.json`:
+
+```json
+{
+  "action": "published",
+  "release": {
+    "draft": false,
+    "prerelease": false,
+    "tag_name": "v1.4.0",
+    "name": "Spring restock",
+    "html_url": "https://github.com/acme/storefront/releases/tag/v1.4.0"
+  },
+  "repository": { "full_name": "acme/storefront" },
+  "sender": { "login": "mira" }
+}
+```
+
+`fixtures/release-draft.json`:
+
+```json
+{
+  "action": "published",
+  "release": {
+    "draft": true,
+    "prerelease": false,
+    "tag_name": "v1.5.0-rc.1",
+    "name": "Draft restock"
+  },
+  "repository": { "full_name": "acme/storefront" },
+  "sender": { "login": "mira" }
+}
+```
+
+`fixtures/package-container.json`:
+
+```json
+{
+  "action": "published",
+  "package": {
+    "package_type": "container",
+    "name": "storefront"
+  },
+  "repository": { "full_name": "acme/storefront" },
+  "sender": { "login": "mira" }
+}
+```
+
+## ممارسة التكوين محليا
+
+تجعل قاعدة Quadlet التحقق من صحة المضيف جزءًا من كل أمر، حتى `--dry-run`. قم بتشغيلها على مضيف Linux مع مدير systemd سليم وPodman، أو استبدل قاعدة `roll-out-container` بأمر shell أثناء الاختبار على نظام تشغيل آخر.
+
+```sh
+cd /srv/storefront
+set -a; . ~/.config/hookd.env; set +a
+export HOOKD_CONFIG=~/.config/hookd.yaml
+
+hookd check
+hookd list
+
+hookd test --event push --payload fixtures/push-main.json --dry-run
+hookd test --event push --payload fixtures/push-main.json
+
+hookd test --event issues --payload fixtures/issue-opened.json --dry-run
+hookd test --event release --payload fixtures/release-stable.json --dry-run
+hookd test --event release --payload fixtures/release-draft.json --dry-run
+hookd test --event package --payload fixtures/package-container.json --dry-run
+```
+
+المباريات المتوقعة:
+
+- `push-main.json` → `deploy-main`.
+- `issue-opened.json` → `triage-issue` (يأتي الإجراء من الحمولة، وبالتالي فإن الحدث المؤهل هو `issues.opened`).
+- `release-stable.json` → `release-stable`.
+- `release-draft.json` → **لا يوجد تطابق**: الأمر يتطلب `release.draft: false`، وهنا `true`.
+- `package-container.json` → `roll-out-container`.
+
+يمكنك أيضًا إرسال التركيبات من خلال خادم محلي عن طريق توقيع الطلبات بالطريقة التي يعمل بها GitHub. لإجراء فحص سريع شامل دون حساب HMAC، لا تقم بإلغاء تعيين `GITHUB_WEBHOOK_SECRET` على المستمع العام؛ بدلاً من ذلك، استخدم **إعادة التسليم** الخاصة بـ GitHub عند تسليم حقيقي أو قم بممارسة خطاف الويب الحقيقي من المستودع.
+
+## تكييفه مع المستودع الخاص بك
+
+1. استبدل `acme/storefront` في كل نطاق وتركيب بـ `owner/repo` (أو `"[gitlab]:group/project"` الذي يسبقه الموفر إذا لزم الأمر).
+2. اضبط `server.cwd` على الدليل الذي يحتوي على البرامج النصية الخاصة بك؛ قم بإنشاء مسارات في `sh:`/`quadlet.file` نسبة إليها أو مطلقة.
+3. قم بتحديث أنماط الأحداث وحقول `when` إلى حمولات المزود الخاص بك؛ قم بالتأكيد باستخدام `--dry-run` وحفظ الحمولات الحقيقية.
+4. اختر اسم مجموعة التزامن الذي يكون فريدًا لكل مشروع قابل للنشر بشكل مستقل إذا كان هذا المضيف يقوم بتشغيل أكثر من واحد.
+5. قم بتخزين سر خطاف الويب الخاص بك في متغير البيئة المسمى `secret_env`؛ لا ترتكبها أبدًا.
+6. إذا كنت لا تستخدم Quadlets، فاحذف `roll-out-container` (أو استبدله بأمر shell) ولم يعد المضيف بحاجة إلى التحقق من صحة systemd/Podman له.
+7. حدد `pending_strategy` لكل أمر بناءً على ما إذا كان تكرار الأمر آمنًا.
+8. قم بترقية HookD إلى `hookd upgrade`؛ يقوم تلقائيًا بإعادة تشغيل خدمة مضيفة موجودة يقوم تعريفها بتشغيل الملف القابل للتنفيذ المحدث، ويبلغ `HOOKD-UPG005` إذا فشلت عملية إعادة التشغيل هذه بعد التحديث. راجع [الترقية في مكانها](/docs/installation/#upgrade-in-place).
+9. قم بمراجعة [الموفرين والأمان](/docs/providers/) وقائمة التحقق من الأمان في [النشر خلف وكيل عكسي](/docs/deployment/#security-checklist) قبل الكشف عن المستمع.
+"###,
+        ),
+        page(
+            r###"cli"###,
+            r###"مرجع CLI"###,
+            r###"كل أمر HookD، والخيار، والافتراضي، ورمز الخروج، وصفة إكمال الصدفة، بما في ذلك الترقية الذاتية، مع أمثلة باستخدام إعداد acme/storefront."###,
+            r###"مرجع"###,
+            r###"كل ما يحتاجه HookD لتشغيل مضيف GitOps المعدني موجود في هذا المضيف القابل للتنفيذ بأقل من 5 ميجابايت. استخدم هذه الصفحة للبحث عن أمر فرعي، أو خيار، أو رمز الخروج، أو وصفة الإكمال؛ للحصول على مسار إرشادي، ابدأ بـ [البدء السريع](/docs/quickstart/).
+
+## الأوامر في لمحة
+
+قم بتشغيل `hookd --help` للحصول على الملخص أو `hookd <command> --help` للحصول على تعليمات خاصة بالأمر. لا توجد أسماء مستعارة للأوامر ولا توجد أوامر فرعية منفصلة لـ `help` أو `version`.
+
+| الأمر | ماذا يفعل |
+| --- | --- |
+| `serve` | استمع إلى خطافات الويب، وتحقق من عمليات التسليم وقم بتخزينها مؤقتًا، وقم بتشغيل أوامر المطابقة أو Quadlets، وأعد التحميل على `SIGHUP`، واستنزاف `SIGINT`/`SIGTERM`. |
+| `test` | محاكاة حدث واحد محليًا وتشغيل الأوامر المطابقة بشكل متزامن. |
+| `deliveries` | قم بإدراج عمليات التسليم التي تم التقاطها من سجل SQLite، الأحدث أولاً، ويتم تصفيتها اختياريًا حسب الحالة. |
+| `replay` | أعد تشغيل التسليم الملتقط بشكل متزامن مع التكوين الحالي. |
+| `list` | تحقق من صحة التكوين والمضيف، ثم قم بطباعة إعدادات الخادم ومسار السجل والمصدر السري والأوامر. |
+| `check` | التحقق من صحة ملف التكوين والبيئة المضيفة؛ الخروج غير الصفر على الأخطاء. |
+| `init [PATH]` | اكتب المثال المشروح `hookd.yaml`، بما في ذلك قاعدة التحديث الذاتي النشطة؛ يقوم `-s`/`--start[=METHOD]` أيضًا بتثبيت HookD وتشغيله أو إعادة تشغيله كخدمة مضيفة. |
+| `completions <shell>` | قم بطباعة نص إكمال bash أو zsh أو Fish. |
+| `upgrade` | قم بتنزيل أحدث أصول إصدار GitHub والتحقق منها وتثبيتها على الملف القابل للتنفيذ قيد التشغيل، مع الاحتفاظ ببيانات التعريف وتصعيد الامتيازات عند الحاجة، وإعادة تشغيل خدمة مضيفة مطابقة. |
+
+## الاحتجاج
+
+```text
+hookd <command> [options]
+hookd -h | --help
+hookd -v | --version
+```
+
+الخيارات العالمية:
+
+| الخيار | معنى |
+| --- | --- |
+| `-c, --config PATH` | ملف التكوين. الإعدادات الافتراضية هي `$HOOKD_CONFIG`، ثم أول موجود هو `./hookd.yaml`، `$HOME/.config/hookd.yaml`، `/etc/hookd/hookd.yaml`؛ يعود إلى `./hookd.yaml`. |
+| `-h, --help` | إظهار المساعدة. |
+| `-v, --version` | طباعة النسخة. |
+
+يحدد التكوين المحدد أيضًا مسار سجل التسليم SQLite: `hookd.deliveries.sqlite3` بجانب ملف التكوين.
+
+## `hookd serve`
+
+بدء تشغيل مستمع خطاف الويب، والتحقق من صحة التكوين ودعم المضيف، وإنشاء قاعدة بيانات التسليم، وتشغيل أوامر المطابقة على العاملين في الخلفية.
+
+```text
+hookd serve [options]
+```
+
+| الخيار | الافتراضي | معنى |
+| --- | --- | --- |
+| `-c, --config PATH` | اكتشاف | ملف التكوين. |
+| `-H, --host HOST` | `127.0.0.1` | عنوان الربط: IPv4 أو `localhost`. |
+| `-P, --port PORT` | `8787` | منفذ تي سي بي. |
+| `-w, --path PATH` | `/` | مسار مسار Webhook. الشرطة المائلة الزائدة اختيارية. |
+| `-o, --provider NAME` | `auto` | `auto`، `github`، `gitea`، `gitlab`، `bitbucket`، أو `generic`. |
+| `--log-format FORMAT` | من التكوين | `text` أو `json`. يتجاوز التكوين وينجو من عمليات إعادة التحميل. |
+| `-s, --secret SECRET` | فارغ | سر خطاف الويب الحرفي؛ يتجاوز التكوين. |
+| `-S, --secret-env VAR` | فارغ | قراءة السر من متغير البيئة `VAR`؛ يتعارض مع `--secret`. |
+| `-h, --help` |  | إظهار المساعدة. |
+
+تتم إعادة تطبيق تجاوزات CLI على `SIGHUP`. تسرد سجلات بدء التشغيل الأوامر المحملة ونقاط النهاية الفعالة وأي عمليات تسليم معلقة. `SIGINT`/`SIGTERM` استنزاف برشاقة؛ يقوم `SIGHUP` بإعادة تحميل الإعدادات القابلة للتبديل المباشر. راجع [تشغيل واستعادة HookD](/docs/operations/).
+
+## `hookd test`
+
+يحاكي تسليم خطاف ويب واحد بشكل متزامن. فهو لا يفتح مأخذ توصيل، أو يتحقق من التوقيعات، أو يطالب بمعرفات إلغاء البيانات المكررة، أو يكتب قاعدة بيانات التسليم، أو يقوم بتحديث اللقطات.
+
+```text
+hookd test [options]
+```
+
+| الخيار | مطلوب | معنى |
+| --- | --- | --- |
+| `-c, --config PATH` | لا | ملف التكوين. |
+| `-e, --event EVENT` | نعم | اسم حدث محدد، اختياريًا مع إجراء (`issues` أو `issues.opened`). تم رفض `*` هنا. |
+| `-a, --action ACTION` | لا | تجاوز الإجراء. وبدون ذلك، يأتي الإجراء من حقل `action` الخاص بالحمولة (أو قواعد الموفر). |
+| `-r, --repository REPO` | لا | نطاق المستودع المناسب؛ يتجاوز مستودع الحمولة. تكون مطلوبة عندما لا تكون هناك حمولة أو لا يوجد بها مستودع. |
+| `-p, --payload PATH` | لا | ملف الحمولة JSON، أو `-` لـ stdin. وبدونها تكون الحمولة فارغة. |
+| `-d, --delivery ID` | لا | قيمة `HOOKD_DELIVERY` (`local-test` الافتراضي). |
+| `-n, --dry-run` | لا | طباعة الأوامر المطابقة والإعدادات الفعالة دون تشغيلها. |
+| `-h, --help` |  | إظهار المساعدة. |
+
+أمثلة لواجهة المتجر:
+
+```sh
+hookd test --event issues.opened --repository acme/storefront --dry-run
+hookd test --event issues --payload fixtures/issue-opened.json
+hookd test --event push --repository acme/storefront --payload fixtures/push-main.json
+cat fixtures/push-main.json | hookd test --event push --payload -
+```
+
+حالة الخروج: `0` عندما ينجح كل أمر مطابق أو لا شيء مطابق؛ `1` عند فشل أمر مطابق واحد على الأقل؛ `2` لأخطاء الاستخدام أو التكوين أو الحمولة أو التحقق من صحة المضيف. التشخيص يذهب إلى stderr.
+
+## `hookd check`
+
+```text
+hookd check [-c PATH] [-h]
+```
+
+يقوم بتوزيع والتحقق من صحة ملف التكوين وبنية الأوامر وأنماط الأحداث والمرشحات ودعم shell لنظام التشغيل الحالي وصحة systemd لأي أهداف Quadlet تم تكوينها. يخرج من `0` ويطبع تأكيدًا من سطر واحد عند النجاح، أو غير الصفر مع تشخيصات `HOOKD-*`. ولا يكتب قاعدة البيانات.
+
+## `hookd list`
+
+```text
+hookd list [-c PATH] [-h]
+```
+
+يقوم بتشغيل نفس التحقق من الصحة مثل `check`، ثم يطبع:
+
+- حل مسار التكوين ومسار سجل التسليم،
+- عنوان URL للخادم، ونقاط النهاية الصحية، وحالة المقاييس في حالة تمكينها، وافتراضيات cwd/المهلة،
+- مصدر سري (ليس القيمة السرية أبدًا)،
+- عدد الأوامر وكل نطاق مستودع بأسماء الأوامر والأحداث وملخص الإجراء ومجموعة التزامن.
+
+## `hookd init`
+
+```text
+hookd init [PATH] [options]
+```
+
+| الخيار | معنى |
+| --- | --- |
+| `-c, --config PATH` | مسار التكوين للكتابة عندما لا يتم إعطاء `PATH` الموضعي. |
+| `-f, --force` | الكتابة فوق ملف التكوين الموجود أو تعريف الخدمة. |
+| `-s, --start[=METHOD]` | قم بالتهيئة، ثم قم بتثبيت وبدء تشغيل (أو إعادة تشغيل) HookD كخدمة مضيفة. `METHOD` هو `systemd-user` أو `systemd-system` أو `launchd-user` أو `launchd-system` أو `windows-service`. |
+| `-h, --help` | إظهار المساعدة. |
+
+يكتب تكوين بداية مشروحًا بالكامل يعرض ضبط الخادم، والصحة، والمقاييس، والالتقاط/إعادة التشغيل، ومفاتيح الصدفة، والمرشحات، وتعيينات الأحداث، والتزامن، والاستراتيجيات المعلقة، وتصفية الحزم، وأمثلة Quadlet. الأجزاء الاختيارية هي التعليقات. بدون `--force`، يفشل الهدف الحالي مع `HOOKD-IO003`.
+
+يتضمن الملف الذي تم إنشاؤه أيضًا نطاق تحديث ذاتي نشط لـ `"[github]:SansarWork/hookd"` الذي يقوم بتشغيل `hookd upgrade` على `release.published`. فهو يختار `ps:` على Windows عندما يكون PowerShell متاحًا، و`cmd:` على Windows بخلاف ذلك، و`sh:` في مكان آخر. تحدث عمليات إعادة تشغيل الخدمة داخل `hookd upgrade` نفسها عندما يتطابق الملف القابل للتنفيذ الذي تم استبداله مع خدمة مضيفة موجودة، وبالتالي تظل القاعدة التي تم إنشاؤها هي `hookd upgrade` العادية.
+
+يقوم `-s, --start[=METHOD]` بتهيئة التكوين ثم تثبيت HookD وبدء تشغيله (أو إعادة تشغيله) كخدمة مضيفة باستخدام التكوين المطلق الذي تم حله والمسارات القابلة للتنفيذ:
+
+- `systemd-user` / `systemd-system` (Linux): يكتب `hookd.service` تحت `$XDG_CONFIG_HOME/systemd/user` أو `$HOME/.config/systemd/user` لمدير المستخدم، أو `/etc/systemd/system/hookd.service` لمدير النظام، ثم يقوم بتشغيل `systemctl [--user] daemon-reload`، `enable hookd.service`، و`restart hookd.service`. تقوم الوحدة بتشغيل `hookd serve --config <config>`، وتعيين `WorkingDirectory` إلى دليل ملف التكوين، وإعادة التشغيل عند الفشل، وهي مطلوبة بواسطة `default.target` (المستخدم) أو `multi-user.target` (النظام).
+- `launchd-user` / `launchd-system` (macOS): يكتب `~/Library/LaunchAgents/com.sansarwork.hookd.plist` أو `/Library/LaunchDaemons/com.sansarwork.hookd.plist`، ثم يقوم بتحميله مع `launchctl bootstrap` للمجال `gui/<uid>` أو `system` ويبدأه مع `launchctl kickstart -k`. تقوم قائمة plist بتشغيل `hookd serve --config <config>` مع `RunAtLoad` و`KeepAlive` ودليل ملف التكوين باسم `WorkingDirectory`.
+- `windows-service` (Windows): إعادة تشغيل خدمة Windows الموجودة التي يقوم سطر الأوامر الخاص بها بتشغيل HookD الحالي القابل للتنفيذ، باستخدام PowerShell أو `net stop`/`net start` مع Windows UAC إذا لزم الأمر. لا يمكن لـ HookD تسجيل خدمة Windows الأصلية الجديدة؛ قم بإنشاء واحد باستخدام برنامج تضمين الخدمة مثل NSSM أو WinSW أولاً.
+
+بدون `=METHOD`، يقوم HookD باستكشاف الآليات المتاحة. إذا توفر واحد بالضبط فإنه يستخدمه؛ إذا لم يكن أي منها متاحًا، فسيتم الإبلاغ عن `HOOKD-SVC001`؛ إذا توفر العديد منها (على سبيل المثال كل من مستخدم systemd ومديري النظام، أو كلا النطاقين اللذين تم تشغيلهما) فإنه يقوم بالإبلاغ عن `HOOKD-CLI001` ويتطلب أسلوبًا مثل `--start=systemd-user`. تتم إعادة تشغيل الخدمة التي تشير بالفعل إلى نفس المسار القابل للتنفيذ ومسار التكوين بدلاً من تكرارها. ملف خدمة موجود في المسار الهدف لا يشير إلى الملف القابل للتنفيذ ويتم استبدال التكوين فقط بـ `--force`/`-f`.
+
+باستخدام `--start`، تستخدم قاعدة الترقية الذاتية التي تم إنشاؤها المسار القابل للتنفيذ المطلق (YAML-single-quoted وshell-quotid عند الحاجة) لذلك لا يزال `hookd upgrade` يعمل تحت الحد الأدنى من `PATH` لمدير الخدمة؛ تظل القاعدة `hookd upgrade` عادية لأن `hookd upgrade` يعيد تشغيل الخدمة المضيفة المطابقة نفسها. يتم أيضًا التعليق على سطر `secret_env: GITHUB_WEBHOOK_SECRET` النشط الخاص بالمثال في وضع `--start`، نظرًا لأن الخدمة المضيفة لا ترث بيئة shell التي تم استدعاءها وإلا فإن `hookd serve` قد يفشل عند بدء التشغيل. قم بتكوين المتغير في مدير الخدمة (على سبيل المثال systemd `Environment=`/`EnvironmentFile=`) أو قم بتعيين `secret:` مباشرة في التكوين.
+
+عندما يحتاج `--start` إلى امتيازات المسؤول (خدمة على مستوى النظام على Linux أو macOS)، يقوم HookD أولاً بطباعة الملفات وأوامر مدير الخدمة التي تتطلب الجذر وسبب تأثيرها على الجهاز بأكمله، ثم يسأل `[y/N]` على الإدخال القياسي قبل الموافقة. فقط بعد الإجابة بالإيجاب، يتم طلب التصعيد من خلال `sudo` أو `doas` أو `pkexec` (أو تفويض المسؤول `osascript` على macOS). إذا تم رفض الموافقة أو عدم توفر مساعد التصعيد، فلن يتم اتخاذ أي إجراء مميز، ويظل التكوين مكتوبًا، ويخرج الأمر بدون صفر باستخدام `HOOKD-SVC003` (أو `HOOKD-SVC002` في حالة فشل أمر المدير). عند التشغيل كجذر بالفعل، ليست هناك حاجة إلى مطالبة. بالنسبة لخدمات Windows، يشرح HookD إعادة التشغيل ويتيح لـ Windows UAC طلب الموافقة عندما يكون الارتفاع مطلوبًا.
+
+```sh
+hookd init
+hookd init deploy.yaml
+hookd init -f
+hookd init --start
+hookd init deploy.yaml --start=systemd-user
+```
+
+## `hookd deliveries`
+
+```text
+hookd deliveries [-t STATUS] [-c PATH]
+```
+
+يسرد عمليات التسليم التي تم التقاطها الأحدث أولاً. يجب أولاً تمكين الالتقاط باستخدام `server.capture.enabled: true`.
+
+| الخيار | معنى |
+| --- | --- |
+| `-t, --status STATUS` | عامل التصفية: `all` (افتراضي)، `pending`، `running`، `success`، `failed`، `skipped`، أو `duplicate`. |
+| `-c, --config PATH` | ملف التكوين (يحدد موقع قاعدة البيانات). |
+
+يعرض كل صف معرف الالتقاط الرقمي والحالة والحدث ومعرف تسليم الموفر والمستودع المعاد حسابه من الحمولة المخزنة والطوابع الزمنية وتفاصيل الحالة.
+
+## `hookd replay`
+
+```text
+hookd replay --delivery ID [options]
+```
+
+| الخيار | مطلوب | معنى |
+| --- | --- | --- |
+| `-d, --delivery ID` | نعم | معرف تسليم الموفر أو معرف الالتقاط الرقمي. يفضل البحث عن معرف الموفر الالتقاط غير المكرر عند وجودهما. |
+| `-n, --dry-run` | لا | طباعة الأوامر المطابقة دون تشغيلها. |
+| `-c, --config PATH` | لا | ملف التكوين؛ تستخدم إعادة التشغيل التكوين الحالي، وليس التكوين النشط عند التقاطه. |
+
+يقوم بتحميل الحمولة الأولية المحفوظة، ويعيد حساب حقول الأحداث والإسقاطات، ويطبع ملخصًا، ويقوم بتشغيل الأوامر المطابقة بشكل متزامن. لا تتطلب إعادة التشغيل خادمًا قيد التشغيل، ولا تتحقق من التوقيعات، ولا تطالب بإلغاء البيانات المكررة، وتترك حالة الالتقاط الأصلية دون تغيير. حالة الخروج تطابق `test`: `0` نجحت جميع الأوامر المطابقة أو لم يتطابق أي شيء، `1` فشل أمر، خطأ في الاستخدام/التكوين/البحث `2`.
+
+```sh
+hookd replay --delivery d-4f2a --dry-run
+hookd replay --delivery d-4f2a
+hookd replay --delivery 17
+```
+
+## `hookd completions`
+
+```text
+hookd completions <bash|zsh|fish>
+```
+
+يطبع برنامج نصي للإكمال إلى stdout. فهو يكمل الأوامر الفرعية (بما في ذلك `upgrade`)، والخيارات، ومسارات الملفات، وقيم الموفر والحالة، وأسماء الأحداث الشائعة.
+
+```sh
+source <(hookd completions bash)
+./hookd completions bash > ~/.local/share/bash-completion/completions/hookd
+
+hookd completions zsh > "${fpath[1]}/_hookd"
+
+hookd completions fish | source
+```
+
+تقوم الصدفة غير الصالحة أو المفقودة بطباعة تشخيص `HOOKD-CLI*` وتخرج من الصفر.
+
+## `hookd upgrade`
+
+```text
+hookd upgrade
+```
+
+يقوم بتنزيل أحدث أصول إصدار `SansarWork/hookd` GitHub للنظام الأساسي الحالي، ويتحقق من المجموع الاختباري SHA-256 الخاص به، ويستبدل الملف القابل للتنفيذ قيد التشغيل في مكانه.
+
+| التفاصيل | السلوك |
+| --- | --- |
+| الحجج | لا شيء. يظهر `-h` المساعدة؛ يعتبر أي خيار أو وسيطة موضعية أخرى خطأ في الاستخدام (الخروج من `2`). |
+| أصول المنصة | Linux x64/arm64 (`hookd-linux-*` أو `-musl` الثابت المحدد من مترجم ELF القابل للتنفيذ)، macOS x64/arm64 (`hookd-macos-x64`/`hookd-macos-arm64`)، أو Windows x64/arm64 (`hookd-windows-*.exe`). تقرير الأنظمة الأساسية غير المدعومة `HOOKD-UPG001`. |
+| النقل | يستخدم نقل HookD's `http.Client` (برنامج النظام `curl`، كما يفعل تصدير OTLP)، لذلك يجب أن يكون `curl` على `PATH`. |
+| الحالي بالفعل | يقوم بتنزيل `<asset>.sha256`، ويقارنه مع الملف القابل للتنفيذ قيد التشغيل SHA-256، ويطبع أن HookD محدث (الخروج من `0`) دون تنزيل الملف الثنائي أو إعادة تشغيل أي شيء. |
+| تحديث | يقوم بتنزيل الأصل والتحقق منه مقابل SHA-256 المنشور واستبدال المسار الحقيقي ذريًا. يتم الاحتفاظ بالارتباطات الرمزية (يتم استبدال الهدف وليس الرابط). يتم الاحتفاظ بتات الأذونات والملكية والطوابع الزمنية والسمات الموسعة الخاصة بالملف القابل للتنفيذ الحالي (بما في ذلك سياقات SELinux وإمكانيات الملف). |
+| تصعيد الامتيازات | في Linux، إذا كان استبدال الملف القابل للتنفيذ يتطلب امتيازات المسؤول، فإن HookD يقوم بمرحلة التنزيل الذي تم التحقق منه ويطلب التصعيد من خلال `sudo` أو `doas` أو `pkexec`، ثم يعيد محاولة التثبيت هناك. يؤدي التصعيد الفاشل أو غير المتوفر إلى ترك الملف القابل للتنفيذ الحالي دون تغيير. |
+| إعادة تشغيل الخدمة | بعد الاستبدال الناجح، إذا تمت الإشارة إلى المسار القابل للتنفيذ المحدث بواسطة خدمة مضيفة موجودة، فإن HookD يعيد تشغيل تلك الخدمة في سياقها الأصلي: مستخدم systemd المطابق أو وحدة النظام، أو مجال `gui` أو `system`، أو خدمة Windows. إعادة تشغيل خدمات مساحة المستخدم بدون رفع؛ تعمل خدمات النظام مباشرة عندما تكون جذرًا بالفعل، وتستخدم `sudo -n` بدون كلمة مرور عندما تكون متاحة، وتشرح بخلاف ذلك سبب الحاجة إلى امتيازات المسؤول قبل طلب الترقية من خلال تفويض المسؤول `sudo`، أو `doas`، أو `pkexec`، أو macOS، أو Windows UAC. لا تتم إعادة تشغيل أي خدمة عندما يكون HookD محدثًا بالفعل أو عندما تفشل الترقية. تقارير فشل إعادة التشغيل `HOOKD-UPG005` بعد تحديث الملف الثنائي. |
+| الفشل | يؤدي فشل التنزيل أو المجموع الاختباري إلى ترك الملف القابل للتنفيذ الحالي دون تغيير؛ يطبع تشخيص `HOOKD-UPG*` ويخرج من `1`. |
+
+```sh
+hookd upgrade
+# hookd __HOOKD_VERSION__ is already up to date (sha256 ...)
+# or: upgraded hookd at /usr/local/bin/hookd (sha256 ...)
+```
+
+## متغيرات البيئة
+
+| متغير | يستخدم من قبل | معنى |
+| --- | --- | --- |
+| `HOOKD_CONFIG` | جميع الأوامر | مسار التكوين عندما لا يتم إعطاء `--config`. |
+| `GITHUB_WEBHOOK_SECRET` (أو الاسم الذي اخترته) | `serve`, `check`, `list`, `test`, `replay` | تم تسميته بواسطة `server.secret_env` / `--secret-env`. توقف التشغيل المفقود أو الفارغ (`HOOKD-CFG009`). |
+| `OTEL_*` | `serve`، `test` القياس عن بعد | إعدادات المصدر القياسية OpenTelemetry؛ راجع [متغيرات البيئة OpenTelemetry](/docs/configuration-reference/#opentelemetry-environment-variables). |
+| `HOOKD_EVENT`, `HOOKD_REPOSITORY`, … | الأوامر التي أطلقها HookD | تم تمرير بيانات تعريف الحدث و`HOOKD_PAYLOAD_PATH` إلى العمليات الفرعية. |
+
+يقوم `hookd test` بإدخال لقطة حدث محلي في بيئات الأوامر؛ يتم استبدال المتغيرات الموروثة من الصدفة الخاصة بك بأسماء `HOOKD_*` المدرجة في [الأوامر والحمولات](/docs/commands/#environment-passed-to-commands).
+"###,
+        ),
+        page(
+            r###"configuration-reference"###,
+            r###"مرجع التكوين"###,
+            r###"البحث حقلاً تلو الآخر عن حقول hookd.yaml والأوامر وQuadlet ومتغيرات البيئة واستجابات HTTP وإعدادات OpenTelemetry."###,
+            r###"مرجع"###,
+            r###"هذا هو البحث الدقيق عن `hookd.yaml`، الملف الذي يحتفظ بسياسة GitOps الخاصة بك: إعدادات المستمع، ونطاقات المستودع، ومرشحات الأحداث، والصدفة أو إجراءات Quadlet المطلوب تشغيلها. للحصول على إرشادات سردية، راجع [تكوين HookD](/docs/configuration/).
+
+## دقة ملف التكوين
+
+يقرأ `hookd` ملف UTF-8 YAML يحتوي على مستند واحد. ترتيب القرار هو `--config` / `-c`، ثم `$HOOKD_CONFIG`، ثم `./hookd.yaml` الأول الموجود، `$HOME/.config/hookd.yaml`، `/etc/hookd/hookd.yaml`، ويعود إلى `./hookd.yaml`. يوجد سجل التسليم SQLite بجوار التكوين المحدد كـ `hookd.deliveries.sqlite3`.
+
+يتم رفض المفاتيح غير المعروفة، والأنواع الخاطئة، ومفاتيح YAML المكررة، والمستندات المتعددة، ومفاتيح المستودع غير الصالحة، والقيم المطلوبة الفارغة، وأسماء الأوامر المكررة ضمن نطاق مستودع واحد، والأنماط غير الصالحة أو مسارات التصفية. تفشل مفاتيح `commands:` القديمة ومفاتيح الأمر `run:` مع `HOOKD-CFG007`.
+
+## هيكل المستوى الأعلى
+
+| مفتاح | القيمة |
+| --- | --- |
+| `server` | رسم خرائط إعدادات الخادم. خياري؛ تنطبق الإعدادات الافتراضية. |
+| أي مفتاح آخر | تعيين نطاق المستودع إلى قائمة الأوامر. مقطعين مفصولين بـ `/` على الأقل؛ بادئة `[provider]:` الاختيارية؛ ASCII حساس لحالة الأحرف؛ `*` مسموح بأحرف البدل؛ مفاتيح الاقتباس تبدأ بـ `[`. |
+
+يتم قبول `log_format: text|json` ذي المستوى الأعلى كاسم مستعار لـ `server.log_format`. يتم التحقق من صحة الأوامر للمضيف عند تحميل التكوين.
+
+## حقول `server`
+
+| الميدان | الافتراضي | معنى |
+| --- | --- | --- |
+| `host` | `127.0.0.1` | عنوان IPv4 أو `localhost` للربط. |
+| `port` | `8787` | منفذ TCP، `1..65535`. |
+| `path` | `/` | طريق HTTP يقبل تسليمات `POST`. `/hooks` و`/hooks/` متماثلان؛ يقبل الجذر `/` مع شرطة مائلة زائدة أو بدونها. |
+| `provider` | `auto` | `auto`، `github`، `gitea`، `gitlab`، `bitbucket`، أو `generic`. يختار الرؤوس، والتحقق من التوقيع، واستخراج الحمولة. يكتشف `auto` رؤوس الطلبات ويعود إلى GitHub. |
+| `log_format` | `text` | `text` للخطوط البشرية أو `json` لكائن JSON واحد لكل سطر stderr. تجاوزات `--log-format`. |
+| `health.enabled` | `true` | تمكين مسارات الحيوية/الاستعداد. `false` لا يسجل أي شيء (`404`). |
+| `health.liveness` | `/healthz` | مسار الحياة `GET`. |
+| `health.readiness` | `/readyz` | مسار الاستعداد `GET`. |
+| `metrics.enabled` | `false` (عند حذفه) | تمكين نقطة نهاية كشط Prometheus. يتم التحكم في مقاييس OTLP بشكل منفصل بواسطة `OTEL_*`. |
+| `metrics.endpoint` | `/metrics` | كشط مسار `GET` عند تمكين المقاييس. |
+| `secret` | فارغ | سر webhook الحرفي. فارغ لتعطيل عمليات التحقق من التوقيع/الرمز المميز. |
+| `secret_env` | فارغ | متغير البيئة يحمل السر. حصريًا بشكل متبادل مع `secret`. مفقود أو فارغ عند فشل بدء التشغيل (`HOOKD-CFG009`). تجاوز CLI `-s`/`--secret` و`-S`/`--secret-env`. |
+| `cwd` | فارغ | دليل العمل الافتراضي للأوامر. يبقى فارغًا في دليل بدء العملية. يتم حل المسارات النسبية مقابل دليل البداية. |
+| `timeout_secs` | `0` | مهلة الجدار الافتراضية لكل أمر؛ `0` يعني عدم وجود حدود. |
+| `max_body_bytes` | `10485760` | أكبر هيئة طلب مقبولة؛ طبقة HTTP تجيب على `413` فوقها. |
+| `workers` | تلقائي | عدد إيجابي من عمليات التنفيذ المتزامنة في الخلفية وعمال قبول HTTP. تم حذف ما يصل إلى 8 استخدامات، متوجًا بحد المضيف. يؤدي تجاوز حد المضيف إلى إيقاف بدء التشغيل/الخدمة مع حدوث خطأ في تسمية الحد. |
+| `queue_depth` | `64` | يُسمح بطلبات قبول HTTP الإضافية المتزامنة أثناء انشغال جميع العمال. بعد `workers + queue_depth`، تحصل الطلبات على `503` مع `Retry-After`. |
+| `retry_after_secs` | `1` | الثواني في رأس `Retry-After` على `503` (يسمح بـ `0`). |
+| `drain_secs` | `30` | نافذة لتصريف اتصالات HTTP المفتوحة على `SIGINT`/`SIGTERM`. أوامر التشغيل تنتهي دائمًا. يقوم `0` بإغلاق الاتصالات على الفور. |
+| `pending_strategy` | `skip` | سياسة بدء التشغيل لعمليات التسليم المقبولة التي لم تبدأ أوامرها مطلقًا: يسجل `skip` ويتجاهل، وينفذ `run`. يتم تجاوز إعدادات مستوى الأوامر. |
+| `capture.enabled` | `false` | قم بتخزين كل تسليم مقبول ومكرر مع الحمولة الأولية الكاملة في SQLite لـ `deliveries` و`replay`. |
+| `capture.retention` | `P2W` | مدة ISO 8601؛ يتم تقليم اللقطات الأقدم عند بدء التشغيل وعند كل تسليم مقبول. استخدام السنوات 365 يومًا والأشهر 30 يومًا؛ لا كسور. زائدة `T` فارغة المسموح بها. |
+
+يجب أن تكون مسارات الصحة والمقاييس صالحة ومتميزة عن بعضها البعض وعن `server.path`. يتم تجميع تغييرات المسار عبر إعادة التحميل وتطبيقها دون إعادة الربط. حقول المنصت وحد العملية (`host`، `port`، `workers`، `queue_depth`، `retry_after_secs`، `drain_secs`، `max_body_bytes`) مخصصة لبدء التشغيل فقط.
+
+## حقول الأوامر
+
+| الميدان | مطلوب | معنى |
+| --- | --- | --- |
+| `name` | لا | التسمية في السجلات/النتائج. الإعدادات الافتراضية هي `command-1`، `command-2`، ...؛ فريد ضمن نطاق مستودع واحد. |
+| `event` أو `events` | نعم، واحد بالضبط | نمط واحد (`event: push`)، أو قائمة أنماط (`events: [issues.opened, push]`)، أو تعيين أنماط لشروط اختيارية لكل حدث. |
+| `sh`، `cmd`، `ps`، أو `quadlet` | نعم، واحد بالضبط | العمل. يقوم `sh` بتشغيل POSIX shell (Git Bash على Windows)؛ `cmd` Windows كمد. `ps` Windows باورشيل؛ يقوم `quadlet` بكتابة/بدء تشغيل Podman Quadlet على نظام Linux. تتم إزالة `run:`. |
+| `cwd` | لا | دليل العمل لهذا الأمر؛ يتجاوز `server.cwd`. قاعدة ل`quadlet.file` النسبي. |
+| `timeout_secs` | لا | مهلة الجدار لهذا الأمر؛ يتجاوز `server.timeout_secs`. `0` = غير محدود. |
+| `when` | لا | شجرة حالة الحمولة (`and`، `or`، `xor`، `not`، المقارنات الميدانية). ينطبق مستوى الأوامر على كل حدث. |
+| `concurrency` | لا | قفل عالمي مسمى؛ أوامر مشاركة قيمة يتم إجراء تسلسل لها عبر عمليات التسليم والنطاقات. |
+| `pending_strategy` | لا | استرداد بدء التشغيل لهذا الأمر: `inherit` (افتراضي)، أو `skip`، أو `run`. |
+
+### قواعد نمط الحدث
+
+الأنماط هي أحرف ASCII صغيرة وأرقام و`_` و`.` و`*`. الأشكال الصالحة: `*`، `name`، `name.action`، `name.*`، `*.action`. راجع [الأحداث والمرشحات](/docs/events/).
+
+### بناء الجملة `when`
+
+- يتم تعيين مسارات JSON المنقطة إلى القيم بواسطة ANDed.
+- قائمة تعيينات `when` ذات المستوى الأعلى هي OR مختصرة.
+- قد تكون القيم كميات قياسية، أو قوائم (أو لهذا الحقل)، أو سلاسل تحتوي على أحرف البدل `*`. مقارنات السلسلة غير حساسة لحالة الأحرف في ASCII. الحقول المفقودة/غير العددية تجعل الورقة كاذبة.
+- تقبل `and` و`or` و`xor` تعيينًا أو قائمة تعيينات الحالة. `not` يقبل التعيين أو القائمة. المفاتيح الشقيقة في تعيين واحد هي ANDed.
+- ضمن تعيين `events`، قد تكون قيمة كل مفتاح حدث فارغة/`null`، أو تعيين `when:`، أو تعيين شرط مباشرة. أي إدخال مطابق لشرط صحيح يجعل الأمر مطابقًا؛ يتم ربط `when` على مستوى الأوامر مع شرط الإدخال.
+
+## حقول Quadlet
+
+| الميدان | مطلوب | معنى |
+| --- | --- | --- |
+| `file` أو مفتاح من نوع واحد | نعم، واحد بالضبط | `file:` أي ملف Quadlet مدعوم؛ أو محتوى `container:` أو `pod:` أو `volume:` أو `network:` أو `image:` أو `build:` أو `kube:` أو `artifact:`. |
+| `name` | مضمنة فقط | اسم الوحدة الأساسية؛ الحروف والأرقام، `_`، `-`، `.`، `@`. مكتوب `<name>.<type>`. نموذج الملف الافتراضي هو جذع الملف. |
+| `service` | لا | تجاوز اسم قاعدة الخدمة المُنشأة؛ يتم إلحاق `.service` إذا تم حذفه. |
+| `dir` | لا | تجاوز الدليل الهدف؛ يمتد `~/` الرائد إلى منزل المستخدم الحالي. |
+| `user` | لا | قوات `true` `systemctl --user`؛ `false` يفرض على مدير النظام. تم حذفه: يستخدم uid 0 النظام، بينما يستخدم الآخرون `--user`. |
+| `action` | لا | `restart` (افتراضي) أو `start`. |
+
+الخدمات المولدة: `.container`/`.kube` → `<name>.service`؛ `.pod` → `<name>-pod.service`؛ `.volume` → `<name>-volume.service`؛ `.network` → `<name>-network.service`؛ `.image` → `<name>-image.service`؛ `.build` → `<name>-build.service`؛ `.artifact` → `<name>-artifact.service`. الدلائل الافتراضية: `/etc/containers/systemd` لمدير النظام؛ `$XDG_CONFIG_HOME/containers/systemd` (وإلا `~/.config/containers/systemd`) لـ `--user`. راجع [النشر باستخدام Podman Quadlets](/docs/quadlets/).
+
+## تم تمرير البيئة إلى الأوامر
+
+| متغير | مثال | معنى |
+| --- | --- | --- |
+| `HOOKD_EVENT` | `issues.opened` | حدث مؤهل (`push` عند عدم اتخاذ أي إجراء). |
+| `HOOKD_EVENT_NAME` | `issues` | اسم حدث الموفر. |
+| `HOOKD_ACTION` | `opened` | العمل أو فارغة. |
+| `HOOKD_DELIVERY` | `72d3162e-...` | معرف تسليم المزود أو فارغ. |
+| `HOOKD_REPOSITORY` | `acme/storefront` | المستودع المستخرج أو فارغ. |
+| `HOOKD_SENDER` | `mira` | المرسل المستخرج أو فارغة. |
+| `HOOKD_REF` | `refs/heads/main` | مرجع الحمولة أو فارغ. |
+| `HOOKD_PAYLOAD_PATH` | `/tmp/hookd-payload-...` | ملف مؤقت خاص بالمالك فقط مع نص JSON الخام (`0600` على POSIX)؛ تتم إزالته بعد انتهاء كافة الأوامر المطابقة. |
+
+## سلوك HTTP
+
+| طلب | الاستجابة |
+| --- | --- |
+| `POST` صالح على `server.path` | `202` JSON `{"ok":true,"accepted":true,"event":"...","delivery":"...","duplicate":false}`. يتم تشغيل الأوامر بشكل غير متزامن بعد ذلك. |
+| معرف تسليم المزود المتكرر | `200` JSON مع `"accepted":false,"duplicate":true`؛ لا توجد أوامر في قائمة الانتظار. |
+| رأس/اسم حدث الموفر مفقود | `400` JSON `{"ok":false,"error":"missing <header> header"}`. |
+| التوقيع/الرمز المميز غير صالح أو مفقود عند تعيين سر | خطأ `401` JSON. لا يتم تحليل الجسم ولا شيء يعمل. |
+| النص غير صالح لـ UTF-8 | خطأ `400` JSON. |
+| الجسم فوق `max_body_bytes` | `413` من طبقة HTTP. |
+| فشل التخزين/الحذف أثناء القبول | خطأ `500` JSON؛ لا توجد أوامر تشغيل. |
+| أكثر من `workers + queue_depth` طلبات القبول المتزامنة | `503 Service Unavailable` مع `Retry-After: <retry_after_secs>`. |
+| غير `POST` على `server.path` | `405` مع `Allow: POST`. |
+| أي مسار آخر غير مسجل | `404`. |
+| `GET <health.liveness>` | `200` `{"ok":true,"status":"ok"}`; `404` عند تعطيل الصحة. |
+| `GET <health.readiness>` | `200` `{"ok":true,"status":"ready"}`; `503` `{"ok":false,"status":"draining"}` أثناء التصريف؛ `404` عند تعطيله. |
+| `GET <metrics.endpoint>` عند التمكين | نص `200` Prometheus (`text/plain; version=0.0.4; charset=utf-8`)؛ الأساليب الأخرى على هذا المسار ترجع `405`. المسارات المعطلة هي `404`. |
+| مسارات الصحة/المقاييس بأساليب غير `GET` | `405`. |
+
+يتم تشغيل الأوامر التي يتطابق نطاق مستودعها مع `repository.full_name` (أو ما يعادله من الموفر) فقط. يتم تشغيل أوامر المطابقة بترتيب التكوين؛ يتم تسجيل الفشل وتسجيله في القياس عن بعد/الالتقاط ولكنه لا يغير استجابة HTTP. مفاعل HTTP ذو خيط واحد؛ يمكن إلغاء تحميل عمل قبول HTTP إلى تجمع العمال، ويتم تشغيل تنفيذ الأمر دائمًا بشكل غير متزامن على العاملين في الخلفية.
+
+## التقاط الحالات
+
+| الحالة | معنى |
+| --- | --- |
+| `pending` | مقبول/مخزن مؤقت، في انتظار التنفيذ. |
+| `running` | بدأ عامل التسليم. |
+| `success` | نجحت كافة الأوامر المطابقة. |
+| `failed` | فشل أمر مطابق واحد على الأقل أو انتهت مهلته. |
+| `skipped` | لا توجد أوامر متطابقة، أو أن استرداد بدء التشغيل قد تجاوز عملية التسليم. |
+| `duplicate` | تم رؤية معرف التسليم بالفعل؛ لا شيء في قائمة الانتظار. |
+
+## متغيرات البيئة OpenTelemetry
+
+| متغير | معنى |
+| --- | --- |
+| `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` | عنوان URL الكامل لتتبعات OTLP/HTTP؛ له الأسبقية على نقطة النهاية الأساسية. |
+| `OTEL_EXPORTER_OTLP_ENDPOINT` | عنوان URL الأساسي للمجمع؛ يتم إلحاق `/v1/traces` و`/v1/metrics` عند فقدهما. |
+| `OTEL_EXPORTER_OTLP_METRICS_ENDPOINT` | عنوان URL الكامل لمقاييس OTLP/HTTP؛ له الأسبقية على نقطة النهاية الأساسية. |
+| `OTEL_EXPORTER_OTLP_TRACES_PROTOCOL`, `OTEL_EXPORTER_OTLP_METRICS_PROTOCOL`, `OTEL_EXPORTER_OTLP_PROTOCOL` | `http/protobuf` (افتراضي) أو `http/json`. يتم قبول `http/json` للتتبعات فقط؛ تتطلب المقاييس `http/protobuf`. |
+| `OTEL_EXPORTER_OTLP_TRACES_COMPRESSION`, `OTEL_EXPORTER_OTLP_METRICS_COMPRESSION`, `OTEL_EXPORTER_OTLP_COMPRESSION` | `gzip` أو `none`. |
+| `OTEL_EXPORTER_OTLP_TRACES_HEADERS`, `OTEL_EXPORTER_OTLP_METRICS_HEADERS`, `OTEL_EXPORTER_OTLP_HEADERS` | رؤوس طلب `key=value` مفصولة بفواصل؛ قد تكون القيم مشفرة بنسبة مئوية. |
+| `OTEL_EXPORTER_OTLP_TRACES_TIMEOUT`, `OTEL_EXPORTER_OTLP_METRICS_TIMEOUT`, `OTEL_EXPORTER_OTLP_TIMEOUT` | المهلة لكل عملية تصدير بالمللي ثانية. |
+| `OTEL_SERVICE_NAME` | سمة المورد `service.name`؛ الإعدادات الافتراضية هي `hookd`. |
+| `OTEL_RESOURCE_ATTRIBUTES` | سمات الموارد الإضافية (`key=value,key=value`). |
+| `OTEL_TRACES_SAMPLER` | `always_on`، `always_off`، `traceidratio`، `parentbased_always_on` (افتراضي)، `parentbased_always_off`، `parentbased_traceidratio`. |
+| `OTEL_TRACES_SAMPLER_ARG` | نسبة `0..1` لأخذ عينات النسبة؛ الافتراضي `1.0`. |
+| `OTEL_TRACES_EXPORTER` | `otlp` (الافتراضي عند تكوينه) أو `none` لتعطيل التتبع. |
+| `OTEL_METRICS_EXPORTER` | `otlp` (الافتراضي عند التكوين) أو `none` لتعطيل تصدير المقاييس. |
+| `OTEL_METRIC_EXPORT_INTERVAL` | الفاصل الزمني لتصدير المقاييس بالميلي ثانية؛ الافتراضي `60000`. |
+| `OTEL_SDK_DISABLED` | يقوم `true` بتعطيل جميع عمليات القياس عن بعد حتى عند تعيين متغيرات أخرى. |
+
+يؤدي تعيين أي مُصدر أو جهاز أخذ العينات أو متغير المورد إلى تمكين القياس عن بعد لـ OTLP. نقاط النهاية الافتراضية هي `http://127.0.0.1:4318/v1/traces` و`http://127.0.0.1:4318/v1/metrics`. تؤدي القيم غير الصالحة إلى طباعة تحذير وتعطيل الإشارة المتأثرة فقط، دون إيقاف الخادم. يستخدم التصدير برنامج النظام `curl` عبر OTLP/HTTP. لا يتم تصدير السجلات.
+
+### المقاييس والمسافات
+
+| متري | اكتب | معنى |
+| --- | --- | --- |
+| `hookd_deliveries_total` | عداد | التسليمات المستلمة، بما في ذلك الطلبات المرفوضة والمكررة. |
+| `hookd_commands_matched_total` | عداد | الأوامر التي تم تكوينها مطابقة لعمليات التسليم. |
+| `hookd_commands_succeeded_total` | عداد | الأوامر التي نجحت. |
+| `hookd_commands_failed_total` | عداد | الأوامر التي فشلت أو انتهت مهلتها. |
+| `hookd_delivery_duration_seconds` | الرسم البياني | مدة قبول Webhook. |
+| `hookd_command_duration_seconds` | الرسم البياني | مدة تنفيذ الأمر، بما في ذلك حالات الفشل والمهلات. |
+
+| سبان | نوع | السمات / الأحداث |
+| --- | --- | --- |
+| `POST <server.path>` | الخادم | يستمر سياق تتبع W3C الوارد. السمات: `http.request.method`، `http.route`، `url.path`، `http.response.status_code`، `hookd.event`، `hookd.event.name`، `hookd.action`، `hookd.delivery`، `hookd.repository`، `hookd.sender`، `hookd.ref`. ينتهي عند القبول (`202`/`200`) أو مع وجود خطأ عند الرفض. |
+| `hookd.command <name>` | داخلي | السمات: `hookd.command.name`، `.ok`، `.status`، `.timed_out`، `.elapsed_ms`. تقوم الأوامر الفاشلة بتعيين حالة الخطأ وإضافة حدث استثناء `CommandFailed`. يتم تصدير الامتدادات بعد انتهاء أوامر التسليم أو عند انتهاء تشغيل `test`. |
+"###,
+        ),
+        page(
+            r###"providers"###,
+            r###"مقدمي الخدمات والأمن"###,
+            r###"تعرف على كيفية قيام HookD باكتشاف وتوثيق وتطبيع عمليات تسليم الخطاف GitHub وGitea وGitLab وBitbucket وعمليات تسليم خطاف الويب HMAC العامة لـ GitOps الآمن."###,
+            r###"مرجع"###,
+            r###"## حدود الثقة لأحداث GitOps
+
+كل تغيير في Git يصل إلى مضيف غير معدني يعبر حدود HTTP العامة. HookD يجعل هذا الحد صغيرًا وصريحًا: اكتشف الموفر، وتحقق من السر عبر البايتات الأولية، وألغي تكرار التسليم، وعندها فقط قم بمطابقة الأوامر وتشغيلها. تسرد هذه الصفحة الرؤوس والتوقيعات وتوقعات الحمولة الدقيقة لكل مزود.
+
+## اختيار ملف تعريف المزود
+
+`server.provider: auto` هو الإعداد الافتراضي. لكل طلب، يكتشف HookD الموفر من الرؤوس المميزة بهذا الترتيب ويعود إلى GitHub عندما لا يتطابق أي منها:
+
+1. **Gitea** — `X-Gitea-Event`، أو `X-Gitea-Delivery`، أو `X-Gitea-Signature`، أو `X-Forgejo-Event`، أو `X-Gogs-Event`، أو `X-Gogs-Delivery`.
+2. **GitLab** — `X-Gitlab-Event`، أو `X-Gitlab-Token`، أو `X-Gitlab-Webhook-UUID`، أو `X-Gitlab-Event-UUID`.
+3. **Bitbucket** — `X-Event-Key` أو `X-Request-UUID`.
+4. **GitHub** — `X-GitHub-Event` أو `X-GitHub-Delivery`.
+5. **عامة** — `X-Webhook-Event`، أو `X-Hook-Event`، أو `X-Hub-Event`، أو `X-Webhook-Signature`، أو `X-Hook-Signature`، أو `X-Webhook-Delivery`، أو `X-Hook-Delivery`.
+
+يؤدي ضبط `server.provider` (أو `serve --provider`) على `github` أو `gitea` أو `gitlab` أو `bitbucket` أو `generic` إلى تخطي الاكتشاف التلقائي وفرض ملف التعريف هذا. استخدم ملف تعريف مفروضًا عندما يرسل الوكيل أو الموفر رؤوسًا متداخلة، أو لمرسل مخصص. يُرجع اسم الحدث المفقود `400` باستثناء المكان الذي يمكن لملف التعريف قراءته من الحمولة.
+
+## مصفوفة الموفر
+
+| مزود | رأس (عناوين) الحدث واسمه | رأس (عناوين) معرف التسليم، بترتيب التفضيل | التوقيع / رمز التحقق | توقعات الحمولة |
+| --- | --- | --- | --- | --- |
+| **GitHub** | مطلوب `X-GitHub-Event`. اسم الحدث هو قيمة الرأس؛ العمل هو الحمولة `action`. | `X-GitHub-Delivery` | `X-Hub-Signature-256: sha256=<hex>`; HMAC-SHA256 من الجسم الخام، تحقق في الوقت الثابت. لا يتم قبول رؤوس SHA-1 القديمة. | العمل `action`؛ مستودع `repository.full_name`؛ المرسل `sender.login`؛ المرجع `ref`. |
+| **Gitea** | `X-Gitea-Event` (الاحتياطيات: `X-Forgejo-Event`، `X-Gogs-Event`، `X-GitHub-Event`، `X-Gitea-Event-Type`). | `X-Gitea-Delivery`, `X-Gogs-Delivery`, `X-GitHub-Delivery` | `X-Gitea-Signature` (ست عشري مكشوف؛ بادئة `sha256=` اختيارية). العناوين الاحتياطية: `X-Forgejo-Signature`، `X-Gogs-Signature`، `X-Hub-Signature-256`. HMAC-SHA256 الجسم الخام، ثابت الوقت. | `action`; مستودع `repository.full_name` (الاحتياطي `owner` + `name`) ؛ المرسل `sender.login` / `sender.username` / `sender.name` ؛ المرجع `ref`. |
+| **GitLab** | `X-Gitlab-Event` (الاحتياطي عندما تفتقر الحمولة إلى النوع). يفضل اسم الحدث الحمولة النافعة `object_kind` أو `event_name`، بأحرف صغيرة عادية مع الشرطة السفلية؛ يتم تطبيع أسماء الرؤوس أيضًا (`Merge Request Hook` → `merge_request`). الإجراء `action` أو `object_attributes.action`. | `X-Gitlab-Webhook-UUID`, `X-Gitlab-Event-UUID`, `Idempotency-Key` | إذا كان `webhook-signature` موجودًا: Standard Webhooks مع `webhook-id` و`webhook-timestamp` عبر إدخالات `id.timestamp.raw-body` و`v1,<base64>`؛ قد يكون السر هو Base64 مسبوقًا بـ `whsec_` أو المفتاح الأولي. وإلا فإن `X-Gitlab-Token` يساوي السر في زمن ثابت. آخر `X-Gitlab-Signature` / `X-Hub-Signature-256` HMAC. | مستودع `project.path_with_namespace` (الاحتياطيات `path_with_namespace`، `repository.full_name`، `project.name_with_namespace`)؛ المرسل `user.username` / `user.login` / `user_username` / `user_name` / `user.name` ؛ المرجع `ref` أو `object_attributes.ref`؛ العمل على النحو الوارد أعلاه. |
+| **Bitbucket** | مطلوب `X-Event-Key`، على شكل `resource:action`، على سبيل المثال `repo:push`. حدث طبيعي `repo.push`؛ الإجراء هو الجانب الأيمن (`push`) وله الأسبقية على إجراء الحمولة. | `X-Request-UUID`, `X-Request-Id`, `X-Hook-UUID` | `X-Hub-Signature` (الاحتياطي `X-Hub-Signature-256`). HMAC-SHA256 للجسم الخام على شكل سداسي عشري (بادئة `sha256=` / `hmac-sha256=` اختيارية) أو base64. | الإجراء من مفتاح الحدث؛ المستودع `repository.full_name` / `fullName` (مفتاح المشروع الاحتياطي/مساحة العمل/المالك + `repository.slug`)؛ المرسل `actor.username` / `actor.nickname` / `actor.display_name` / `actor.displayName` / `actor.name` / `actor.slug` / `user.*` / `sender.login` ؛ المرجع من `ref` أو دفع التغيير `new.name` / `changes[0].ref*`. |
+| ** عام ** | `X-Webhook-Event` (الاحتياطية `X-Hook-Event`، `X-Hub-Event`، `X-Event-Name`، `X-Webhook-Event-Name`، `X-Event`، `X-GitHub-Event`، `X-Gitea-Event`). في حالة عدم وجود أي منها، يتم استخدام الحمولة `event` / `event_name` / `type` / `object_kind`. | `X-Webhook-Delivery`, `X-Hook-Delivery`, `X-Hub-Delivery`, `X-Webhook-ID`, `X-Event-ID`, `X-Delivery`, `Idempotency-Key`, `X-Request-Id`, `X-GitHub-Delivery`, `X-Gitea-Delivery`, `X-Gitlab-Webhook-UUID`, `X-Gitlab-Event-UUID` | أي من `X-Webhook-Signature`، `X-Hook-Signature`، `X-Hub-Signature-256`، `X-Signature-256`، `X-Signature`، `X-Hub-Signature`، `X-Gitea-Signature`، `webhook-signature`. نص HMAC-SHA256 الخام: سداسي عشري مكون من 64 حرفًا (بادئة `sha256=` أو `hmac-sha256=` اختيارية) أو base64 من ملخص 32 بايت. | العمل `action` / `event.action` / `object_attributes.action`؛ مستودع `repository.full_name` / `repository.path_with_namespace` / `project.path_with_namespace` / `repository` / `repo` (أو المالك + الاسم) ؛ المرسل `sender.login` / `sender.username` / `sender` / `user.username` / `user.login` / `user_username` / `actor.login` / `actor` ؛ المرجع `ref`. |
+
+## الأسرار والتحقق
+
+قم بتكوين السر بإحدى طريقتين:
+
+```yaml
+server:
+  secret_env: GITHUB_WEBHOOK_SECRET
+```
+
+```yaml
+server:
+  secret: "a-long-random-development-secret"
+```
+
+- `secret` و`secret_env` متنافيان (`HOOKD-CFG006`). `--secret` / `--secret-env` على `serve` يتجاوز كليهما.
+- عند استخدام `secret_env`، يجب أن يكون المتغير موجودًا وغير فارغ عند بدء التشغيل، وإلا فسيفشل HookD مع `HOOKD-CFG009`. ينطبق هذا الفحص أيضًا على `check` و`list` و`test` و`replay` عند تحميل هذا التكوين.
+- سر فارغ يعطل التوقيع والتحقق من الرمز المميز. لا تكشف أبدًا للمستمع سرًا فارغًا إلا على شبكة محلية معزولة.
+- يستخدم التحقق ** بايتات نص الطلب الأولي **. لا يتم تسجيل الأسرار التي تم تكوينها أبدًا؛ إذا ظهرت قيمة سرية تم تكوينها في مخرجات الأمر أو نص الخطأ أو تقارير الاختبار/إعادة التشغيل، فسيتم استبدالها بـ `[REDACTED]`.
+- باستخدام مجموعة سرية، يستجيب التوقيع/الرمز المميز المفقود أو غير الصالح لـ `401` قبل تحليل الحمولة JSON، وقبل إلغاء البيانات المكررة، وقبل أي أمر.
+- تقوم عمليات التحقق السداسية العامة/Bitbucket/Gitea بفك تشفير 32 بايت HMAC بالضبط ومقارنتها في وقت ثابت. مقارنة الرمز المميز GitLab هي وقت ثابت. GitHub يقبل فقط `X-Hub-Signature-256` في نموذج `sha256=<hex>`.
+
+استخدم سرًا فريدًا عالي الإنتروبيا لكل خطاف ويب، وقم بإنشائه باستخدام مدير كلمات المرور أو `openssl rand -hex 32`، وقم بتخزينه في ملف بيئة الخدمة (الوضع `0600`) أو المدير السري.
+
+## معرفات التسليم وإعادة الحماية
+
+يتم تخزين رأس معرف التسليم المدرج لكل موفر في SQLite لمدة **30 يومًا**. ضمن تلك النافذة، يقوم التسليم الثاني الذي تم التحقق منه بنفس المعرف بإرجاع `200` مع `duplicate: true` ولا يقوم بتشغيل أي شيء. لا تزال عمليات التسليم التي لا تحتوي على معرف مقبولة ومخزنة مؤقتًا، ولكن لا يتم إلغاء تكرارها. تشارك GitLab's `Idempotency-Key` والرؤوس الاحتياطية العامة، لذا قم بمراجعة الرأس الذي يحدده المرسل بالفعل.
+
+إذا كنت بحاجة إلى إعادة تشغيل التسليم داخليًا، فقم بتمكين الالتقاط واستخدام `hookd replay --delivery ID`؛ فهو يتجاوز مصادقة HTTP وإلغاء البيانات المكررة حسب التصميم ويتم تنفيذه باستخدام التكوين الحالي. للسماح لموفر بإعادة تسليم نفس المعرف من خلال HTTP، قم بإزالة المطالبة المخزنة أثناء إيقاف HookD (راجع [العمليات](/docs/operations/#deduplication-and-the-sqlite-log)).
+
+## نطاقات المستودع عبر مقدمي الخدمة
+
+تتم مطابقة مفاتيح النطاق بشكل غير حساس لحالة الأحرف مع المستودع الذي تمت تسويته. استخدم بادئة الموفر عندما يستضيف موفران مستودعات بنفس المسار:
+
+```yaml
+"[github]:acme/storefront":
+  - name: deploy-github
+    event: push
+    sh: ./scripts/deploy.sh
+
+"[gitlab]:acme/storefront":
+  - name: deploy-gitlab
+    event: push
+    sh: ./scripts/deploy-gitlab.sh
+```
+
+البادئات المدعومة هي `github`، و`gitea`، و`gitlab`، و`bitbucket`، و`generic`. بدون بادئة، يتطابق النطاق مع أي مزود. تعمل أحرف البدل في جزء المستودع (`acme/*`)، ويتم تشغيل كافة الأقسام المطابقة بترتيب الملفات. مفاتيح الاقتباس تبدأ بـ `[`، وأنماط الاقتباس تبدأ بـ `*`.
+
+## التعامل مع الحمولة ونظافة السجل
+
+- يتم الاحتفاظ بالجسد الخام كمصدر للحقيقة. يشير `HOOKD_PAYLOAD_PATH` إلى ملف مؤقت خاص بالمالك فقط (`0600` على POSIX، اسم غير متوقع) يحتوي على تلك البايتات بالضبط. تتم إزالة الملف بعد انتهاء كافة الأوامر المطابقة للتسليم. يمكن للأوامر قراءتها وتحويلها؛ ولا ينبغي لهم أن يفترضوا استمراره.
+- لا يتم تقييم الحمولة JSON كرمز shell. قم بتمرير المسار كوسيطة مقتبسة، وقراءة الحقول باستخدام `jq` أو محلل JSON، والتحقق من صحتها قبل استخدامها في منطق Shell.
+- تستخدم توقعات الموفر المسارات المدرجة في المصفوفة فقط. إذا كان إصدار الموفر الخاص بك مختلفًا، فافحص `$HOOKD_PAYLOAD_PATH` واستخدم ملف تعريف `generic` القسري أو ملف تعريف موفر مختلف حسب الاقتضاء.
+- يخزن الالتقاط الحمولات الأولية الكاملة فقط عند `server.capture.enabled: true`؛ الافتراضي الاحتفاظ لمدة أسبوعين. تعامل مع ملف SQLite كبيانات حساسة.
+- ينتج `log_format: json` سجلات منظمة مصممة لمعالجات السجل. يتم تنقيح القيم السرية التي تم تكوينها من حقول السلسلة في كلا الوضعين النصي وJSON.
+
+## TLS والتعرض للشبكة
+
+HookD هو HTTP فقط حسب التصميم. قم بتشغيله على الاسترجاع (`127.0.0.1`)، وقم بإنهاء TLS في وكيل عكسي، ولا تنشر المنفذ `8787` مباشرة ما لم تتطلب شبكة معزولة ذلك. يتضمن [دليل النشر](/docs/deployment/) تكوينات Caddy وnginx، ووحدة مستخدم systemd، وملاحظات مسار الوكيل، وقائمة التحقق من الأمان.
+"###,
+        ),
+        page(
+            r###"diagnostics"###,
+            r###"التشخيص واستكشاف الأخطاء وإصلاحها"###,
+            r###"قم بفك تشفير رموز الأخطاء التشخيصية HookD، بما في ذلك فشل الترقية، وقراءة الرسائل الموجودة في المصدر، وإصلاح مشكلات خطاف الويب الشائعة والتصفية والتكوين ووقت التشغيل."###,
+            r###"مرجع"###,
+            r###"يُبلغ HookD عن مشكلات التكوين ووقت التشغيل وCLI والترقية باستخدام الرموز الثابتة والموقع الدقيق وتلميح الإصلاح. استخدم هذه الصفحة عندما يشتكي `check` أو `serve` أو `test` أو `replay` أو `deliveries` أو `upgrade` على مضيف GitOps.
+
+## كيفية قراءة التشخيص
+
+تنتقل أخطاء التحقق من الصحة إلى stderr في شكل متسق مكون من أربعة أجزاء: الكود، والموقع، والمشكلة، وتلميح اختياري.
+
+```text
+hookd: error [HOOKD-CFG002] hookd.yaml:2:3 (server.prot)
+  unknown key 'prot' in server
+  hint: did you mean 'port'? valid keys: host, port, path, provider, metrics, health, secret, secret_env, cwd, timeout_secs, max_body_bytes, workers, queue_depth, retry_after_secs, drain_secs, pending_strategy, capture
+
+hookd: error [HOOKD-CLI003] at argument 3 ('abc')
+  invalid --port value 'abc': expected an integer 1..65535
+  hint: use an integer from 1 to 65535, for example --port 8787
+```
+
+- **الرمز:** معرف `HOOKD-*` ثابت مثل `HOOKD-CFG005`.
+- **الموقع:** لـ YAML و`file:line:column` بالإضافة إلى مسار المفتاح YAML بين قوسين، مثل `hookd.yaml:42:7 (acme/storefront[0].quadlet)`. بالنسبة لأخطاء CLI، موضع الوسيطة المستندة إلى 1 بعد اسم البرنامج.
+- **المشكلة:** ما الخطأ في اللغة البسيطة.
+- **تلميح:** إصلاح مقترح عند تطبيقه؛ تحصل المفاتيح والخيارات المكتوبة بشكل خاطئ على اقتراحات أقرب تطابق.
+
+تتم مشاركة تشخيصات التكوين بواسطة `check` و`list` و`serve` و`test` و`deliveries` و`replay`. يقوم `check` و`list` و`serve` و`test` أيضًا بتشغيل التحقق من صحة المضيف للأصداف وQuadlet/systemd.
+
+## التكوين ورموز YAML
+
+| الكود | معنى |
+| --- | --- |
+| `HOOKD-CFG000` | خطأ احتياطي عام في التكوين؛ لا ينبغي أن تظهر عادة. |
+| `HOOKD-CFG001` | شكل أو نوع YAML خاطئ: من المتوقع تعيين أو قائمة أو سلسلة أو منطقية أو عدد صحيح. |
+| `HOOKD-CFG002` | مفتاح غير معروف. تقترح التلميحات أقرب مفتاح خادم أو مفتاح المستوى الأعلى على شكل مستودع. |
+| `HOOKD-CFG003` | القسم أو الحقل أو الاختيار المطلوب مفقود: أقسام المستودع، `event`/`events`، مفتاح الإجراء، أو Quadlet `name` المطلوب. |
+| `HOOKD-CFG004` | نطاق مستودع مكرر (غير حساس لحالة الأحرف) أو اسم أمر مكرر داخل قسم مستودع واحد. |
+| `HOOKD-CFG005` | قيمة أو تنسيق غير صالح: المضيف، والمنفذ، والمسار، ونمط الحدث، ومسار التصفية، ومفتاح المستودع، واسم/ملحق/خدمة/إجراء Quadlet، والحقول المشابهة. |
+| `HOOKD-CFG006` | الحقول المتعارضة: `event` مع `events`، `run` مع `quadlet`، `secret` مع `secret_env`، Quadlet `file` مع مفتاح الكتابة، أو مفاتيح نوع Quadlet المتعددة. |
+| `HOOKD-CFG007` | تمت إزالة البنية النحوية أو غير المدعومة: المستوى الأعلى `commands:`، أو مفتاح الإجراء `run:` القديم. |
+| `HOOKD-CFG008` | قم بإفراغ القيمة المطلوبة أو القائمة أو النمط أو الاسم أو محتوى Quadlet. |
+| `HOOKD-CFG009` | متغير البيئة المسمى بواسطة `server.secret_env` مفقود أو فارغ عند بدء التشغيل. |
+| `HOOKD-CFG010` | لا يمكن حل الدليل الرئيسي لمستخدم Quadlet؛ اضبط `XDG_CONFIG_HOME` أو `HOME` أو `quadlet.dir`. |
+| `HOOKD-CFG011` | الميزة غير مدعومة على نظام التشغيل هذا: Quadlet يتطلب Linux مع systemd؛ `cmd:`/`ps:` تتطلب Windows؛ `sh:` غير مدعوم على Wasm. يتضمن موقع YAML. |
+| `HOOKD-CFG012` | مطلوب مدير systemd غير متاح لهدف Quadlet: `systemctl` مفقود، systemd غير مبدئي، توقف مدير المستخدم/النظام، حالة متدهورة/مكسورة، أو مهلة التحقيق. |
+| `HOOKD-CFG013` | الصدفة المطلوبة القابلة للتنفيذ غير متاحة: `sh:` على Windows بدون Git Bash، أو `cmd.exe`/`powershell.exe`/`pwsh.exe` على Windows. |
+| `HOOKD-YAML001` | خطأ في بناء الجملة YAML (المسافة البادئة، علامات الاقتباس، الأقواس، التوجيهات، المحتوى اللاحق) مع سطر وعمود المحلل اللغوي. |
+| `HOOKD-YAML002` | UTF-8 غير صالح في ملف YAML. |
+| `HOOKD-YAML003` | مفتاح YAML مكرر؛ إزالته أو إعادة تسميته. |
+| `HOOKD-YAML004` | اسم مستعار YAML غير محدد؛ قم بتعريف المرساة باستخدام `&name` قبل `*name`. |
+| `HOOKD-YAML005` | مستندات YAML متعددة في ملف تكوين واحد. |
+| `HOOKD-YAML006` | تم تجاوز حد الحجم أو التعقيد YAML (العمق، عدد العقد، الأسماء المستعارة، حجم الإدخال/فك التشفير، طول المفتاح الضمني). |
+| `HOOKD-IO001` | لا يمكن قراءة أو كتابة ملف: config أو payload أو stdin أو `init` أو قاعدة بيانات تسليم غير قابلة للقراءة/تالفة. يشمل المسار. |
+| `HOOKD-IO002` | التكوين أو الحمولة أو stdin غير صالح UTF-8. |
+| `HOOKD-IO003` | هدف `hookd init` موجود بالفعل ولم يتم تحديد `--force`. |
+
+## رموز سطر الأوامر
+
+| الكود | معنى |
+| --- | --- |
+| `HOOKD-CLI001` | يتطلب الخيار قيمة، على سبيل المثال `--port` في نهاية سطر الأوامر، أو يحتاج `hookd init --start` إلى أسلوب عند توفر العديد من آليات خدمة المضيف. |
+| `HOOKD-CLI002` | يتطلب الخيار قيمة غير فارغة. |
+| `HOOKD-CLI003` | قيمة خيار غير صالحة: المنفذ أو المضيف أو مسار المسار أو الحدث الملموس أو الإجراء أو اسم المستودع أو طريقة بدء الخدمة أو غلاف الإكمال. |
+| `HOOKD-CLI004` | خيار غير معروف؛ يقترح خيارًا صالحًا وثيقًا عند الاقتضاء. |
+| `HOOKD-CLI005` | أمر غير معروف؛ يقترح اسم أمر إغلاق عند الاقتضاء. |
+| `HOOKD-CLI006` | الخيار غير مقبول بواسطة الأمر الفرعي المحدد؛ يسرد التلميح الخيارات الصالحة لذلك. |
+| `HOOKD-CLI007` | خطأ في الوسيطة الموضعية: وسيطة موضعية إضافية أو في غير محلها. |
+| `HOOKD-CLI008` | خيارات متعارضة، مثل `--secret` مع `--secret-env`. |
+| `HOOKD-CLI009` | الخيار أو الوسيطة المطلوبة مفقودة، مثل `--event` لـ `test` أو Shell لـ `completions`. |
+| `HOOKD-CLI010` | وسيطة سطر أوامر فارغة غير متوقعة. |
+
+## رموز الترقية
+
+| الكود | معنى |
+| --- | --- |
+| `HOOKD-UPG001` | لا يتوفر أصل إصدار HookD لنظام التشغيل/وحدة المعالجة المركزية (CPU) الحالي (الأنظمة الأساسية غير المدعومة فقط؛ Linux، وmacOS، وWindows لها أصول). |
+| `HOOKD-UPG002` | لا يمكن تنزيل المجموع الاختباري للإصدار الأخير أو الأصل من GitHub، أو فشلت الاستجابة. تحقق من الوصول إلى الشبكة وأن `curl` موجود على `PATH`. |
+| `HOOKD-UPG003` | ملف المجموع الاختباري للإصدار مشوه أو أن الأصل الذي تم تنزيله فشل في التحقق من SHA-256؛ الملف القابل للتنفيذ الحالي لم يمس. |
+| `HOOKD-UPG004` | لا يمكن تحديد موقع الملف القابل للتنفيذ قيد التشغيل أو قراءته أو استبداله ذريًا، أو الاحتفاظ ببيانات التعريف/التسميات الخاصة به، أو إكمال تصعيد الامتيازات. تحقق من المسار الهدف الذي تم حله، وأذونات الكتابة، وتوافر `cp`، وتوافر `sudo`/`doas`/`pkexec`. |
+| `HOOKD-UPG005` | تم تحديث الملف القابل للتنفيذ، ولكن فشلت إعادة تشغيل خدمة المضيف المكتشفة. تم تثبيت الثنائي الجديد؛ أعد تشغيل الخدمة يدويًا. |
+
+## بدء خدمة المضيف (`init --start`)
+
+| الكود | معنى |
+| --- | --- |
+| `HOOKD-SVC001` | أسلوب خدمة المضيف `--start` المطلوب غير متاح على هذا المضيف، أو لا تتوفر آلية خدمة مضيف مدعومة. |
+| `HOOKD-SVC002` | لا يمكن كتابة تعريف الخدمة المضيفة، أو تشغيل مدير الخدمة، أو إعادة تشغيل الخدمة الموجودة، أو إكمال عملية تم تصعيدها. |
+| `HOOKD-SVC003` | تم رفض تصعيد الامتيازات بعد المطالبة بالموافقة المستنيرة، أو لم يتم العثور على مساعد التصعيد. يبقى ملف التكوين مكتوبا. |
+
+## استكشاف الأخطاء وإصلاحها عن طريق الأعراض
+
+| أعراض | السبب المحتمل والإصلاح |
+| --- | --- |
+| يحصل الموفر على `401` | عدم تطابق سري، أو ملف تعريف/رأس موفر غير صحيح. بالنسبة لـ GitHub، يجب أن يكون `X-Hub-Signature-256` هو `sha256=<hex>` HMAC-SHA256 على الجسم الخام. تأكد من تحميل `secret_env` في البيئة الحقيقية للخدمة وتطابق القيمة الموجودة في الموفر. |
+| يحصل الموفر على `400` برأس حدث مفقود | يتوقع ملف تعريف الموفر رأسًا آخر. باستخدام `provider: auto`، تحدد الرؤوس المميزة ملف التعريف؛ لموفري أحداث الحمولة المخصصة يفرضون `generic`. تحقق من أن الوكيل لا يقوم بتجريد الرؤوس. |
+| يحصل الموفر على `404` على عنوان URL للويب هوك | `server.path` لا يتطابق مع المسار الذي تمت إعادة توجيهه بواسطة الوكيل. `/hooks` و`/hooks/` متكافئان، لكن `/api/hooks` ليسا كذلك. تحقق من إعادة كتابة مسار الوكيل العكسي. |
+| إرجاع مسار الصحة `404` | `server.health.enabled: false` أو مسارات `health.liveness`/`health.readiness` قيد الاستخدام. |
+| `405 Allow: POST` على مسار webhook | ضربت طريقة غير `POST` `server.path`. تقبل مسارات الصحة والمقاييس `GET` فقط. |
+| `413` من موفر | تتجاوز الحمولة `server.max_body_bytes` (الافتراضي 10 MiB) أو الحد الأقصى لجسم الوكيل. ارفع كلاهما إذا كان المزود يرسل بالفعل أجسامًا أكبر. |
+| `503` مع `Retry-After` | وصول أكثر من `workers + queue_depth` من طلبات القبول المتزامنة. لحن `server.workers`، `queue_depth`، و`retry_after_secs`؛ لا يتم فقدان التسليمات المقبولة، ولكن يتم التخلص من تسليمات جديدة. |
+| تم استلام `202`، ولكن لم يتم تشغيل أي أمر | لم يتطابق نطاق المستودع أو نمط الحدث أو مرشح `when`. تحقق من حمولة الموفر `repository.full_name` والحدث المؤهل وكل ورقة `when`. استخدم `hookd test --dry-run` مع الحمولة الحقيقية. عمليات التسليم بدون مستودع لا تتطابق مع أي شيء. |
+| يجب أن يكون شرط `when` صحيحًا ولكنه ليس كذلك | الحقل مفقود أو فارغ أو غير قياسي (مما يجعل الورقة خاطئة)، أو أن قيمته لها نوع/حالة مختلفة. تذكر أن `false` يجب أن يكون موجودًا كقيمة منطقية. افحص باستخدام `jq` واختبر. |
+| `hookd test` يخرج من `2` | خطأ في الاستخدام أو التكوين أو الحمولة أو التحقق من صحة المضيف. يقوم تشخيص `HOOKD-*` الموجود على stderr بتسمية الموقع. |
+| فشل بدء التشغيل مع `HOOKD-CFG009` | المتغير المسمى بواسطة `secret_env` مفقود أو فارغ في بيئة تشغيل Hookd. باستخدام systemd، تحقق من مسار وأذونات `EnvironmentFile=`. |
+| فشل بدء التشغيل مع `HOOKD-CFG011` أو `CFG012` على تكوين Quadlet | يتطلب Quadlets Linux مع مدير systemd سليم للمستخدم المحدد (`--user` لغير الجذر ما لم يكن `quadlet.user: false`). قم بإصلاح المضيف أو اختيار المدير المناسب أو إزالة أمر Quadlet. |
+| فشل بدء التشغيل مع `HOOKD-CFG013` | الصدفة القابلة للتنفيذ مفقودة: Windows `sh:` يحتاج إلى Git Bash؛ يحتاج `cmd:`/`ps:` إلى ملفاتهم التنفيذية. |
+| تقوم إعادة تسليم الموفر بإرجاع `200` مع `duplicate: true` | تمت المطالبة بمعرف التسليم بالفعل خلال 30 يومًا. هذا هو المتوقع. استخدم `hookd replay` لتشغيل تسليم تم التقاطه بشكل متزامن، أو قم بإزالة المطالبة أثناء التوقف إذا كنت تريد إعادة محاولة تشغيل الموفر عن قصد. |
+| تم تخطي عمليات التسليم المقبولة بعد إعادة التشغيل | يستخدم استرداد بدء التشغيل `pending_strategy`، والذي يكون `skip` افتراضيًا. قم بتعيين `server.pending_strategy: run` أو `pending_strategy: run` على مستوى الأوامر فقط للعمل غير الفعال. |
+| `hookd replay` يخرج من `2` | معرف التسليم/الالتقاط غير معروف، أو الالتقاط معطل أو منتهي الصلاحية، أو التكوين غير صالح، أو خطأ في الاستخدام. تحقق من `hookd deliveries` وقم بتمكين `server.capture.enabled`. |
+| فشل الأمر أو انتهت مهلته | قراءة سجلات `command_result` (`status`، `timed_out`، `stderr`) أو سجلات JSON؛ تحقق من أذونات `timeout_secs` وcwd وأذونات البرنامج النصي وأن البرنامج النصي يخرج من الصفر عند الفشل. لا يتم احتساب انتظار التأمين ضمن `timeout_secs`. |
+| لم يتم تطبيق تغيير التكوين مع `SIGHUP` | تتطلب حقول المستمع/المعالجة (`host`، `port`، `workers`، `queue_depth`، `retry_after_secs`، `drain_secs`، `max_body_bytes`) إعادة التشغيل. عمليات إعادة التحميل غير الصالحة تحافظ على التكوين القديم وتسجل التشخيص. |
+| فشلت عملية إعادة التحميل وظل التكوين القديم نشطًا | السلوك المقصود. اقرأ التشخيص حيث تم تسجيل إعادة التحميل، وأصلح الملف، وأرسل `SIGHUP` مرة أخرى. |
+| يقول `hookd upgrade` محدث بالفعل | يتطابق الملف SHA-256 القابل للتنفيذ قيد التشغيل بالفعل مع أصل الإصدار الأخير؛ تخطي `hookd upgrade` التنزيل. خروج `0`. |
+| فشل `hookd upgrade` مع `HOOKD-UPG001` | النظام الأساسي والهندسة المعمارية الحالية ليس لهما أصول الإصدار. قم بالتثبيت يدويًا من إصدار GitHub أو قم بالإنشاء من المصدر. |
+| فشل `hookd upgrade` مع `HOOKD-UPG002` | فشل الشبكة، أو أصول الإصدار المفقودة، أو `curl` غير موجود في `PATH`. تحقق من الاتصال وقم بتثبيت `curl`، ثم أعد المحاولة. |
+| `hookd upgrade` يطلب امتيازات المسؤول | الملف القابل للتنفيذ موجود في مسار محمي أو لديه ملكية/تسميات محمية. يقوم HookD بمرحلة التنزيل الذي تم التحقق منه وإعادة محاولة الاستبدال من خلال `sudo` أو `doas` أو `pkexec`. قم بالتشغيل كمستخدم معتمد أو اجعل الهدف قابلاً للكتابة بواسطة حساب الخدمة. |
+| فشل `hookd upgrade` مع `HOOKD-UPG003` أو `HOOKD-UPG004` | فشل المجموع الاختباري، أو تعذر الحفاظ على بيانات التعريف/التسميات، أو فشل تصعيد الامتياز، أو تعذر استبدال الملف القابل للتنفيذ؛ الثنائي الحالي لم يمس. أعد محاولة `hookd upgrade`، وتأكد من توفر `cp` ومساعد التصعيد عند الحاجة، أو تحقق من الأذونات على المسار القابل للتنفيذ الذي تم حله. |
+| فشل `hookd upgrade` مع `HOOKD-UPG005` | تم استبدال الملف الثنائي، ولكن فشلت إعادة تشغيل خدمة المضيف المكتشفة. أصلح مشكلة مدير الخدمة وأعد تشغيل الخدمة يدويًا باستخدام أمرها العادي. |
+| تم تثبيت التحديث ولكن السلوك القديم لا يزال قائما | لم يتم اكتشاف أي خدمة مضيفة مطابقة، لذا أعد تشغيل الخدمة يدويًا حتى تقوم العملية قيد التشغيل بتحميل الملف الثنائي الجديد. |
+| فشل `hookd init --start` مع `HOOKD-SVC001` | أسلوب `--start` المطلوب غير متوفر، أو لم يتم العثور على مدير معتمد. قم بالتشغيل بدون طريقة عند توفر آلية واحدة فقط، أو اختر طريقة متاحة، أو قم بتثبيت/بدء تشغيل HookD يدويًا. |
+| فشل `hookd init --start` مع `HOOKD-SVC002` | تعذرت كتابة ملف الخدمة أو فشل أمر المدير. التحقق من الأذونات، وتعريف الخدمة الحالي، وحالة المدير؛ يسمح `-f`/`--force` باستبدال ملف خدمة غير ذي صلة في المسار الهدف. |
+| فشل `hookd init --start` مع `HOOKD-SVC003` | لقد رفضت مطالبة تصعيد الامتيازات أو لم يتم العثور على مساعد `sudo`/`doas`/`pkexec`. يظل ملف التكوين مكتوبًا؛ أعد التشغيل بموافقة أو كمسؤول. |
+| يقول `hookd init --start` أن هناك طريقة مطلوبة | تتوفر العديد من آليات الخدمة المضيفة في وقت واحد (على سبيل المثال، مستخدم ونظام systemd). تمرير `--start=METHOD`، مثل `--start=systemd-user`. |
+| القياس عن بعد OTLP غير نشط بصمت | لم يتم تكوين متغير `OTEL_*`، أو قام إعداد غير صالح بتعطيل الإشارة مع وجود تحذير. تتطلب المقاييس `http/protobuf`؛ يحتاج تصدير OTLP أيضًا إلى `curl` على `PATH`. |
+| Prometheus `/metrics` ترجع `404` | تم حذف `server.metrics` أو تعطيله. قم بتمكينه باستخدام `metrics: { enabled: true, endpoint: /metrics }`. |
+| الحمولات التي تم التقاطها مفقودة بعد فترة | قام `capture.retention` بتقليمهم (`P2W` الافتراضي). اضبط الاحتفاظ إذا كنت بحاجة إلى سجل أطول. |
+
+## تصحيح مرشح خطوة بخطوة
+
+1. احفظ التسليم الحقيقي JSON من الموفر (يُظهر **عمليات التسليم الأخيرة** الخاصة بـ GitHub حمولة الطلب).
+2. تحقق من التوقعات باستخدام `jq`:
+
+   ```sh
+   jq '{action, repository: .repository.full_name, ref, release: {draft: .release.draft, prerelease: .release.prerelease}}' delivery.json
+   ```
+
+3. تشغيل تجربة تجريبية بنفس الحدث والحمولة:
+
+   ```sh
+   hookd test --event release --payload delivery.json --repository acme/storefront --dry-run
+   ```
+
+4. إذا تطابقت `--dry-run` ولكن لم يتم تشغيل التسليم المباشر، فقم بمقارنة الحدث المؤهل وملف تعريف الموفر ونطاق المستودع؛ ثم قم بفحص سجلات JSON أو `hookd deliveries --status skipped`.
+5. إذا كان متطابقًا في كلا المكانين وفشل الأمر، فافحص `command_result` أو أعد التشغيل باستخدام `--dry-run` ثم حقيقي.
+
+مزيد من التفاصيل حول إنشاء الأحداث موجودة في [الأحداث والمرشحات](/docs/events/#from-headers-and-payload-to-an-event)، وعن سلوك وقت التشغيل في [تشغيل واسترداد HookD](/docs/operations/).
+"###,
+        ),
+        page(
+            r###"for-llms"###,
+            r###"ل LLMs"###,
+            r###"كيف ينبغي لنماذج اللغة ووكلاء الترميز جلب وثائق HookD والبحث فيها والاستشهاد بها وتطبيقها دون التخمين في حقول التكوين أو أنماط GitOps."###,
+            r###"ل LLMs"###,
+            r###"## التوثيق في شكلين
+
+هذا الموقع مكتوب للبشر أولا. كل صفحة عبارة عن HTML معروض بواسطة الخادم مع عناوين حقيقية وعناوين URL أساسية ومسار تنقل وبيانات تعريف JSON-LD. يتم أيضًا نشر مصدر الصفحة نفسه تمامًا كـ Markdown عادي، لذا لا يحتاج النموذج إلى استخلاص العلامات أو JavaScript.
+
+| الموارد | عنوان URL | استخدامه ل |
+| --- | --- | --- |
+| مؤشر موجز | `/llms.txt` | اختر الصفحات التي تريد جلبها. سطر واحد في كل صفحة بالإضافة إلى إرشادات الوكيل. |
+| دليل كامل | `/llms-full.txt` | قم بتحميل الوثائق بأكملها في طلب واحد باسم Markdown. |
+| تخفيض السعر لكل صفحة | `/docs/<slug>.md` | جلب موضوع واحد، على سبيل المثال `/docs/quickstart.md` أو `/docs/events.md`. |
+| صفحة HTML | `/docs/<slug>/` | استشهد بالبشر. تحتوي كل صفحة على عنوان URL أساسي. |
+| بحث غامض API | `/api/search?q=<query>` | ابحث عن الأقسام حسب العنوان أو العنوان أو النص الأساسي. |
+| خريطة الموقع | `/sitemap.xml` | تعداد كافة صفحات HTML الأساسية. |
+| سياسة الروبوتات | `/robots.txt` | الزواحف مسموح بها يشير إلى هذا الفهرس وخريطة الموقع. |
+
+جميع عناوين URL مرتبطة بـ `__SITE_ORIGIN__`. لا يلزم وجود مصادقة أو ملفات تعريف الارتباط أو JavaScript لقراءة مخرجات Markdown أو النص أو JSON أو HTML. يتم ضغط الردود باستخدام gzip عندما يرسل العميل `Accept-Encoding: gzip`، وتحمل الردود النصية علامات ETag للطلبات المشروطة.
+
+## أمر الجلب الموصى به
+
+بالنسبة لمهام الإعداد أو البرمجة، اقرأ بهذا الترتيب وتوقف عندما يكون لديك ما تحتاجه:
+
+1. [بداية سريعة](/docs/quickstart/) - قم بتثبيت HookD واجعل المثال قيد التشغيل، `acme/storefront`، يعمل.
+2. [تكوين HookD](/docs/configuration/) و[مرجع التكوين](/docs/configuration-reference/) - أسماء الحقول الدقيقة، والافتراضيات، والمجموعات غير الصالحة.
+3. الدليل الخاص بالمهمة: [الأحداث والمرشحات](/docs/events/)، [الأوامر والحمولات](/docs/commands/)، [Podman Quadlets](/docs/quadlets/)، أو [النشر خلف وكيل عكسي](/docs/deployment/).
+4. [التشخيص واستكشاف الأخطاء وإصلاحها](/docs/diagnostics/) - فك تشفير رموز `HOOKD-*` وإصلاح التطابقات الفاشلة أو بدء التشغيل.
+5. [العمليات](/docs/operations/) - إلغاء البيانات المكررة، والاسترداد المعلق، والالتقاط/إعادة التشغيل، والسجلات، والمقاييس، وOpenTelemetry.
+6. [مرجع CLI](/docs/cli/) - كل أمر فرعي، بما في ذلك `hookd upgrade` والخيارات وأكواد الخروج.
+
+إذا كان بإمكانك تقديم طلب واحد فقط، فاجلب `__SITE_ORIGIN__/llms-full.txt`. إذا كان بإمكانك إنشاء اثنين، فاتبع ذلك بإجراء فحص تجريبي في البيئة الفعلية للمستخدم.
+
+## موجه يعمل بشكل جيد
+
+```text
+You are configuring HookD __HOOKD_VERSION__ from the documentation at __SITE_ORIGIN__.
+Read __SITE_ORIGIN__/docs/quickstart.md and
+__SITE_ORIGIN__/docs/configuration-reference.md before editing hookd.yaml.
+Use repository scopes such as acme/storefront, never top-level commands:.
+Every command needs exactly one of event/events and one of sh/cmd/ps/quadlet.
+Validate with `hookd check` and `hookd test --event ... --payload ... --dry-run`
+before suggesting `hookd serve`. Cite the canonical docs URL for each non-obvious field.
+```
+
+## القواعد الأساسية للحصول على إجابات دقيقة
+
+حافظ على هذه الحقائق مستقيمة؛ فهي تمنع أخطاء التكوين الأكثر شيوعًا التي يتم إنشاؤها بواسطة النموذج:
+
+- **المنتج:** HookD هو GitOps القائم على الأحداث بالنسبة للمعادن العارية وأجهزة VM وصناديق الحافة وأجهزة الكمبيوتر المحمولة. يتحقق ملف تنفيذي واحد مستقل بمساحة أقل من 5 ميجابايت من خطافات الويب Git الموقعة، ويزيل التكرارات ويخزن عمليات التسليم في SQLite، ويقوم بتشغيل أوامر Shell التي تم تكوينها أو Podman Quadlets. إنها ليست وحدة تحكم Kubernetes ولا تستقصي الانجراف؛ يجب أن تكون البرامج النصية المنشورة غير فعالة وتحقق من التزام Git المطلوب.
+- **حالة استخدام الذكاء الاصطناعي:** يمكن للإصدار وPR وMR والمراجعة والتعليق وخطافات الويب CI تنشيط استدعاء جديد للذكاء الاصطناعي بدون رأس بعد تصفية HookD الحتمية؛ لا يوجد نموذج ينتمي إلى حلقة التوجيه. راجع [وكلاء الذكاء الاصطناعي من المشكلات وPRs](__SITE_ORIGIN__/docs/ai-agents/).
+- **الإصدار:** تغطي هذه الوثائق HookD **__HOOKD_VERSION__**. لا يتم تخمين مفاتيح التكوين؛ تفشل المفاتيح غير المعروفة مع `HOOKD-CFG002`. إذا كان لدى المستخدم إصدار مختلف، فاطلب منه تشغيل `hookd --version`.
+- **التثبيت:** ليست هناك حاجة إلى مترجم على Linux، أو macOS، أو Windows. في Linux أو macOS، استخدم `curl -fsSL __SITE_ORIGIN__/install.sh | sh`؛ على Windows PowerShell استخدم `irm __SITE_ORIGIN__/install.ps1 | iex`؛ مع [mise](https://mise.jdx.dev/) على Linux أو macOS أو Windows استخدم `mise use -g github:SansarWork/hookd@latest`. تغطي أصول الإصدار المعدة مسبقًا Linux (glibc أو static musl، x64/arm64)، وmacOS (x64/arm64)، وWindows (x64/arm64). يقوم المثبتون بإحضار أحدث إصدار ثابت وحساب `~/.local/bin` (`$HOME\.local\bin` على Windows) بشكل افتراضي، والتحقق من الإصدار SHA-256، والسماح لـ `--version`/`--dir` (أو `-Version`/`-InstallDir`) بتجاوز الإصدار أو الدليل. يمكنك البناء من المصدر على macOS باستخدام Blood وClang 16+ وXcode Command Line Tools و`make` فقط عند الحاجة.
+- **الترقية:** يقوم `hookd upgrade` بتحديث الملف القابل للتنفيذ قيد التشغيل في مكانه من أحدث إصدار من GitHub بعد التحقق من SHA-256، مع الحفاظ على الارتباطات الرمزية وبتات الأذونات الحالية للملف القابل للتنفيذ، والملكية، والطوابع الزمنية، والسمات/التسميات الموسعة (بما في ذلك سياقات SELinux وقدرات الملفات). فهو يحدد الأصول Linux، أو macOS (`hookd-macos-x64`/`hookd-macos-arm64`)، أو Windows؛ فشل الأنظمة الأساسية غير المدعومة مع `HOOKD-UPG001`. لا يتطلب الأمر أي خيارات أو وسائط، ويحتاج إلى `curl` على `PATH`، والتقارير محدثة بالفعل دون إعادة التنزيل. في Linux، يقوم بمراحل التنزيل الذي تم التحقق منه ويطلب تصعيد الامتيازات من خلال `sudo` أو `doas` أو `pkexec` عندما يتطلب استبدال الملف القابل للتنفيذ المحمي ذلك. بعد الاستبدال الناجح، يقوم بإعادة تشغيل خدمة مضيفة موجودة يقوم تعريفها بتشغيل المسار القابل للتنفيذ المحدث، في مستخدم/نظام systemd الأصلي لتلك الخدمة، أو واجهة المستخدم الرسومية/النظام، أو سياق خدمة Windows. إعادة تشغيل خدمات مساحة المستخدم بدون رفع؛ تعمل خدمات النظام مباشرة كجذر، وتستخدم `sudo -n` بدون كلمة مرور عندما تكون متاحة، وبخلاف ذلك تشرح متطلبات الامتياز قبل التصعيد عبر ترخيص المسؤول `sudo`، `doas`، `pkexec`، macOS، أو Windows UAC. لا تتم إعادة تشغيل أي خدمة عندما تكون محدثة بالفعل أو عند فشل الترقية؛ تقارير فشل إعادة التشغيل `HOOKD-UPG005` بعد تحديث الملف الثنائي.
+- **Init:** يكتب `hookd init` مثالاً مشروحًا يتضمن نطاق التحديث الذاتي `"[github]:SansarWork/hookd"` النشط الذي يقوم بتشغيل `hookd upgrade` العادي على `release.published` (تحدث عمليات إعادة تشغيل الخدمة داخل `hookd upgrade`). تستخدم القاعدة `ps:` على Windows عندما يكون PowerShell متاحًا، و`cmd:` على Windows بخلاف ذلك، و`sh:` في أي مكان آخر. يقوم `hookd init -s`/`--start[=METHOD]` أيضًا بتثبيت HookD وتشغيله أو إعادة تشغيله كخدمة مضيفة: `systemd-user`/`systemd-system` على Linux، `launchd-user`/`launchd-system` على macOS، أو `windows-service` لخدمة Windows الموجودة. بدون أسلوب، فإنه يستخدم الآلية الوحيدة المتاحة، ويبلغ عن `HOOKD-SVC001` في حالة عدم توفر أي منها، أو يتطلب أسلوبًا (`HOOKD-CLI001`) في حالة توفر العديد منها. باستخدام `--start`، تستخدم قاعدة الترقية الذاتية المسار القابل للتنفيذ المطلق ويتم التعليق على `secret_env` لأن الخدمات المضيفة لا ترث بيئة shell التي يتم استدعاءها. يشرح تثبيت الخدمة على مستوى النظام الملفات/الأوامر ذات الامتيازات المطلوبة ويطلب موافقة `[y/N]` قبل التصعيد؛ رفض أو عدم وجود مساعد التصعيد يخرج مع `HOOKD-SVC003`، وتقرير فشل المدير `HOOKD-SVC002`.
+- **شكل المستوى الأعلى:** يحتوي التكوين على `server:` بالإضافة إلى نطاقات المستودعات المؤهلة بالكامل (`acme/storefront`، `group/sub/repo`، `"[gitlab]:group/project"`). تم رفض المستوى الأعلى القديم `commands:` (`HOOKD-CFG007`).
+- **النطاق إلزامي ودقيق:** تحتوي مفاتيح المستودع على جزأين مفصولين بـ `/` على الأقل وتتطابق مع ASCII بشكل غير حساس لحالة الأحرف؛ `repository.full_name` المفقود لا يتطابق مع أي شيء. أحرف البدل مسموح بها. بادئات الموفر هي `[github]`، `[gitea]`، `[gitlab]`، `[bitbucket]`، `[generic]`.
+- **شكل الأمر:** بالضبط واحد من `event` أو `events`؛ إجراء واحد بالضبط من `sh` أو `cmd` أو `ps` أو `quadlet`. تم رفض مفتاح `run:` القديم (`HOOKD-CFG007`). `sh` هو POSIX/Git Bash، و`cmd` و`ps` يعملان على نظام التشغيل Windows فقط، و`quadlet` هو Linux+systemd فقط.
+- **أنماط الأحداث:** أحرف ASCII صغيرة؛ النماذج الصالحة هي `*`، `issues`، `issues.opened`، `issues.*`، `*.opened`. أنماط الاقتباس التي تبدأ بـ `*` في YAML. لا يمكن أن يظهر كل من `event` و`events`.
+- **دلالات `when`:** مفاتيح التعيين منقطة بمسارات JSON معًا. القائمة هي أو. تعتبر مقارنات العددية/القائمة/أحرف البدل حساسة لحالة الأحرف في ASCII بالنسبة للسلاسل. الحقول المفقودة أو غير العددية تجعل الورقة كاذبة. يتطلب `release.prerelease: false` أن يكون الحقل موجودًا وأن يكون منطقيًا خطأ. المجمعات المحجوزة: `and`، `or`، `xor`، `not`. ضمن تعيينات `events:`، قد تستخدم الشروط لكل حدث مجمّع `when:` أو تعيين شرط مباشر.
+- **202 ليس ناجحًا:** يتم تخزين التسليم غير المكرر الذي تم التحقق منه والإجابة عليه `202` قبل تشغيل الأوامر. يقوم معرف التسليم المكرر بإرجاع `200` مع `"accepted":false,"duplicate":true`. الأوامر التي تفشل لاحقًا لا تغير استجابة HTTP. استخدم السجلات أو نتائج الأوامر أو حالة الالتقاط للحكم على التنفيذ.
+- **إزالة التكرار:** يتم تذكر معرفات تسليم الموفر لمدة 30 يومًا في SQLite بجانب التكوين. لا يتم إلغاء تكرار عمليات التسليم بدون معرف. `hookd test` لا يلمس قاعدة البيانات أو يتحقق من التوقيعات. يتم تشغيل `hookd replay` من الالتقاط، ويتجاوز المصادقة/إلغاء التكرار، ويترك حالة الالتقاط دون تغيير.
+- **العمل المعلق:** تظل عمليات التسليم المقبولة التي لم تبدأ عندما تتوقف العملية معلقة. عند إعادة التشغيل، يقرر `pending_strategy` (`inherit`/`skip`/`run`) و`server.pending_strategy` (`skip` الافتراضي) ما إذا كان سيتم إعادة التشغيل أم لا. `run` يمكن أن يكرر الآثار الجانبية. يوصي البرامج النصية العاطلة أو `skip`.
+- **الأسرار:** اضبط `server.secret_env` (المفضل) أو `server.secret`، وليس كليهما أبدًا. البيئة المفقودة عند بدء التشغيل هي `HOOKD-CFG009`. GitHub يتطلب `X-Hub-Signature-256: sha256=<hex>`؛ يستخدم Gitea عرافة عارية. GitLab يقبل `X-Gitlab-Token` أو Standard Webhooks؛ يستخدم Bitbucket `X-Hub-Signature`؛ عام يقبل hex أو base64 HMAC-SHA256. سر فارغ يعطل التحقق. يتم تنقيح الأسرار المكونة من السجلات والتقارير.
+- **الشبكة:** HookD يتحدث لغة HTTP فقط. ربط `127.0.0.1` ووضع Caddy/nginx/TLS في المقدمة؛ لا تقترح إعدادات TLS داخل `hookd.yaml` أو `serve`.
+- **Quadlets:** يستخدم الجذر مدير النظام بشكل افتراضي؛ يستخدم غير الجذر `systemctl --user` ما لم يكن `quadlet.user: false`. يتطلب المحتوى المضمّن `name`؛ يأخذ `file:` أي امتداد مدعوم أو يتجاوز `name` الجذع؛ `service` يتجاوز الوحدة التي تم إنشاؤها. يتم تشغيل التحقق من صحة المضيف لكل أمر Quadlet حتى أثناء `check`/`test`؛ Quadlets يعمل بنظام التشغيل Linux فقط، بينما يعمل HookD نفسه على Linux وmacOS وWindows.
+- **الصحة والمقاييس:** تكون الصحة (`/healthz`، `/readyz`) قيد التشغيل بشكل افتراضي وقابلة للتكوين ضمن `server.health`؛ Prometheus `/metrics` متوقف عن التشغيل ما لم يكن `server.metrics.enabled: true`. تم تمكين OTLP بواسطة `OTEL_*` env vars ويحتاج إلى `curl` على `PATH`. لا يتم تصدير السجلات عبر OTLP.
+
+## بحث API
+
+عوائد `GET /api/search?q=<query>`:
+
+```json
+{
+  "q": "quadlet restart",
+  "count": 2,
+  "results": [
+    {
+      "title": "Deploy with Podman Quadlets",
+      "section": "Guides overview",
+      "url": "/docs/quadlets/",
+      "snippet": "Use hookd Quadlet commands to write Podman units, reload systemd, and start or restart services from Git events on bare-metal Linux."
+    }
+  ]
+}
+```
+
+- الترتيب غامض: يمكن أن تتطابق البادئات والتسلسلات والسهو الصغيرة؛ يجب أن يتطابق كل مصطلح مفصول بمسافات بيضاء في الاستعلام في مكان ما في السجل.
+- يتم تجميع النتائج حسب نظرة عامة على الصفحة وحسب قسم المستوى الثاني. `title` هو عنوان القسم (أو عنوان الصفحة للحصول على نظرة عامة)، و`section` هو تسمية السياق، ويشير `url` إلى صفحة HTML أو رابط القسم.
+- يتم إرجاع 8 نتائج على الأكثر بواسطة API، ويتم اقتطاع الاستعلامات وتحديد الحد الأقصى لها بـ 120 بايت. يقوم الاستعلام الفارغ بإرجاع `count: 0` وقائمة فارغة.
+- المقتطفات عبارة عن نص عادي؛ النتائج لا تحمل HTML.
+- تعرض صفحة البحث البشرية في `/search/?q=<query>` نفس تصنيف HTML وتعمل بدون JavaScript.
+
+## نقلا واقتباسا
+
+قم بالارتباط بعنوان URL الأساسي بتنسيق HTML (`__SITE_ORIGIN__/docs/<slug>/`) عند الرد على أحد الأشخاص، وقم بتضمين رابط القسم عند الإشارة إلى قاعدة معينة. عند اقتباس رمز تشخيصي أو افتراضي، تفضل الجداول في [مرجع التكوين](/docs/configuration-reference/) و[التشخيصات واستكشاف الأخطاء وإصلاحها](/docs/diagnostics/)، والتي يتم الاحتفاظ بها وفقًا لنفس المصدر مثل بقية الوثائق.
+
+إذا كانت المستندات والنظام المباشر لا توافقان، فثق في تشخيصات النظام المباشر و`hookd --version`، وأخبر المستخدم بالبيان الذي يبدو قديمًا.
+
+## ما لا يمكن استنتاجه
+
+لا تخترع:
+
+- وظائف لغة التعبير في `when` (لا يوجد شيء؛ فقط شروط المجال والمجمعات الأربعة)؛
+- خيارات TLS أو المصادقة أو حد المعدل على المستمع (لا يوجد شيء؛ استخدم وكيلًا عكسيًا)؛
+- إعادة المحاولة التلقائية للأوامر الفاشلة (لا يوجد أي منها؛ استخدم `pending_strategy: run` فقط لاسترداد بدء التشغيل غير الفعال، أو إعادة تشغيل اللقطات)؛
+- مؤقتات الترقية التلقائية في الخلفية أو الاستقصاء (الترقيات هي أمر `hookd upgrade` الصريح، أو نطاق التحديث الذاتي الاشتراكي الذي تم إنشاؤه بواسطة `hookd init` الذي يتفاعل مع أحداث `"[github]:SansarWork/hookd"` `release.published` ويقوم بتشغيل `hookd upgrade`، الذي يعيد تشغيل خدمة مضيفة مطابقة؛ HookD لا يقوم بجدولة نفسه)؛
+- تصدير سجل OTLP (تبقى السجلات في stderr)؛
+- نجاح الأمر في استجابة webhook HTTP (القبول فقط هو المتزامن)؛
+- مفاتيح التكوين ذات المستوى الأعلى الجديدة، أو أسماء الموفرين، أو مفاتيح الصدفة بخلاف تلك المدرجة في مرجع التكوين.
+
+عندما لا تكون متأكدًا، اطلب التكوين وحمولة التسليم الأخيرة للموفر ومخرجات `hookd check` وأسطر السجل ذات الصلة. تعمل هذه القطع الأثرية الأربعة على حل كل مشكلة HookD تقريبًا.
+"###,
+        ),
+    ]
+}
+
+pub fn ar_groups() -> Vec<NavGroup> {
+    [
+        NavGroup {
+            label: r###"ابدأ هنا"###,
+            blurb: r###"انتقل من الصفر إلى خطاف GitOps المعدني المثبت: قم بتثبيت الملف الثنائي الذي يقل حجمه عن 5 ميغابايت، وافهم نموذج التسليم، وقم بتمرير حدث محاكاة واحد."###,
+            slugs: [r###"quickstart"###, r###"installation"###, r###"concepts"###],
+        },
+        NavGroup {
+            label: r###"أدلة"###,
+            blurb: r###"قم بتنمية إعداد acme/storefront من تكوين قصير إلى إنتاج GitOps المعدني بدون البرامج النصية للسداد، ووكلاء الذكاء الاصطناعي المستندين إلى الأحداث، وQuadlets، وإمكانية المراقبة."###,
+            slugs: [r###"configuration"###, r###"events"###, r###"commands"###, r###"ai-agents"###, r###"quadlets"###, r###"deployment"###, r###"operations"###, r###"recipes"###],
+        },
+        NavGroup {
+            label: r###"مرجع"###,
+            blurb: r###"خيارات CLI الدقيقة (بما في ذلك ترقية HookD)، وافتراضيات الحقول، ورؤوس الموفر، ورموز التشخيص عندما تحتاج إلى البحث عن شيء ما."###,
+            slugs: [r###"cli"###, r###"configuration-reference"###, r###"providers"###, r###"diagnostics"###],
+        },
+        NavGroup {
+            label: r###"ل LLMs"###,
+            blurb: r###"كيف يجب على الوكلاء جلب هذه الوثائق والبحث فيها والاستشهاد بها وتطبيقها دون التخمين في حقول التكوين أو أنماط GitOps."###,
+            slugs: [r###"for-llms"###],
+        },
+    ]
+}

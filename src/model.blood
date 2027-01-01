@@ -2,7 +2,7 @@
 namespace hookd.docs
 
 pub const ORIGIN_TOKEN: str = "__SITE_ORIGIN__"
-pub const ORIGIN_CACHE_LIMIT: u64 = 8u64
+pub const ORIGIN_CACHE_LIMIT: u64 = 72u64
 pub const SITE_NAME: str = "HookD"
 pub const SITE_TAGLINE: str = "Webhooks in. Commands out."
 /// Placeholder filled with the latest hookd release version at response time.
@@ -31,6 +31,7 @@ pub struct BuiltPage {
     pub body_html: str
     pub markdown: str
     pub headings: Vec<Heading>
+    pub anchor_ids: Vec<str>
     pub read_minutes: u64
     pub words: u64
     pub prev_slug: str
@@ -41,6 +42,20 @@ pub struct BuiltPage {
     pub html_template: str
     /// JSON-LD block with ORIGIN_TOKEN placeholders, hashed into the per-origin CSP.
     pub json_ld_template: str
+}
+
+/// One locale's fully built documentation site.
+pub struct LocalizedSite {
+    pub code: str
+    pub specs: Vec<PageSpec>
+    pub pages: Vec<BuiltPage>
+    pub groups: Vec<NavGroup>
+    pub records: Vec<SearchRecord>
+    pub home_html: str
+    pub home_json_ld: str
+    pub docs_index_html: str
+    pub docs_index_json_ld: str
+    pub not_found: str
 }
 
 pub struct Heading {
@@ -61,9 +76,10 @@ pub struct CachedPage {
     pub csp: str
 }
 
-/// Everything that depends on the resolved public origin, built lazily per host.
+/// Everything that depends on the resolved public origin, built lazily per host and locale.
 pub struct OriginCache {
     pub origin: str
+    pub locale_code: str
     pub hookd_version: str
     pub home: CachedPage
     pub docs_index: CachedPage

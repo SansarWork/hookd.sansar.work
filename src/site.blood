@@ -7,7 +7,7 @@ pub struct Site {
     pub groups: Vec<NavGroup>
     pub records: Vec<SearchRecord>
     pub urls: AssetUrls
-    /// HTML and JSON-LD templates with ORIGIN_TOKEN and HOOKD_VERSION_TOKEN placeholders.
+    /// HTML and JSON-LD templates with ORIGIN_TOKEN and HOOKD_VERSION_TOKEN placeholders (English).
     pub home_html: str
     pub home_json_ld: str
     pub docs_index_html: str
@@ -18,6 +18,9 @@ pub struct Site {
     pub sitemap_template: str
     pub robots_template: str
     pub manifest_template: str
+    /// Locale metadata and fully built pages for every language, English first.
+    pub locale_defs: Vec<LocaleDef>
+    pub localized: Vec<LocalizedSite>
     /// Hashes of the fixed JS asset; used in every per-origin CSP.
     pub js_integrity: str
     pub search_csp: str
@@ -64,14 +67,10 @@ pub fn csp_hash(script: str) -> str {
     "sha256-$b64"
 }
 
-/// Lock every page to its exact executable content: only the hashed same-origin script
-/// and (when present) the hashed JSON-LD data block may run. No host allowlists for scripts,
-/// inline event handlers, inline styles, plugins, frames, or workers.
 pub fn csp_for_json_ld(json_ld: str, js_integrity: str) -> str {
     csp_with_connect(json_ld, js_integrity, "'self'")
 }
 
-/// The home page fetches public GitHub release download counts directly in the browser.
 pub fn csp_for_home(json_ld: str, js_integrity: str) -> str {
     csp_with_connect(json_ld, js_integrity, "'self' https://api.github.com")
 }
@@ -85,10 +84,12 @@ fn csp_with_connect(json_ld: str, js_integrity: str, connect_src: str) -> str {
     "default-src 'none'; script-src $scripts; script-src-attr 'none'; style-src 'self'; style-src-attr 'none'; img-src 'self'; font-src 'self'; connect-src $connect_src; manifest-src 'self'; media-src 'none'; object-src 'none'; frame-src 'none'; worker-src 'none'; child-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; require-trusted-types-for 'script'; trusted-types 'none'"
 }
 
-fn build_search_records(pages: Vec<BuiltPage>) -> Vec<SearchRecord> {
+fn build_search_records(pages: Vec<BuiltPage>, locale: LocaleDef) -> Vec<SearchRecord> {
     let records: Vec<SearchRecord> = []
+    let overview: str = overview_word(locale)
     for pi in 0..pages.len() {
         let p = pages[pi]
+        let kind_label: str = "${p.kicker.clone()} $overview"
         let plain: str = markdown_to_plain(p.markdown)
         let heading_words: Vec<str> = []
         for h in p.headings {
@@ -96,15 +97,16 @@ fn build_search_records(pages: Vec<BuiltPage>) -> Vec<SearchRecord> {
         }
         let heads: str = std.text.join(heading_words, " ")
         let hay: str = "${p.title} ${p.kicker} ${p.description} ${p.slug} $heads $plain"
+        let page_url: str = locale_doc_path(locale, p.slug.clone())
         records.push(SearchRecord {
             page_slug: p.slug.clone(),
             page_title: p.title.clone(),
             section: "",
             anchor: "",
-            url: "/docs/${p.slug}/",
+            url: page_url.clone(),
             snippet: p.description.clone(),
             haystack: hay,
-            kind: p.kicker.clone(),
+            kind: kind_label.clone(),
         })
         let sections: Vec<SectionText> = extract_h2_sections(p.markdown)
         for si in 0..sections.len() {
@@ -112,9 +114,9 @@ fn build_search_records(pages: Vec<BuiltPage>) -> Vec<SearchRecord> {
             let sec_plain: str = markdown_to_plain(sec.body)
             let anchor: str = if si < p.headings.len() { p.headings[si].id.clone() } else { "" }
             let url: str = if anchor.is_empty() {
-                "/docs/${p.slug}/"
+                page_url.clone()
             } else {
-                "/docs/${p.slug}/#$anchor"
+                "${page_url}#$anchor"
             }
             let snippet: str = snippet_of(sec_plain, 176u64)
             let hay: str = "${p.title} ${p.kicker} ${sec.heading} $sec_plain"
@@ -126,7 +128,7 @@ fn build_search_records(pages: Vec<BuiltPage>) -> Vec<SearchRecord> {
                 url,
                 snippet,
                 haystack: hay,
-                kind: p.kicker.clone(),
+                kind: kind_label.clone(),
             })
         }
     }
@@ -160,7 +162,7 @@ pub fn search_records(records: Vec<SearchRecord>, query: str, limit: u64) -> Vec
     for i in 0..records.len() {
         let rec = records[i]
         let title_text: str = if rec.section.is_empty() { rec.page_title.clone() } else { rec.section.clone() }
-        let context_text: str = if rec.section.is_empty() { "${rec.kind} overview" } else { rec.page_title.clone() }
+        let context_text: str = if rec.section.is_empty() { rec.kind.clone() } else { rec.page_title.clone() }
         let total: i64 = 0
         let all_match: bool = true
         for term in terms {
@@ -202,9 +204,112 @@ pub fn search_records(records: Vec<SearchRecord>, query: str, limit: u64) -> Vec
     hits
 }
 
+fn build_pages_for_locale(
+    locale: LocaleDef,
+    locales: Vec<LocaleDef>,
+    specs: Vec<PageSpec>,
+    groups: Vec<NavGroup>,
+    urls: AssetUrls,
+    anchor_source: Vec<BuiltPage>,
+    use_anchor_source: bool,
+) -> Vec<BuiltPage> {
+    let pages: Vec<BuiltPage> = []
+    for i in 0..specs.len() {
+        let spec = specs[i]
+        let body: str = localize_internal_links(spec.body.clone(), locale)
+        let rendered: Rendered = if use_anchor_source && i < anchor_source.len() {
+            render_markdown_localized(
+                body.clone(),
+                anchor_source[i].anchor_ids.clone(),
+                locale.ui.scrollable_table_aria.clone(),
+                locale.ui.heading_anchor_aria.clone(),
+            )
+        } else {
+            render_markdown(body.clone())
+        }
+        let plain: str = markdown_to_plain(body.clone())
+        let words: u64 = word_count(plain)
+        let minutes: u64 = read_minutes(words)
+        let prev_slug: str = if i > 0u64 { specs[i - 1u64].slug.clone() } else { "" }
+        let prev_title: str = if i > 0u64 { specs[i - 1u64].title.clone() } else { "" }
+        let next_slug: str = if i + 1u64 < specs.len() { specs[i + 1u64].slug.clone() } else { "" }
+        let next_title: str = if i + 1u64 < specs.len() { specs[i + 1u64].title.clone() } else { "" }
+        let switcher: Vec<LocaleLink> = switcher_links(locales, locale.code, "page", spec.slug.clone(), "")
+        let html: str = render_doc_page(
+            locale,
+            locales,
+            switcher,
+            spec,
+            rendered.html.clone(),
+            rendered.headings.clone(),
+            minutes,
+            prev_slug.clone(),
+            prev_title.clone(),
+            next_slug.clone(),
+            next_title.clone(),
+            specs,
+            groups,
+            urls,
+        )
+        let canonical: str = absolute(locale_doc_path(locale, spec.slug.clone()))
+        let json_ld: str = doc_json_ld(locale, spec, canonical)
+        pages.push(BuiltPage {
+            slug: spec.slug.clone(),
+            title: spec.title.clone(),
+            description: spec.description.clone(),
+            kicker: spec.kicker.clone(),
+            body_html: rendered.html,
+            markdown: body,
+            headings: rendered.headings,
+            anchor_ids: rendered.heading_ids,
+            read_minutes: minutes,
+            words,
+            prev_slug,
+            prev_title,
+            next_slug,
+            next_title,
+            html_template: html,
+            json_ld_template: json_ld,
+        })
+    }
+    pages
+}
+
+fn build_local_site(
+    locale: LocaleDef,
+    locales: Vec<LocaleDef>,
+    specs: Vec<PageSpec>,
+    groups: Vec<NavGroup>,
+    pages: Vec<BuiltPage>,
+    urls: AssetUrls,
+) -> LocalizedSite {
+    let records: Vec<SearchRecord> = build_search_records(pages, locale)
+    let home_switcher: Vec<LocaleLink> = switcher_links(locales, locale.code, "home", "", "")
+    let home_html: str = render_home(locale, locales, home_switcher, specs, pages, groups, urls)
+    let home_ld: str = home_json_ld(locale)
+    let docs_switcher: Vec<LocaleLink> = switcher_links(locales, locale.code, "docs", "", "")
+    let docs_html: str = render_docs_index(locale, locales, docs_switcher, specs, pages, groups, urls)
+    let docs_ld: str = docs_index_json_ld(locale)
+    let nf_switcher: Vec<LocaleLink> = switcher_links(locales, locale.code, "home", "", "")
+    let nf_html: str = render_not_found(locale, locales, nf_switcher, urls)
+    LocalizedSite {
+        code: locale.code.clone(),
+        specs: specs.clone(),
+        pages: pages.clone(),
+        groups: groups.clone(),
+        records,
+        home_html,
+        home_json_ld: home_ld,
+        docs_index_html: docs_html,
+        docs_index_json_ld: docs_ld,
+        not_found: nf_html,
+    }
+}
+
 pub fn build_site() -> Site {
-    let specs: Vec<PageSpec> = all_pages()
-    let groups: Vec<NavGroup> = nav_groups()
+    let locales: Vec<LocaleDef> = locale_defs()
+    let en_specs: Vec<PageSpec> = all_pages()
+    let en_groups: Vec<NavGroup> = nav_groups()
 
     let font_anton: Vec<u8> = font_anton_bytes()
     let font_plex_400: Vec<u8> = font_plex_400_bytes()
@@ -245,81 +350,67 @@ pub fn build_site() -> Site {
         favicon: "/favicon.svg?v=$favicon_ver",
     }
 
-    let pages: Vec<BuiltPage> = []
-    for i in 0..specs.len() {
-        let spec = specs[i]
-        let rendered: Rendered = render_markdown(spec.body)
-        let plain: str = markdown_to_plain(spec.body)
-        let words: u64 = word_count(plain)
-        let minutes: u64 = read_minutes(words)
-        let prev_slug: str = if i > 0u64 { specs[i - 1u64].slug.clone() } else { "" }
-        let prev_title: str = if i > 0u64 { specs[i - 1u64].title.clone() } else { "" }
-        let next_slug: str = if i + 1u64 < specs.len() { specs[i + 1u64].slug.clone() } else { "" }
-        let next_title: str = if i + 1u64 < specs.len() { specs[i + 1u64].title.clone() } else { "" }
-        let html: str = render_doc_page(
-            spec,
-            rendered.html,
-            rendered.headings,
-            minutes,
-            prev_slug,
-            prev_title,
-            next_slug,
-            next_title,
-            specs,
-            groups,
+    let en_pages: Vec<BuiltPage> = build_pages_for_locale(
+        locales[0],
+        locales,
+        en_specs,
+        en_groups,
+        urls,
+        [],
+        false,
+    )
+    let en_local: LocalizedSite = build_local_site(
+        locales[0],
+        locales,
+        en_specs.clone(),
+        en_groups.clone(),
+        en_pages.clone(),
+        urls,
+    )
+    let localized: Vec<LocalizedSite> = []
+    localized.push(en_local)
+
+    for li in 1..locales.len() {
+        let loc = locales[li]
+        let specs: Vec<PageSpec> = pages_for_locale(loc.code)
+        let groups: Vec<NavGroup> = groups_for_locale(loc.code)
+        let pages: Vec<BuiltPage> = build_pages_for_locale(
+            loc,
+            locales,
+            specs.clone(),
+            groups.clone(),
             urls,
+            en_pages.clone(),
+            true,
         )
-        let canonical: str = absolute("/docs/${spec.slug}/")
-        let json_ld: str = doc_json_ld(spec, canonical)
-        pages.push(BuiltPage {
-            slug: spec.slug.clone(),
-            title: spec.title.clone(),
-            description: spec.description.clone(),
-            kicker: spec.kicker.clone(),
-            body_html: rendered.html,
-            markdown: spec.body.clone(),
-            headings: rendered.headings,
-            read_minutes: minutes,
-            words,
-            prev_slug,
-            prev_title,
-            next_slug,
-            next_title,
-            html_template: html,
-            json_ld_template: json_ld,
-        })
+        localized.push(build_local_site(loc, locales, specs, groups, pages, urls))
     }
 
-    let records: Vec<SearchRecord> = build_search_records(pages)
-
-    let home_ld: str = home_json_ld()
-    let home_html: str = render_home(specs, pages, groups, urls)
-    let docs_html: str = render_docs_index(specs, pages, groups, urls)
-    let nf_html: str = render_not_found(urls)
-    let docs_ld: str = docs_index_json_ld()
-
-    let llms_txt_text: str = build_llms_txt(pages, groups)
-    let llms_full_text: str = build_llms_full(pages)
-    let sitemap_text: str = build_sitemap(pages)
+    let en = localized[0]
+    let llms_txt_text: str = build_llms_txt(en.pages, en.groups)
+    let llms_full_text: str = build_llms_full(en.pages)
+    let sitemap_text: str = build_sitemap(locales)
     let robots_text: str = build_robots_txt()
     let manifest_text: str = build_manifest(urls)
 
     Site {
-        specs,
-        pages,
-        groups,
-        records,
+        specs: en.specs.clone(),
+        pages: en.pages.clone(),
+        groups: en.groups.clone(),
+        records: en.records.clone(),
         urls,
-        home_html,
-        home_json_ld: home_ld,
-        docs_index_html: docs_html,
-        docs_index_json_ld: docs_ld,
-        not_found: nf_html,
+        home_html: en.home_html.clone(),
+        home_json_ld: en.home_json_ld.clone(),
+        docs_index_html: en.docs_index_html.clone(),
+        docs_index_json_ld: en.docs_index_json_ld.clone(),
+        not_found: en.not_found.clone(),
         llms_txt_template: llms_txt_text,
         llms_full_template: llms_full_text,
         sitemap_template: sitemap_text,
         robots_template: robots_text,
         manifest_template: manifest_text,
+        locale_defs: locales,
+        localized,
         js_integrity: js_integrity.clone(),
         search_csp: csp_for_json_ld("", js_integrity),
         not_found_csp: csp_for_json_ld("", js_integrity),
@@ -336,9 +427,14 @@ pub fn build_site() -> Site {
         install_ps1: encode_text(INSTALL_PS1),
     }
 }
+
 pub fn find_page_index(site: Site, slug: str) -> Option<u64> {
-    for i in 0..site.pages.len() {
-        if site.pages[i].slug == slug {
+    find_page_index_in(site.pages, slug)
+}
+
+pub fn find_page_index_in(pages: Vec<BuiltPage>, slug: str) -> Option<u64> {
+    for i in 0..pages.len() {
+        if pages[i].slug == slug {
             return .Some(i)
         }
     }
@@ -489,12 +585,16 @@ fn health_response(status_text: str) -> http.Response {
     json_headers(http.Response.text(200u16, body), "no-store")
 }
 
-fn respond_not_found_static(req: http.Request, site: Site, hookd_version: str) -> http.Response {
-    let html: str = fill_tokens(site.not_found, "", hookd_version)
+fn respond_not_found_locale(req: http.Request, site: Site, locale_index: u64, hookd_version: str) -> http.Response {
+    let html: str = fill_tokens(site.localized[locale_index].not_found.clone(), "", hookd_version)
     let enc: Encoded = encode_text(html)
     let r: http.Response = respond_encoded(req, enc, "text/html; charset=utf-8", "no-store", site.not_found_csp, true, false)
     r.status = 404u16
     r
+}
+
+fn respond_not_found_static(req: http.Request, site: Site, hookd_version: str) -> http.Response {
+    respond_not_found_locale(req, site, 0u64, hookd_version)
 }
 
 const R_HOME: u32 = 0u32
@@ -532,6 +632,22 @@ const R_NOT_FOUND_OPTIONS: u32 = 31u32
 const R_INSTALL_SH: u32 = 32u32
 const R_INSTALL_PS1: u32 = 33u32
 
+const LOCALE_ROUTE_BASE: u32 = 1000u32
+const LK_HOME: u32 = 1u32
+const LK_HOME_REDIRECT: u32 = 2u32
+const LK_DOCS: u32 = 3u32
+const LK_DOCS_REDIRECT: u32 = 4u32
+const LK_PAGE: u32 = 5u32
+const LK_PAGE_REDIRECT: u32 = 6u32
+const LK_MARKDOWN: u32 = 7u32
+const LK_SEARCH: u32 = 8u32
+const LK_SEARCH_REDIRECT: u32 = 9u32
+const LK_API_SEARCH: u32 = 10u32
+
+fn locale_route_id(li: u64, kind: u32) -> u32 {
+    LOCALE_ROUTE_BASE + (li.to_u32() - 1u32) * 64u32 + kind
+}
+
 priv const CACHE_HTML: str = "public, max-age=0, must-revalidate"
 priv const CACHE_IMMUTABLE: str = "public, max-age=31536000, immutable"
 priv const CACHE_DOC_TEXT: str = "public, max-age=300"
@@ -539,7 +655,8 @@ priv const CACHE_DOC_TEXT: str = "public, max-age=300"
 fn dispatch_origin_route(
     req: http.Request,
     id: u32,
-    slug: str,
+    canonical_slug: str,
+    locale_index: u64,
     bundle: view OriginCache,
     site: Site,
 ) -> http.Response {
@@ -550,7 +667,7 @@ fn dispatch_origin_route(
         return respond_encoded(req, bundle.docs_index.encoded, "text/html; charset=utf-8", CACHE_HTML, bundle.docs_index.csp, true, true)
     }
     if id == R_PAGE || id == R_MARKDOWN {
-        match find_page_index(site, slug) {
+        match find_page_index_in(site.localized[locale_index].pages, canonical_slug) {
             .Some(idx) => {
                 if idx >= bundle.pages.len() {
                     return http.Response.status(500u16)
@@ -580,6 +697,44 @@ fn dispatch_origin_route(
         return respond_encoded(req, bundle.manifest, "application/manifest+json; charset=utf-8", CACHE_DOC_TEXT, "", false, true)
     }
     http.Response.status(404u16)
+}
+
+fn search_response(
+    req: http.Request,
+    site: Site,
+    locale_index: u64,
+    origin: str,
+    hookd_version: str,
+) -> http.Response {
+    let loc = site.locale_defs[locale_index]
+    let ls = site.localized[locale_index]
+    let q: str = clamp_query(query_value(req, "q") ?? "", 120u64)
+    let raw_hits: Vec<SearchHit> = search_records(ls.records, q.clone(), 20u64)
+    let hits: Vec<SearchHit> = search_hits_for_origin(raw_hits, origin, hookd_version)
+    let switcher: Vec<LocaleLink> = switcher_links(site.locale_defs, loc.code, "search", "", q.clone())
+    let html: str = fill_tokens(render_search_page(loc, site.locale_defs, switcher, q, hits, site.urls, ls.specs), origin, hookd_version)
+    respond_encoded(req, encode_text(html), "text/html; charset=utf-8", "no-store", site.search_csp, true, true)
+}
+
+fn api_search_response(
+    site: Site,
+    locale_index: u64,
+    origin: str,
+    hookd_version: str,
+    query: str,
+) -> http.Response {
+    let loc = site.locale_defs[locale_index]
+    let _ = loc
+    let q: str = clamp_query(query, 120u64)
+    let raw_hits: Vec<SearchHit> = search_records(site.localized[locale_index].records, q.clone(), 8u64)
+    let hits: Vec<SearchHit> = search_hits_for_origin(raw_hits, origin, hookd_version)
+    let results: Vec<ApiResult> = []
+    for h in hits {
+        results.push(ApiResult { title: h.title.clone(), section: h.section.clone(), url: h.url.clone(), snippet: h.snippet.clone() })
+    }
+    let count: u64 = results.len()
+    let reply: ApiResponse = ApiResponse { q, count, results }
+    json_headers(http.Response.json(200u16, reply), "no-store")
 }
 
 pub layer DocsSite(move origin_override: str): http.App needs { HookdVersion } {
@@ -615,6 +770,19 @@ pub layer DocsSite(move origin_override: str): http.App needs { HookdVersion } {
         b.add(.Get, "/readyz", R_READYZ)?
         b.add(.Get, "/install.sh", R_INSTALL_SH)?
         b.add(.Get, "/install.ps1", R_INSTALL_PS1)?
+        for li in 1..site.locale_defs.len() {
+            let p: str = site.locale_defs[li].prefix.clone()
+            b.add(.Get, "${p}/", locale_route_id(li, LK_HOME))?
+            b.add(.Get, p.clone(), locale_route_id(li, LK_HOME_REDIRECT))?
+            b.add(.Get, "${p}/docs/", locale_route_id(li, LK_DOCS))?
+            b.add(.Get, "${p}/docs", locale_route_id(li, LK_DOCS_REDIRECT))?
+            b.add(.Get, "${p}/docs/{slug}/", locale_route_id(li, LK_PAGE))?
+            b.add(.Get, "${p}/docs/{slug}", locale_route_id(li, LK_PAGE_REDIRECT))?
+            b.add(.Get, "${p}/docs/{slug}.md", locale_route_id(li, LK_MARKDOWN))?
+            b.add(.Get, "${p}/search/", locale_route_id(li, LK_SEARCH))?
+            b.add(.Get, "${p}/search", locale_route_id(li, LK_SEARCH_REDIRECT))?
+            b.add(.Get, "${p}/api/search", locale_route_id(li, LK_API_SEARCH))?
+        }
         b.add(.Get, "/*path", R_NOT_FOUND)?
         b.add(.Post, "/*path", R_NOT_FOUND_POST)?
         b.add(.Put, "/*path", R_NOT_FOUND_PUT)?
@@ -639,7 +807,7 @@ pub layer DocsSite(move origin_override: str): http.App needs { HookdVersion } {
         }
         if id == R_PAGE_REDIRECT || id == R_PAGE || id == R_MARKDOWN {
             let slug: str = req.param(0u64) ?? ""
-            if find_page_index(site, slug) is .None {
+            if find_page_index(site, slug.clone()) is .None {
                 return respond_not_found_static(req, site, HookdVersion.latest())
             }
             if id == R_PAGE_REDIRECT {
@@ -649,25 +817,13 @@ pub layer DocsSite(move origin_override: str): http.App needs { HookdVersion } {
         if id == R_SEARCH {
             let origin: str = resolve_request_origin(req, origin_override)
             let hookd_version: str = HookdVersion.latest()
-            let q: str = clamp_query(query_value(req, "q") ?? "", 120u64)
-            let raw_hits: Vec<SearchHit> = search_records(site.records, q, 20u64)
-            let hits: Vec<SearchHit> = search_hits_for_origin(raw_hits, origin, hookd_version)
-            let html: str = fill_tokens(render_search_page(q, hits, site.urls), origin, hookd_version)
-            return respond_encoded(req, encode_text(html), "text/html; charset=utf-8", "no-store", site.search_csp, true, true)
+            return search_response(req, site, 0u64, origin, hookd_version)
         }
         if id == R_API_SEARCH {
             let origin: str = resolve_request_origin(req, origin_override)
             let hookd_version: str = HookdVersion.latest()
-            let q: str = clamp_query(query_value(req, "q") ?? "", 120u64)
-            let raw_hits: Vec<SearchHit> = search_records(site.records, q, 8u64)
-            let hits: Vec<SearchHit> = search_hits_for_origin(raw_hits, origin, hookd_version)
-            let results: Vec<ApiResult> = []
-            for h in hits {
-                results.push(ApiResult { title: h.title.clone(), section: h.section.clone(), url: h.url.clone(), snippet: h.snippet.clone() })
-            }
-            let count: u64 = results.len()
-            let reply: ApiResponse = ApiResponse { q, count, results }
-            return json_headers(http.Response.json(200u16, reply), "no-store")
+            let q: str = query_value(req, "q") ?? ""
+            return api_search_response(site, 0u64, origin, hookd_version, q)
         }
         if id == R_FAVICON {
             return respond_encoded(req, site.favicon, "image/svg+xml", CACHE_IMMUTABLE, "", false, false)
@@ -711,28 +867,103 @@ pub layer DocsSite(move origin_override: str): http.App needs { HookdVersion } {
         if id == R_NOT_FOUND || id == R_NOT_FOUND_POST || id == R_NOT_FOUND_PUT
             || id == R_NOT_FOUND_PATCH || id == R_NOT_FOUND_DELETE || id == R_NOT_FOUND_OPTIONS
         {
-            return respond_not_found_static(req, site, HookdVersion.latest())
+            let hookd_version: str = HookdVersion.latest()
+            // Use the locale implied by a known prefix for a localized 404 when possible.
+            let raw_path: str = std.bytes.to_str(req.path()) ?? ""
+            for li in 1..site.locale_defs.len() {
+                let p: str = site.locale_defs[li].prefix.clone()
+                if raw_path == p || raw_path.starts_with("${p}/") {
+                    return respond_not_found_locale(req, site, li, hookd_version)
+                }
+            }
+            return respond_not_found_static(req, site, hookd_version)
         }
 
-        // Everything below emits origin-dependent SEO/LLM output. Resolve the public
-        // origin from the request, then use the lazily built per-origin cache.
+        let locale_index: u64 = 0u64
+        let kind_id: u32 = id
+        let canonical_slug: str = ""
+        if id >= LOCALE_ROUTE_BASE {
+            let offset: u32 = id - LOCALE_ROUTE_BASE
+            locale_index = (offset / 64u32).to_u64() + 1u64
+            kind_id = offset % 64u32
+            let loc = site.locale_defs[locale_index]
+            if kind_id == LK_HOME_REDIRECT {
+                return respond_redirect(locale_home_path(loc))
+            }
+            if kind_id == LK_DOCS_REDIRECT {
+                return respond_redirect(locale_docs_path(loc))
+            }
+            if kind_id == LK_SEARCH_REDIRECT {
+                return respond_redirect(locale_search_path(loc))
+            }
+            if kind_id == LK_SEARCH {
+                let origin: str = resolve_request_origin(req, origin_override)
+                let hookd_version: str = HookdVersion.latest()
+                return search_response(req, site, locale_index, origin, hookd_version)
+            }
+            if kind_id == LK_API_SEARCH {
+                let origin: str = resolve_request_origin(req, origin_override)
+                let hookd_version: str = HookdVersion.latest()
+                let q: str = query_value(req, "q") ?? ""
+                return api_search_response(site, locale_index, origin, hookd_version, q)
+            }
+            if kind_id == LK_PAGE || kind_id == LK_PAGE_REDIRECT || kind_id == LK_MARKDOWN {
+                let slug: str = req.param(0u64) ?? ""
+                let canonical_opt: Option<str> = canonical_for_localized(loc, slug.clone())
+                if canonical_opt is .None {
+                    // Accept the English canonical slug as a redirect to the translated slug.
+                    if slug_key_index(slug.clone()) is .Some(_) {
+                        let target: str = if kind_id == LK_MARKDOWN {
+                            locale_doc_md_path(loc, slug.clone())
+                        } else {
+                            locale_doc_path(loc, slug.clone())
+                        }
+                        return respond_redirect(target)
+                    }
+                    let hookd_version: str = HookdVersion.latest()
+                    return respond_not_found_locale(req, site, locale_index, hookd_version)
+                }
+                let canonical: str = canonical_opt ?? ""
+                canonical_slug = canonical.clone()
+                if kind_id == LK_PAGE_REDIRECT {
+                    return respond_redirect(locale_doc_path(loc, canonical))
+                }
+                if find_page_index_in(site.localized[locale_index].pages, canonical.clone()) is .None {
+                    let hookd_version: str = HookdVersion.latest()
+                    return respond_not_found_locale(req, site, locale_index, hookd_version)
+                }
+                if kind_id == LK_PAGE {
+                    kind_id = R_PAGE
+                } else {
+                    kind_id = R_MARKDOWN
+                }
+            } else if kind_id == LK_HOME {
+                kind_id = R_HOME
+            } else if kind_id == LK_DOCS {
+                kind_id = R_DOCS
+            }
+        } else if id == R_PAGE || id == R_MARKDOWN {
+            canonical_slug = req.param(0u64) ?? ""
+        }
+
         let origin: str = resolve_request_origin(req, origin_override)
         let hookd_version: str = HookdVersion.latest()
-        let slug: str = if id == R_PAGE || id == R_MARKDOWN { req.param(0u64) ?? "" } else { "" }
+        let locale_code: str = site.locale_defs[locale_index].code.clone()
+        let cache_key: str = "${origin}|${locale_code}"
         std.sync.Shared.with_mutex<Map<str, OriginCache>, http.Response>(cache, { mut m =>
-            let fresh: bool = match m.get_view(origin) {
+            let fresh: bool = match m.get_view(cache_key) {
                 .Some(bundle) => bundle.hookd_version == hookd_version,
                 .None => false,
             }
             if !fresh {
-                let bundle: OriginCache = build_origin_cache(site, origin.clone(), hookd_version.clone())
-                if !m.contains(origin) && m.len() >= ORIGIN_CACHE_LIMIT {
-                    return dispatch_origin_route(req, id, slug, bundle, site)
+                let bundle: OriginCache = build_locale_origin_cache(site, locale_index, origin.clone(), hookd_version.clone())
+                if !m.contains(cache_key) && m.len() >= ORIGIN_CACHE_LIMIT {
+                    return dispatch_origin_route(req, kind_id, canonical_slug.clone(), locale_index, bundle, site)
                 }
-                m.insert(origin.clone(), bundle)
+                m.insert(cache_key.clone(), bundle)
             }
-            match m.get_view(origin) {
-                .Some(bundle) => dispatch_origin_route(req, id, slug, bundle, site),
+            match m.get_view(cache_key) {
+                .Some(bundle) => dispatch_origin_route(req, kind_id, canonical_slug.clone(), locale_index, bundle, site),
                 .None => http.Response.status(500u16),
             }
         })

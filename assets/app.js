@@ -1,6 +1,60 @@
 /* hookd docs: progressive enhancement for copy buttons and fuzzy search. */
 (() => {
   'use strict';
+  const FALLBACK_I18N = {
+    copy: 'Copy', copied: 'Copied', copy_failed: 'Copy failed',
+    copy_aria: 'Copy {{label}} code', copied_aria: '{{label}} code copied',
+    searching: 'Searching…', result_singular: '{{n}} result for “{{q}}”',
+    result_plural: '{{n}} results for “{{q}}”',
+    no_match_search: 'No page matched “{{q}}”. Try fewer words.',
+    search_unavailable: 'Search is unavailable. Press Enter to use the full search page.',
+    chart_unavailable: 'Download trend unavailable.', chart_empty: 'No release download history yet.',
+    download_zero: '0 downloads', download_singular: '{{n}} download', download_plural: '{{n}} downloads',
+    cumulative: '{{n}} cumulative',
+    chart_aria: 'Approximate cumulative hookd downloads by release date; latest total {{n}}.'
+  };
+  let I18N = FALLBACK_I18N;
+  try {
+    const rawI18n = document.body && document.body.dataset ? document.body.dataset.i18n : '';
+    if (rawI18n) I18N = Object.assign({}, FALLBACK_I18N, JSON.parse(rawI18n));
+  } catch (_err) { I18N = FALLBACK_I18N; }
+  const fmt = (template, values) => String(template).replace(/\{\{(\w+)\}\}/g, (_, key) =>
+    values && values[key] !== undefined ? String(values[key]) : '');
+  const LOCALE = document.documentElement.lang || 'en-US';
+
+  // Language switcher: close on outside click/Escape and keep the current fragment.
+  const langMenus = document.querySelectorAll('details.lang');
+  langMenus.forEach((menu) => {
+    menu.addEventListener('toggle', () => {
+      if (!menu.open) return;
+      langMenus.forEach((other) => { if (other !== menu) other.open = false; });
+    });
+  });
+  if (langMenus.length) {
+    document.addEventListener('click', (event) => {
+      langMenus.forEach((menu) => {
+        if (menu.open && !menu.contains(event.target)) menu.open = false;
+      });
+    });
+    document.addEventListener('keydown', (event) => {
+      if (event.key !== 'Escape') return;
+      langMenus.forEach((menu) => {
+        if (menu.open) {
+          menu.open = false;
+          const summary = menu.querySelector('summary');
+          if (summary) summary.focus();
+        }
+      });
+    });
+    const fragment = window.location.hash;
+    if (fragment) {
+      document.querySelectorAll('a[data-lang-link]').forEach((link) => {
+        const href = link.getAttribute('href') || '';
+        if (href.indexOf('#') === -1) link.setAttribute('href', href + fragment);
+      });
+    }
+  }
+
   // Code block labels and copy buttons
   const LANG_LABELS = {
     yaml: 'YAML', yml: 'YAML', sh: 'Shell', bash: 'Shell', shell: 'Shell', json: 'JSON',
@@ -39,23 +93,23 @@
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'copy-btn';
-    btn.textContent = 'Copy';
-    btn.setAttribute('aria-label', 'Copy ' + label + ' code');
+    btn.textContent = I18N.copy;
+    btn.setAttribute('aria-label', fmt(I18N.copy_aria, { label }));
     let resetTimer = 0;
     btn.addEventListener('click', async () => {
       try {
         await copyText(code.textContent || '');
-        btn.textContent = 'Copied';
+        btn.textContent = I18N.copied;
         btn.dataset.copied = 'true';
-        btn.setAttribute('aria-label', label + ' code copied');
+        btn.setAttribute('aria-label', fmt(I18N.copied_aria, { label }));
       } catch (_err) {
-        btn.textContent = 'Copy failed';
+        btn.textContent = I18N.copy_failed;
       }
       window.clearTimeout(resetTimer);
       resetTimer = window.setTimeout(() => {
-        btn.textContent = 'Copy';
+        btn.textContent = I18N.copy;
         delete btn.dataset.copied;
-        btn.setAttribute('aria-label', 'Copy ' + label + ' code');
+        btn.setAttribute('aria-label', fmt(I18N.copy_aria, { label }));
       }, 1800);
     });
     head.append(lang, btn);
@@ -132,9 +186,9 @@
       return { total, points };
     };
     const formatCount = (value) => {
-      try { return value.toLocaleString('en-US'); } catch (_err) { return String(value); }
+      try { return value.toLocaleString(LOCALE); } catch (_err) { return String(value); }
     };
-    const formatDownloads = (value) => value === 0 ? '0 downloads' : formatCount(value) + (value === 1 ? ' download' : ' downloads');
+    const formatDownloads = (value) => value === 0 ? I18N.download_zero : (value === 1 ? fmt(I18N.download_singular, { n: formatCount(value) }) : fmt(I18N.download_plural, { n: formatCount(value) }));
     const formatDownloadDelta = (value) => '+' + formatCount(value);
     const formatAxis = (value) => {
       if (value >= 1000000) return (value / 1000000).toFixed(1).replace(/\.0$/, '') + 'M';
@@ -146,7 +200,7 @@
       try {
         const opts = { month: 'short', day: 'numeric' };
         if (span > 300 * 86400000) opts.year = 'numeric';
-        return date.toLocaleDateString('en-US', opts);
+        return date.toLocaleDateString(LOCALE, opts);
       } catch (_err) {
         return date.toISOString().slice(5, 10);
       }
@@ -154,7 +208,7 @@
     const formatFullDate = (time) => {
       const date = new Date(time);
       try {
-        return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+        return date.toLocaleDateString(LOCALE, { month: 'short', day: 'numeric', year: 'numeric' });
       } catch (_err) {
         return date.toISOString().slice(0, 10);
       }
@@ -199,7 +253,7 @@
     const renderChart = (points, total) => {
       if (!downloadChart) return;
       if (!points.length) {
-        setChartMessage('No release download history yet.');
+        setChartMessage(I18N.chart_empty);
         return;
       }
       const width = 720;
@@ -233,7 +287,7 @@
         viewBox: `0 0 ${width} ${height}`,
         class: 'adoption-chart',
         role: 'img',
-        'aria-label': `Approximate cumulative hookd downloads by release date; latest total ${formatCount(total)}.`
+        'aria-label': fmt(I18N.chart_aria, { n: formatCount(total) })
       });
 
       for (let i = 0; i <= 3; i++) {
@@ -275,7 +329,7 @@
         });
         const title = svgNode('title', {});
         const label = c.point.version || formatTickDate(c.point.time, span);
-        title.textContent = `${label} · ${formatFullDate(c.point.time)} · ${formatDownloads(c.point.downloads)} · ${formatCount(c.point.total)} cumulative`;
+        title.textContent = `${label} · ${formatFullDate(c.point.time)} · ${formatDownloads(c.point.downloads)} · ${fmt(I18N.cumulative, { n: formatCount(c.point.total) })}`;
         dot.append(title);
         svg.append(dot);
       }
@@ -325,7 +379,7 @@
       } catch (_err) {
         if (!hasData) {
           setDownloadText('—');
-          setChartMessage('Download trend unavailable.');
+          setChartMessage(I18N.chart_unavailable);
         }
       }
     };
@@ -345,7 +399,9 @@
   const statusEl = document.getElementById('search-status');
   if (!form || !input || !resultsEl || !statusEl) return;
 
-  const DEFAULT_STATUS = 'Type to search guides, references, and event filters.';
+  const DEFAULT_STATUS = (statusEl.textContent || '').trim() || 'Type to search guides, references, and event filters.';
+  const apiBase = dialog.dataset.searchApi || '/api/search';
+  const kindDefault = dialog.dataset.kindDefault || 'Documentation';
   let current = [];
   let active = -1;
   let controller = null;
@@ -397,7 +453,7 @@
       li.setAttribute('aria-selected', 'false');
       const kicker = document.createElement('span');
       kicker.className = 'result-kicker';
-      kicker.textContent = r.section || 'Documentation';
+      kicker.textContent = r.section || kindDefault;
       const title = document.createElement('span');
       title.className = 'result-title';
       title.textContent = r.title;
@@ -415,9 +471,9 @@
     if (controller) controller.abort();
     controller = new AbortController();
     const mine = controller;
-    setStatus('Searching…');
+    setStatus(I18N.searching);
     try {
-      const res = await fetch('/api/search?q=' + encodeURIComponent(q), {
+      const res = await fetch(apiBase + '?q=' + encodeURIComponent(q), {
         headers: { 'Accept': 'application/json' },
         signal: mine.signal
       });
@@ -426,11 +482,11 @@
       if (input.value.trim() !== q) return;
       render(Array.isArray(data.results) ? data.results : []);
       const n = current.length;
-      setStatus(n ? n + (n === 1 ? ' result' : ' results') + ' for “' + q + '”' : 'No page matched “' + q + '”. Try fewer words.');
+      setStatus(n ? fmt(n === 1 ? I18N.result_singular : I18N.result_plural, { n, q }) : fmt(I18N.no_match_search, { q }));
     } catch (err) {
       if (err && err.name === 'AbortError') return;
       reset();
-      setStatus('Search is unavailable. Press Enter to use the full search page.');
+      setStatus(I18N.search_unavailable);
     }
   };
 

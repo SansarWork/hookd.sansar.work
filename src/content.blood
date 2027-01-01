@@ -48,3 +48,27 @@ pub fn nav_groups() -> Vec<NavGroup> {
         },
     ]
 }
+
+pub fn pages_for_locale(code: str) -> Vec<PageSpec> {
+    if code == "fr" { return fr_pages() }
+    if code == "de" { return de_pages() }
+    if code == "es" { return es_pages() }
+    if code == "pt" { return pt_pages() }
+    if code == "ar" { return ar_pages() }
+    if code == "cn" { return cn_pages() }
+    if code == "ru" { return ru_pages() }
+    if code == "jp" { return jp_pages() }
+    all_pages()
+}
+
+pub fn groups_for_locale(code: str) -> Vec<NavGroup> {
+    if code == "fr" { return fr_groups() }
+    if code == "de" { return de_groups() }
+    if code == "es" { return es_groups() }
+    if code == "pt" { return pt_groups() }
+    if code == "ar" { return ar_groups() }
+    if code == "cn" { return cn_groups() }
+    if code == "ru" { return ru_groups() }
+    if code == "jp" { return jp_groups() }
+    nav_groups()
+}

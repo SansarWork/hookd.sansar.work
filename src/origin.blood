@@ -119,23 +119,30 @@ pub fn resolve_request_origin(req: http.Request, origin_override: str) -> str {
     }
 }
 
-/// Builds all origin-dependent rendered representations once for a resolved origin.
+/// Builds all origin-dependent rendered representations once for a resolved origin (English).
 pub fn build_origin_cache(site: Site, origin: str, hookd_version: str) -> OriginCache {
+    build_locale_origin_cache(site, 0u64, origin, hookd_version)
+}
+
+/// Builds all origin-dependent rendered representations for one locale and resolved origin.
+pub fn build_locale_origin_cache(site: Site, locale_index: u64, origin: str, hookd_version: str) -> OriginCache {
+    let loc = site.locale_defs[locale_index]
+    let data = site.localized[locale_index]
     let pages: Vec<CachedPage> = []
     let markdown: Vec<Encoded> = []
-    for i in 0..site.pages.len() {
-        let p = site.pages[i]
+    for i in 0..data.pages.len() {
+        let p = data.pages[i]
         let html: str = fill_tokens(p.html_template, origin, hookd_version)
         let ld: str = fill_tokens(p.json_ld_template, origin, hookd_version)
         let csp: str = csp_for_json_ld(ld, site.js_integrity)
         pages.push(CachedPage { encoded: encode_text(html), csp })
-        markdown.push(encode_text(fill_tokens(page_markdown(p), origin, hookd_version)))
+        markdown.push(encode_text(fill_tokens(page_markdown_localized(p, loc), origin, hookd_version)))
     }
 
-    let home_html: str = fill_tokens(site.home_html, origin, hookd_version)
-    let home_csp: str = csp_for_home(fill_tokens(site.home_json_ld, origin, hookd_version), site.js_integrity)
-    let docs_html: str = fill_tokens(site.docs_index_html, origin, hookd_version)
-    let docs_csp: str = csp_for_json_ld(fill_tokens(site.docs_index_json_ld, origin, hookd_version), site.js_integrity)
+    let home_html: str = fill_tokens(data.home_html, origin, hookd_version)
+    let home_csp: str = csp_for_home(fill_tokens(data.home_json_ld, origin, hookd_version), site.js_integrity)
+    let docs_html: str = fill_tokens(data.docs_index_html, origin, hookd_version)
+    let docs_csp: str = csp_for_json_ld(fill_tokens(data.docs_index_json_ld, origin, hookd_version), site.js_integrity)
     let llms_txt: Encoded = encode_text(fill_tokens(site.llms_txt_template, origin, hookd_version))
     let llms_full: Encoded = encode_text(fill_tokens(site.llms_full_template, origin, hookd_version))
     let sitemap: Encoded = encode_text(fill_tokens(site.sitemap_template, origin, hookd_version))
@@ -144,6 +151,7 @@ pub fn build_origin_cache(site: Site, origin: str, hookd_version: str) -> Origin
 
     OriginCache {
         origin: origin.clone(),
+        locale_code: loc.code.clone(),
         hookd_version: hookd_version.clone(),
         home: CachedPage { encoded: encode_text(home_html), csp: home_csp },
         docs_index: CachedPage { encoded: encode_text(docs_html), csp: docs_csp },

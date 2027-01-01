@@ -1,0 +1,482 @@
+/// Locale metadata, URL mapping, and language-switcher helpers.
+namespace hookd.docs
+
+pub struct JsStrings {
+    pub copy: str,
+    pub copied: str,
+    pub copy_failed: str,
+    pub copy_aria: str,
+    pub copied_aria: str,
+    pub searching: str,
+    pub result_singular: str,
+    pub result_plural: str,
+    pub no_match_search: str,
+    pub search_unavailable: str,
+    pub chart_unavailable: str,
+    pub chart_empty: str,
+    pub download_zero: str,
+    pub download_singular: str,
+    pub download_plural: str,
+    pub cumulative: str,
+    pub chart_aria: str,
+}
+
+pub struct UiStrings {
+    pub site_name: str,
+    pub docs_word: str,
+    pub skip_to_content: str,
+    pub home_aria: str,
+    pub nav_primary: str,
+    pub nav_docs: str,
+    pub nav_cli: str,
+    pub nav_for_llms: str,
+    pub nav_github_aria: str,
+    pub search_docs_label: str,
+    pub search_docs_aria: str,
+    pub search_docs_title: str,
+    pub language_label: str,
+    pub language_aria: str,
+    pub language_menu_aria: str,
+    pub language_current_aria: str,
+    pub search_title: str,
+    pub search_placeholder: str,
+    pub search_button: str,
+    pub search_close_aria: str,
+    pub search_status_default: str,
+    pub search_results_aria: str,
+    pub search_hint_navigate: str,
+    pub search_hint_open: str,
+    pub search_hint_close: str,
+    pub search_open_full: str,
+    pub search_kind_default: str,
+    pub footer_desc: str,
+    pub footer_docs_heading: str,
+    pub footer_quickstart: str,
+    pub footer_concepts: str,
+    pub footer_configuration: str,
+    pub footer_operations: str,
+    pub footer_all_docs: str,
+    pub footer_machines_heading: str,
+    pub footer_for_llms: str,
+    pub footer_cli: str,
+    pub footer_copyright: str,
+    pub footer_repo: str,
+    pub footer_website: str,
+    pub page_title_pattern: str,
+    pub docs_index_title: str,
+    pub docs_index_description: str,
+    pub docs_index_eyebrow: str,
+    pub docs_index_h1_line1: str,
+    pub docs_index_h1_line2: str,
+    pub docs_index_lead: str,
+    pub docs_cta_quickstart: str,
+    pub docs_cta_for_llms: str,
+    pub docs_card_read: str,
+    pub docs_card_minutes: str,
+    pub docs_index_llm_eyebrow: str,
+    pub docs_index_llm_title: str,
+    pub docs_index_llm_body: str,
+    pub docs_index_llm_cta: str,
+    pub sidebar_documentation_aria: str,
+    pub mobile_docs_menu: str,
+    pub toc_on_this_page: str,
+    pub toc_nav_aria: str,
+    pub markdown_source: str,
+    pub breadcrumb_aria: str,
+    pub breadcrumb_home: str,
+    pub breadcrumb_docs: str,
+    pub read_time: str,
+    pub pager_aria: str,
+    pub pager_prev: str,
+    pub pager_next: str,
+    pub markdown_available: str,
+    pub scrollable_table_aria: str,
+    pub heading_anchor_aria: str,
+    pub search_page_title: str,
+    pub search_page_description: str,
+    pub search_page_eyebrow: str,
+    pub search_page_h1: str,
+    pub search_placeholder_examples: str,
+    pub search_result_count: str,
+    pub search_no_results_title: str,
+    pub search_no_results_body: str,
+    pub search_no_results_link: str,
+    pub search_intro: str,
+    pub search_popular: str,
+    pub not_found_title: str,
+    pub not_found_description: str,
+    pub not_found_eyebrow: str,
+    pub not_found_h1: str,
+    pub not_found_body: str,
+    pub not_found_docs: str,
+    pub not_found_home: str,
+    pub not_found_quickstart: str,
+    pub jsonld_beginner: str,
+    pub home_title: str,
+    pub home_description: str,
+    pub home_json_desc: str,
+    pub home_hero_eyebrow: str,
+    pub home_hero_title_1: str,
+    pub home_hero_title_2: str,
+    pub home_hero_lead: str,
+    pub home_cta_quickstart: str,
+    pub home_cta_how: str,
+    pub home_providers_line: str,
+    pub home_install_eyebrow: str,
+    pub home_install_title: str,
+    pub home_install_all: str,
+    pub install_linux_detail: str,
+    pub install_macos_detail: str,
+    pub install_windows_detail: str,
+    pub install_mise_detail: str,
+    pub adoption_eyebrow: str,
+    pub adoption_desc: str,
+    pub adoption_downloads: str,
+    pub adoption_loading: str,
+    pub adoption_caption: str,
+    pub flow_caption_title: str,
+    pub flow_caption_sub: str,
+    pub flow_step1_head: str,
+    pub flow_step1_text: str,
+    pub flow_step2_head: str,
+    pub flow_step2_text: str,
+    pub flow_step3_head: str,
+    pub flow_step3_text: str,
+    pub diagram_aria: str,
+    pub diagram_aria_mobile: str,
+    pub diagram_git_provider_event: str,
+    pub diagram_git_provider: str,
+    pub diagram_push_release_package: str,
+    pub diagram_signed_post: str,
+    pub diagram_valid: str,
+    pub diagram_verify: str,
+    pub diagram_signature: str,
+    pub diagram_spool_dedupe: str,
+    pub diagram_remember: str,
+    pub diagram_match: str,
+    pub diagram_filters_locks: str,
+    pub diagram_run: str,
+    pub diagram_checkout_or_quadlet: str,
+    pub diagram_git_checkout_script: str,
+    pub diagram_or_podman_quadlet: str,
+    pub diagram_202: str,
+    pub diagram_202_accepted: str,
+    pub diagram_step1: str,
+    pub diagram_step2: str,
+    pub diagram_step3: str,
+    pub model_eyebrow: str,
+    pub model_title: str,
+    pub model_lead: str,
+    pub step1_title: str,
+    pub step1_body: str,
+    pub step1_outcome: str,
+    pub step1_more: str,
+    pub step2_title: str,
+    pub step2_body: str,
+    pub step2_outcome: str,
+    pub step2_more: str,
+    pub step3_title: str,
+    pub step3_body: str,
+    pub step3_outcome: str,
+    pub step3_more: str,
+    pub ai_eyebrow: str,
+    pub ai_title: str,
+    pub ai_body: str,
+    pub ai_cta: str,
+    pub features_eyebrow: str,
+    pub features_title: str,
+    pub features_lead: str,
+    pub feature1_title: str,
+    pub feature1_body: str,
+    pub feature1_more: str,
+    pub feature2_title: str,
+    pub feature2_body: str,
+    pub feature2_more: str,
+    pub feature3_title: str,
+    pub feature3_body: str,
+    pub feature3_more: str,
+    pub feature4_title: str,
+    pub feature4_body: str,
+    pub feature4_more: str,
+    pub feature5_title: str,
+    pub feature5_body: str,
+    pub feature5_more: str,
+    pub feature6_title: str,
+    pub feature6_body: str,
+    pub feature6_more: str,
+    pub example_eyebrow: str,
+    pub example_title: str,
+    pub example_lead: str,
+    pub example_b1_label: str,
+    pub example_b1_text: str,
+    pub example_b2_label: str,
+    pub example_b2_text: str,
+    pub example_b3_label: str,
+    pub example_b3_text: str,
+    pub example_b4_label: str,
+    pub example_b4_text: str,
+    pub example_cta_quick: str,
+    pub example_cta_config: str,
+    pub example_code_excerpt: str,
+    pub paths_eyebrow: str,
+    pub paths_title: str,
+    pub paths_lead: str,
+    pub path1_title: str,
+    pub path1_blurb: str,
+    pub path2_title: str,
+    pub path2_blurb: str,
+    pub path3_title: str,
+    pub path3_blurb: str,
+    pub paths_browse: str,
+    pub llm_strip_eyebrow: str,
+    pub llm_strip_body: str,
+    pub llm_strip_cta: str,
+    pub jsonld_home_features: Vec<str>,
+    pub js: JsStrings,
+}
+
+pub struct LocaleDef {
+    pub code: str,
+    pub lang: str,
+    pub hreflang: str,
+    pub og_locale: str,
+    pub dir: str,
+    pub native_name: str,
+    pub short_name: str,
+    pub prefix: str,
+    pub slugs: Vec<str>,
+    pub ui: UiStrings,
+}
+
+pub struct LocaleLink {
+    pub code: str,
+    pub hreflang: str,
+    pub lang: str,
+    pub dir: str,
+    pub name: str,
+    pub short_name: str,
+    pub href: str,
+    pub current: bool,
+}
+
+pub fn canonical_slugs() -> Vec<str> {
+    [
+        "quickstart",
+        "installation",
+        "concepts",
+        "configuration",
+        "events",
+        "commands",
+        "ai-agents",
+        "quadlets",
+        "deployment",
+        "operations",
+        "recipes",
+        "cli",
+        "configuration-reference",
+        "providers",
+        "diagnostics",
+        "for-llms",
+    ]
+}
+
+fn slugs_fr() -> Vec<str> {
+    ["demarrage-rapide", "installation", "concepts", "configuration", "evenements", "commandes", "agents-ia", "quadlets", "deploiement", "operations", "recettes", "cli", "reference-configuration", "fournisseurs", "diagnostics", "pour-llm"]
+}
+
+fn slugs_de() -> Vec<str> {
+    ["schnellstart", "installation", "konzepte", "konfiguration", "ereignisse", "befehle", "ki-agenten", "quadlets", "bereitstellung", "betrieb", "rezepte", "cli", "konfigurationsreferenz", "anbieter", "diagnostik", "fuer-llms"]
+}
+
+fn slugs_es() -> Vec<str> {
+    ["inicio-rapido", "instalacion", "conceptos", "configuracion", "eventos", "comandos", "agentes-ia", "quadlets", "despliegue", "operaciones", "recetas", "cli", "referencia-configuracion", "proveedores", "diagnosticos", "para-llms"]
+}
+
+fn slugs_pt() -> Vec<str> {
+    ["inicio-rapido", "instalacao", "conceitos", "configuracao", "eventos", "comandos", "agentes-ia", "quadlets", "implantacao", "operacoes", "receitas", "cli", "referencia-configuracao", "provedores", "diagnosticos", "para-llms"]
+}
+
+fn slugs_ar() -> Vec<str> {
+    ["bidaya-saria", "tathbit", "mafahim", "iedadat", "ahdath", "awamir", "wukala-dhaka", "quadlets", "nashr", "amaliyat", "wasafat", "cli", "marja-iedadat", "muqaddimu", "tashkhis", "lil-llm"]
+}
+
+fn slugs_cn() -> Vec<str> {
+    ["kuaisu-kaishi", "anzhuang", "gainian", "peizhi", "shijian", "mingling", "ai-daili", "quadlets", "bushu", "yunwei", "shili", "cli", "peizhi-cankao", "tigongshang", "zhenduan", "mianxiang-llm"]
+}
+
+fn slugs_ru() -> Vec<str> {
+    ["bystryy-start", "ustanovka", "koncepcii", "konfiguraciya", "sobytiya", "komandy", "ai-agenty", "quadlets", "razvertyvanie", "ekspluataciya", "recepty", "cli", "spravochnik-konfiguracii", "provaydery", "diagnostika", "dlya-llm"]
+}
+
+fn slugs_jp() -> Vec<str> {
+    ["kuikku-sutato", "insutoru", "gainen", "settei", "ibento", "komando", "ai-ejiento", "quadlets", "deipuroi", "unyo", "reshipi", "cli", "settei-sansho", "purobaida", "shindan", "llm-muke"]
+}
+
+pub fn locale_defs() -> Vec<LocaleDef> {
+    [
+        LocaleDef { code: "en", lang: "en", hreflang: "en", og_locale: "en_US", dir: "ltr", native_name: "English", short_name: "EN", prefix: "", slugs: canonical_slugs(), ui: ui_en() },
+        LocaleDef { code: "fr", lang: "fr", hreflang: "fr", og_locale: "fr_FR", dir: "ltr", native_name: "Français", short_name: "FR", prefix: "/fr", slugs: slugs_fr(), ui: ui_fr() },
+        LocaleDef { code: "de", lang: "de", hreflang: "de", og_locale: "de_DE", dir: "ltr", native_name: "Deutsch", short_name: "DE", prefix: "/de", slugs: slugs_de(), ui: ui_de() },
+        LocaleDef { code: "es", lang: "es", hreflang: "es", og_locale: "es_ES", dir: "ltr", native_name: "Español", short_name: "ES", prefix: "/es", slugs: slugs_es(), ui: ui_es() },
+        LocaleDef { code: "pt", lang: "pt", hreflang: "pt", og_locale: "pt_PT", dir: "ltr", native_name: "Português", short_name: "PT", prefix: "/pt", slugs: slugs_pt(), ui: ui_pt() },
+        LocaleDef { code: "ar", lang: "ar", hreflang: "ar", og_locale: "ar_AR", dir: "rtl", native_name: "العربية", short_name: "AR", prefix: "/ar", slugs: slugs_ar(), ui: ui_ar() },
+        LocaleDef { code: "cn", lang: "zh-CN", hreflang: "zh-CN", og_locale: "zh_CN", dir: "ltr", native_name: "中文", short_name: "中文", prefix: "/cn", slugs: slugs_cn(), ui: ui_cn() },
+        LocaleDef { code: "ru", lang: "ru", hreflang: "ru", og_locale: "ru_RU", dir: "ltr", native_name: "Русский", short_name: "RU", prefix: "/ru", slugs: slugs_ru(), ui: ui_ru() },
+        LocaleDef { code: "jp", lang: "ja", hreflang: "ja", og_locale: "ja_JP", dir: "ltr", native_name: "日本語", short_name: "日本語", prefix: "/jp", slugs: slugs_jp(), ui: ui_jp() },
+    ]
+}
+
+
+pub fn overview_word(loc: LocaleDef) -> str {
+    if loc.code == "fr" { "aperçu" }
+    else if loc.code == "de" { "Überblick" }
+    else if loc.code == "es" { "resumen" }
+    else if loc.code == "pt" { "visão geral" }
+    else if loc.code == "ar" { "نظرة عامة" }
+    else if loc.code == "cn" { "概览" }
+    else if loc.code == "ru" { "обзор" }
+    else if loc.code == "jp" { "概要" }
+    else { "overview" }
+}
+
+pub fn locale_index(locales: Vec<LocaleDef>, code: str) -> Option<u64> {
+    for i in 0..locales.len() {
+        if locales[i].code == code {
+            return .Some(i)
+        }
+    }
+    .None
+}
+
+pub fn slug_key_index(canonical: str) -> Option<u64> {
+    let keys: Vec<str> = canonical_slugs()
+    for i in 0..keys.len() {
+        if keys[i] == canonical {
+            return .Some(i)
+        }
+    }
+    .None
+}
+
+pub fn localized_slug(loc: LocaleDef, canonical: str) -> str {
+    match slug_key_index(canonical) {
+        .Some(i) => {
+            if i < loc.slugs.len() {
+                loc.slugs[i].clone()
+            } else {
+                canonical.clone()
+            }
+        },
+        .None => canonical.clone(),
+    }
+}
+
+pub fn canonical_for_localized(loc: LocaleDef, localized: str) -> Option<str> {
+    let keys: Vec<str> = canonical_slugs()
+    for i in 0..loc.slugs.len() {
+        if loc.slugs[i] == localized && i < keys.len() {
+            return .Some(keys[i].clone())
+        }
+    }
+    .None
+}
+
+pub fn locale_home_path(loc: LocaleDef) -> str {
+    if loc.prefix.is_empty() { "/" } else { "${loc.prefix}/" }
+}
+
+pub fn locale_docs_path(loc: LocaleDef) -> str {
+    "${loc.prefix}/docs/"
+}
+
+pub fn locale_doc_path(loc: LocaleDef, canonical: str) -> str {
+    "${loc.prefix}/docs/${localized_slug(loc, canonical)}/"
+}
+
+pub fn locale_doc_md_path(loc: LocaleDef, canonical: str) -> str {
+    "${loc.prefix}/docs/${localized_slug(loc, canonical)}.md"
+}
+
+pub fn locale_search_path(loc: LocaleDef) -> str {
+    "${loc.prefix}/search/"
+}
+
+pub fn locale_api_search_path(loc: LocaleDef) -> str {
+    "${loc.prefix}/api/search"
+}
+
+pub fn url_encode_component(raw: str) -> str {
+    let out: str = std.text.with_capacity(raw.len() + 16u64)
+    let bytes: [u8] = raw
+    let hex: str = "0123456789ABCDEF"
+    for b in bytes {
+        let alnum: bool = (b >= 'A' && b <= 'Z') || (b >= 'a' && b <= 'z') || (b >= '0' && b <= '9')
+        let unreserved: bool = alnum || b == '-' || b == '.' || b == '_' || b == '~'
+        if unreserved {
+            out.push_byte(b)
+        } else {
+            out.push("%")
+            let hi: u64 = b.to_u64() / 16u64
+            let lo: u64 = b.to_u64() % 16u64
+            out.push(hex[hi..hi + 1u64])
+            out.push(hex[lo..lo + 1u64])
+        }
+    }
+    out
+}
+
+/// Rewrites in-site documentation links in a localized page body to the locale's
+/// translated URL segments; external links and installers stay global.
+pub fn localize_internal_links(md: str, loc: LocaleDef) -> str {
+    if loc.prefix.is_empty() {
+        return md.clone()
+    }
+    let marker: str = "__LOCDOCS__"
+    let out: str = md
+        .replace("__SITE_ORIGIN__/docs/", "__SITE_ORIGIN__/${marker}/")
+        .replace("/docs/", "/${marker}/")
+    let keys: Vec<str> = canonical_slugs()
+    for i in 0..keys.len() {
+        if i < loc.slugs.len() {
+            let canonical: str = keys[i]
+            let localized: str = loc.slugs[i]
+            let base: str = "/${marker}/${canonical}"
+            let target: str = "/${marker}/${localized}"
+            out = out.replace("${base}/", "${target}/")
+            out = out.replace("${base}.md", "${target}.md")
+            out = out.replace("${base}#", "${target}#")
+        }
+    }
+    out
+        .replace("/${marker}/", "${loc.prefix}/docs/")
+        .replace("/search/", "${loc.prefix}/search/")
+}
+
+pub fn switcher_links(locales: Vec<LocaleDef>, current_code: str, kind: str, canonical: str, query: str) -> Vec<LocaleLink> {
+    let links: Vec<LocaleLink> = []
+    for i in 0..locales.len() {
+        let loc = locales[i]
+        let href: str = locale_home_path(loc)
+        if kind == "docs" {
+            href = locale_docs_path(loc)
+        } else if kind == "page" {
+            href = locale_doc_path(loc, canonical)
+        } else if kind == "search" {
+            href = locale_search_path(loc)
+            if !query.is_empty() {
+                href = "${href}?q=${url_encode_component(query)}"
+            }
+        }
+        links.push(LocaleLink {
+            code: loc.code.clone(),
+            hreflang: loc.hreflang.clone(),
+            lang: loc.lang.clone(),
+            dir: loc.dir.clone(),
+            name: loc.native_name.clone(),
+            short_name: loc.short_name.clone(),
+            href,
+            current: loc.code == current_code,
+        })
+    }
+    links
+}

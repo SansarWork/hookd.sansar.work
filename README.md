@@ -6,7 +6,7 @@ HookD is a self-hosted, event-driven GitOps runner for machines that do not need
 curl -fsSL https://hookd.sansar.work/install.sh | sh
 ```
 
-- **One executable, under 5 MB.** Release builds target Linux (glibc or static musl, x64/arm64), macOS (x64/arm64), and Windows (x64/arm64), built with `--opt z --strip-blame` to minimize code size. No runtime, Node, Bun, or Kubernetes is needed. This repository's documentation server is likewise about 2.3 MB.
+- **One executable, under 5 MB.** Release builds target Linux (glibc or static musl, x64/arm64), macOS (x64/arm64), and Windows (x64/arm64), built with `--opt z --strip-blame` to minimize code size. No runtime, Node, Bun, or Kubernetes is needed. This repository's documentation server is likewise about 4.4 MB, including eight complete documentation translations.
 - **Safe at the edge.** Constant-time signature verification over the raw body happens before JSON is parsed. Provider delivery IDs are deduplicated in SQLite for 30 days, and accepted deliveries are spooled to disk before HookD answers `202`.
 - **Calm deployments.** Repository scopes, event patterns, and `when` payload filters decide what runs; named concurrency locks serialize deploys; timeouts and queue backpressure keep the host responsive; `skip` or `run` policies control restart recovery.
 - **Day-two tools included.** Health probes, structured logs, Prometheus metrics, OTLP traces, opt-in payload capture and replay, and verified in-place self-upgrade (`hookd upgrade`) ship in the same binary.
@@ -70,7 +70,8 @@ This is the source for HookD's server-rendered reference documentation at `https
 
 - **SSR in Blood.** The native binary renders pages from Blood data and lazily builds a gzipped, ETagged cache per resolved public host, then serves cached responses in about a millisecond.
 - **Fuzzy search.** `/api/search?q=...` ranks page overviews and sections with `pkg/fuzzy`. The browser dialog is progressive enhancement; `/search/?q=...` works without JavaScript.
-- **SEO and sharing, host-independent.** Canonical URLs, Open Graph/Twitter cards, JSON-LD (`TechArticle`, `BreadcrumbList`, `WebSite`, `SoftwareApplication`), `sitemap.xml`, `robots.txt`, and `llms*.txt` derive their origin from the request (`X-Forwarded-Proto`/`X-Forwarded-Host`/`Host`) or an explicit `--origin`/`HOOKD_DOCS_ORIGIN` override, so the same binary can be hosted on any domain.
+- **SEO and sharing, host-independent.** Canonical URLs, reciprocal `hreflang` alternates, Open Graph/Twitter cards, JSON-LD (`TechArticle`, `BreadcrumbList`, `WebSite`, `SoftwareApplication`), a multilingual `sitemap.xml` with `xhtml:link` alternates, `robots.txt`, and `llms*.txt` derive their origin from the request (`X-Forwarded-Proto`/`X-Forwarded-Host`/`Host`) or an explicit `--origin`/`HOOKD_DOCS_ORIGIN` override, so the same binary can be hosted on any domain.
+- **Nine languages, translated URLs.** English stays at the root; French (`/fr`), German (`/de`), Spanish (`/es`), Portuguese (`/pt`), Arabic (`/ar`), Chinese (`/cn`), Russian (`/ru`), and Japanese (`/jp`) each ship translated navigation, UI, guides, reference pages, and ASCII transliterated page slugs (for example `/fr/docs/demarrage-rapide/`). Arabic renders right-to-left. A keyboard-accessible language switcher in the navbar keeps the current page (and client-side section anchor) when switching, and every page carries canonical, `hreflang`, `x-default`, and localized JSON-LD metadata.
 - **Tailwind CSS v4, production-built.** Layout and color are Tailwind utilities over an OKLCH `@theme`. The CLI scans the Blood templates and JS, purges unused rules, and emits a minified stylesheet embedded in the binary. No Node/Bun runtime is needed to serve the site.
 - **Blood crimson in OKLCH.** The palette is authored entirely in OKLCH: a pure high-chroma crimson, `oklch(0.58 0.242 23)`, with an electric ember, `oklch(0.665 0.242 21)`, for display type — Blood's signature rather than a soft coral.
 - **Animated flow diagram, zero runtime cost.** The landing-page delivery flow is written in Mermaid, rendered at build time by [Pele](https://pele.run/), and embedded as accessible inline SVG. SMIL packets animate the edges; `prefers-reduced-motion` hides them. No diagram library ships to browsers.
@@ -211,15 +212,19 @@ Behind TLS termination, either let the proxy set `X-Forwarded-Proto` and `X-Forw
 
 | Route | Output |
 | --- | --- |
-| `/` | Landing page. |
+| `/` | English landing page. |
 | `/docs/` | Documentation index. |
 | `/docs/{slug}/` | Server-rendered guide or reference page. `/docs/{slug}` redirects with `308`. |
 | `/docs/{slug}.md` | Raw Markdown for that page. |
 | `/search/` | HTML search page (`?q=`), works without JavaScript. |
 | `/api/search?q=` | Fuzzy search JSON `{q, count, results}`. |
+| `/{locale}/` | Localized landing page; `locale` is `fr`, `de`, `es`, `pt`, `ar`, `cn`, `ru`, or `jp`. |
+| `/{locale}/docs/{localized-slug}/` | Localized guide or reference page with translated URL segments; English canonical slugs redirect (`308`) to the localized slug. |
+| `/{locale}/docs/{localized-slug}.md` | Localized Markdown source. |
+| `/{locale}/search/`, `/{locale}/api/search?q=` | Localized search page and JSON search API. |
 | `/llms.txt` | Compact LLM index with links and agent guidance. |
 | `/llms-full.txt` | Every page as one Markdown document. |
-| `/sitemap.xml`, `/robots.txt`, `/site.webmanifest` | Crawler and browser metadata. |
+| `/sitemap.xml`, `/robots.txt`, `/site.webmanifest` | Multilingual sitemap with `xhtml:link` alternates, crawler policy, and browser metadata. |
 | `/favicon.svg`, `/assets/*` | Embedded icons, fonts, stylesheet, script, and OG image. |
 | `/install.sh`, `/install.ps1` | Checksum-verified HookD installers for Linux, macOS, and Windows. |
 | `/healthz`, `/readyz` | `{"ok":true,"status":"ok"|"ready"}` probes. |
@@ -239,7 +244,10 @@ src/template.blood         Shared HTML shell, docs page, docs index, search page
 src/home.blood             Landing page: hero, animated flow, steps, features, example, docs paths
 src/diagrams.blood         Generated animated Pele SVGs for the landing-page flow
 src/exports.blood          llms.txt, llms-full.txt, sitemap, robots, manifest, page Markdown
-src/site.blood             Site templates, fuzzy search, HTTP routes, per-origin cache, headers
+src/site.blood             Site build, fuzzy search, HTTP routes, localized cache, headers
+src/i18n.blood             Locale metadata, translated slug tables, URL rewriting, switcher links
+src/i18n_strings.blood     Generated localized UI and JavaScript strings for all locales
+src/content_<locale>.blood Generated translated page bodies and navigation groups per locale
 src/assets.blood           Generated from the built Tailwind CSS, assets/app.js, and favicon.svg
 src/binary_assets.blood    Generated from fonts and PNGs under assets/
 src/site_tests.blood       Catalog, Markdown, search, origin resolution, CSP, cache, export tests
@@ -275,6 +283,12 @@ Current catalog:
 - **Guides:** configuration, events, commands, ai-agents, quadlets, deployment, operations, recipes
 - **Reference:** cli, configuration-reference, providers, diagnostics
 - **For LLMs:** for-llms
+
+### Localization
+
+The English pages are the source of truth at `src/content_*.blood`. Each locale has a generated `src/content_<locale>.blood` with the same canonical slug order plus translated titles, descriptions, kickers, bodies, and navigation groups. Localized slugs are ASCII, lowercase, hyphenated translations declared in `src/i18n.blood`; native-script page slugs are deliberately avoided to keep URLs readable instead of percent-encoded. Page bodies keep canonical `/docs/...` links and stable English heading anchor IDs; the server rewrites in-site links to the active locale and maps headings to the English anchor sequence so cross-page anchors keep working in every language.
+
+`src/i18n.blood` also builds the switcher links. Page, docs-index, and search routes preserve the current page (including query strings for search) in each locale; `assets/app.js` appends the current `#fragment` and handles closing the switcher on Escape or outside clicks. Template strings live in `src/i18n_strings.blood` and are derived from the same `UiStrings` struct, including a JSON block on `<body>` for dynamic JavaScript messages. `src/content_<locale>.blood` and `src/i18n_strings.blood` hold the translated copies; update them alongside the English source when wording changes, then run `make check test`.
 
 ### Editing styles, JavaScript, and diagrams
 

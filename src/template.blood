@@ -6,6 +6,7 @@ pub struct HeadInfo {
     pub title: str
     pub description: str
     pub canonical: str
+    pub alternates: str
     pub og_type: str
     pub json_ld: str
     pub markdown_href: str
@@ -33,9 +34,40 @@ pub fn brand_mark(size_class: str, id: str) -> str {
     out
 }
 
-pub fn render_head(info: HeadInfo, urls: AssetUrls) -> str {
-    let out: str = std.text.with_capacity(4096u64)
-    out.push("<!doctype html>\n<html lang=\"en\">\n<head>\n")
+pub fn js_strings_json(js: JsStrings) -> str {
+    let out: str = std.text.with_capacity(2048u64)
+    out.push("{\"copy\":\"${json_escape(js.copy)}\",\"copied\":\"${json_escape(js.copied)}\",\"copy_failed\":\"${json_escape(js.copy_failed)}\",\"copy_aria\":\"${json_escape(js.copy_aria)}\",\"copied_aria\":\"${json_escape(js.copied_aria)}\",\"searching\":\"${json_escape(js.searching)}\",\"result_singular\":\"${json_escape(js.result_singular)}\",\"result_plural\":\"${json_escape(js.result_plural)}\",\"no_match_search\":\"${json_escape(js.no_match_search)}\",\"search_unavailable\":\"${json_escape(js.search_unavailable)}\",\"chart_unavailable\":\"${json_escape(js.chart_unavailable)}\",\"chart_empty\":\"${json_escape(js.chart_empty)}\",\"download_zero\":\"${json_escape(js.download_zero)}\",\"download_singular\":\"${json_escape(js.download_singular)}\",\"download_plural\":\"${json_escape(js.download_plural)}\",\"cumulative\":\"${json_escape(js.cumulative)}\",\"chart_aria\":\"${json_escape(js.chart_aria)}\"}")
+    out
+}
+
+pub fn alternates_html(locales: Vec<LocaleDef>, kind: str, canonical: str) -> str {
+    let out: str = std.text.with_capacity(1800u64)
+    for i in 0..locales.len() {
+        let loc = locales[i]
+        let path: str = if kind == "home" {
+            locale_home_path(loc)
+        } else if kind == "docs" {
+            locale_docs_path(loc)
+        } else {
+            locale_doc_path(loc, canonical)
+        }
+        out.push("<link rel=\"alternate\" hreflang=\"${escape_html(loc.hreflang)}\" href=\"${escape_html(absolute(path))}\">\n")
+    }
+    let def_path: str = if kind == "home" {
+        locale_home_path(locales[0])
+    } else if kind == "docs" {
+        locale_docs_path(locales[0])
+    } else {
+        locale_doc_path(locales[0], canonical)
+    }
+    out.push("<link rel=\"alternate\" hreflang=\"x-default\" href=\"${escape_html(absolute(def_path))}\">\n")
+    out
+}
+
+pub fn render_head(info: HeadInfo, urls: AssetUrls, locale: LocaleDef) -> str {
+    let out: str = std.text.with_capacity(6144u64)
+    let dir_attr: str = if locale.dir == "rtl" { " dir=\"rtl\"" } else { "" }
+    out.push("<!doctype html>\n<html lang=\"${escape_html(locale.lang)}\"$dir_attr>\n<head>\n")
     out.push("<meta charset=\"utf-8\">\n")
     out.push("<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n")
     out.push("<title>${escape_html(info.title)}</title>\n")
@@ -45,6 +77,9 @@ pub fn render_head(info: HeadInfo, urls: AssetUrls) -> str {
     }
     if info.canonical.len() > 0u64 {
         out.push("<link rel=\"canonical\" href=\"${escape_html(info.canonical)}\">\n")
+    }
+    if info.alternates.len() > 0u64 {
+        out.push(info.alternates)
     }
     out.push("<meta name=\"theme-color\" content=\"oklch(0.135 0 0)\">\n")
     out.push("<meta name=\"color-scheme\" content=\"dark\">\n")
@@ -56,10 +91,11 @@ pub fn render_head(info: HeadInfo, urls: AssetUrls) -> str {
     out.push("<link rel=\"stylesheet\" href=\"${escape_html(urls.css)}\" integrity=\"${escape_html(urls.css_integrity)}\">\n")
     out.push("<link rel=\"alternate\" type=\"text/plain\" title=\"LLM documentation index\" href=\"/llms.txt\">\n")
     if info.markdown_href.len() > 0u64 {
-        out.push("<link rel=\"alternate\" type=\"text/markdown\" title=\"Markdown source\" href=\"${escape_html(info.markdown_href)}\">\n")
+        out.push("<link rel=\"alternate\" type=\"text/markdown\" title=\"${escape_html(locale.ui.markdown_source)}\" href=\"${escape_html(info.markdown_href)}\">\n")
     }
     out.push("<meta property=\"og:type\" content=\"${escape_html(info.og_type)}\">\n")
-    out.push("<meta property=\"og:site_name\" content=\"HookD documentation\">\n")
+    out.push("<meta property=\"og:site_name\" content=\"${escape_html(locale.ui.site_name)}\">\n")
+    out.push("<meta property=\"og:locale\" content=\"${escape_html(locale.og_locale)}\">\n")
     out.push("<meta property=\"og:title\" content=\"${escape_html(info.title)}\">\n")
     out.push("<meta property=\"og:description\" content=\"${escape_html(info.description)}\">\n")
     if info.canonical.len() > 0u64 {
@@ -67,7 +103,7 @@ pub fn render_head(info: HeadInfo, urls: AssetUrls) -> str {
         out.push("<meta property=\"og:image\" content=\"${escape_html(absolute(urls.og))}\">\n")
         out.push("<meta property=\"og:image:width\" content=\"1200\">\n")
         out.push("<meta property=\"og:image:height\" content=\"630\">\n")
-        out.push("<meta property=\"og:image:alt\" content=\"HookD — GitOps for bare metal in one under-5 MB binary\">\n")
+        out.push("<meta property=\"og:image:alt\" content=\"${escape_html(locale.ui.home_title)}\">\n")
         out.push("<meta name=\"twitter:card\" content=\"summary_large_image\">\n")
         out.push("<meta name=\"twitter:title\" content=\"${escape_html(info.title)}\">\n")
         out.push("<meta name=\"twitter:description\" content=\"${escape_html(info.description)}\">\n")
@@ -79,69 +115,118 @@ pub fn render_head(info: HeadInfo, urls: AssetUrls) -> str {
         out.push("</script>\n")
     }
     out.push("<script src=\"${escape_html(urls.js)}\" integrity=\"${escape_html(urls.js_integrity)}\" defer></script>\n")
-    out.push("</head>\n<body>\n")
+    out.push("</head>\n<body data-i18n=\"${escape_html(js_strings_json(locale.ui.js))}\">\n")
     out
 }
 
-pub fn render_header() -> str {
-    r###"<a class="sr-only focus:not-sr-only focus:fixed focus:top-2.5 focus:left-2.5 focus:z-[200] focus:rounded-lg focus:bg-blood focus:px-3.5 focus:py-2.5 focus:font-mono focus:text-[13px] focus:text-white focus:no-underline" href="#main">Skip to content</a>
-<header class="sticky top-0 z-60 h-16 border-b border-line bg-night/90 backdrop-blur-md print:hidden">
-  <div class="mx-auto flex h-full max-w-[1440px] items-center gap-7 px-6 max-md:gap-3.5 max-md:px-5">
-    <a class="inline-flex flex-none items-center gap-2.5 text-ink no-underline hover:text-ink" href="/" aria-label="HookD documentation home">
-      <svg class="h-7 w-7" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><defs><linearGradient id="hookd-brand-header" x1="6" y1="4" x2="58" y2="60" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="var(--color-blood-bright)"/><stop offset="1" stop-color="var(--color-blood)"/></linearGradient></defs><rect x="3" y="3" width="58" height="58" rx="12" fill="url(#hookd-brand-header)" stroke="var(--color-blood-ink)" stroke-opacity="0.38" stroke-width="1.4"/><path d="M15 21h19a10 10 0 0 1 10 10v13" fill="none" stroke="var(--color-ink)" stroke-width="6" stroke-linecap="square"/><path d="M35 37l9 10 9-10" fill="none" stroke="var(--color-ink)" stroke-width="6" stroke-linecap="square" stroke-linejoin="miter"/><circle cx="15" cy="21" r="5" fill="var(--color-ink)"/></svg>
-      <span class="font-display text-[24px] leading-none font-normal tracking-[0.025em] text-ink">HookD</span>
-      <span class="sr-only">documentation</span>
-    </a>
-    <nav class="ml-2 hidden items-center gap-6 font-mono text-[12.5px] md:flex" aria-label="Primary">
-      <a class="relative py-1.5 text-muted no-underline transition-colors after:absolute after:inset-x-0 after:bottom-px after:h-px after:origin-left after:scale-x-0 after:bg-blood-bright after:transition-transform after:duration-150 hover:text-ink hover:after:scale-x-100" href="/docs/">Docs</a>
-      <a class="relative py-1.5 text-muted no-underline transition-colors after:absolute after:inset-x-0 after:bottom-px after:h-px after:origin-left after:scale-x-0 after:bg-blood-bright after:transition-transform after:duration-150 hover:text-ink hover:after:scale-x-100" href="/docs/cli/">CLI</a>
-      <a class="relative py-1.5 text-muted no-underline transition-colors after:absolute after:inset-x-0 after:bottom-px after:h-px after:origin-left after:scale-x-0 after:bg-blood-bright after:transition-transform after:duration-150 hover:text-ink hover:after:scale-x-100" href="/docs/for-llms/">For LLMs</a>
-      <a class="relative py-1.5 text-muted no-underline transition-colors after:absolute after:inset-x-0 after:bottom-px after:h-px after:origin-left after:scale-x-0 after:bg-blood-bright after:transition-transform after:duration-150 hover:text-ink hover:after:scale-x-100" href="https://github.com/SansarWork/hookd" rel="noopener" aria-label="HookD repository on GitHub">GitHub <span class="text-blood-ink" aria-hidden="true">↗</span></a>
-    </nav>
-    <a class="ml-auto inline-flex min-h-[40px] items-center gap-2.5 rounded-lg border border-line-strong bg-panel px-3 font-mono text-[12.5px] whitespace-nowrap text-ink-soft no-underline transition-colors hover:border-blood-bright hover:bg-panel-2 hover:text-ink max-md:min-h-[38px] max-md:px-2.5" href="/search/" data-search-open aria-label="Search documentation" aria-keyshortcuts="Control+K Meta+K" title="Search documentation (Ctrl+K)">
-      <svg class="h-4 w-4 flex-none fill-none stroke-current stroke-[1.8] stroke-linecap-round" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg>
-      <span class="mr-5 max-md:hidden">Search docs</span>
-      <span class="kbd max-md:hidden" aria-hidden="true">Ctrl K</span>
-    </a>
-  </div>
-</header>
-"###
+pub fn render_language_switcher(locale: LocaleDef, links: Vec<LocaleLink>) -> str {
+    let out: str = std.text.with_capacity(5000u64)
+    out.push("<details class=\"lang group relative\">")
+    out.push("<summary class=\"inline-flex min-h-[40px] cursor-pointer list-none items-center gap-1.5 rounded-lg border border-line-strong bg-panel px-2.5 font-mono text-[12px] text-ink-soft transition-colors hover:border-blood-bright hover:text-ink max-md:min-h-[38px] max-md:px-2.5 [&::-webkit-details-marker]:hidden\" aria-label=\"${escape_html(locale.ui.language_aria)}: ${escape_html(locale.native_name)}\" title=\"${escape_html(locale.ui.language_aria)}\">")
+    out.push("<svg class=\"h-4 w-4 flex-none fill-none stroke-current stroke-[1.7] stroke-linecap-round\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><circle cx=\"12\" cy=\"12\" r=\"9\"/><path d=\"M3 12h18M12 3c2.5 2.5 3.8 5.6 3.8 9s-1.3 6.5-3.8 9c-2.5-2.5-3.8-5.6-3.8-9S9.5 5.5 12 3Z\"/></svg>")
+    out.push("<span class=\"hidden sm:inline\">${escape_html(locale.native_name)}</span><span class=\"uppercase sm:hidden\">${escape_html(locale.short_name)}</span>")
+    out.push("<svg class=\"h-3.5 w-3.5 flex-none transition-transform group-open:rotate-180\" viewBox=\"0 0 20 20\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" aria-hidden=\"true\" focusable=\"false\"><path d=\"m5 7.5 5 5 5-5\"/></svg>")
+    out.push("</summary>")
+    out.push("<nav class=\"lang-menu absolute top-[calc(100%+0.5rem)] right-0 z-70 w-[min(19rem,calc(100vw-2rem))] rounded-xl border border-line-strong bg-panel p-2 shadow-[0_24px_70px_oklch(0_0_0/0.45)]\" aria-label=\"${escape_html(locale.ui.language_menu_aria)}\"><ul class=\"m-0 grid max-h-[min(60vh,24rem)] list-none gap-0.5 overflow-y-auto p-0\">")
+    for i in 0..links.len() {
+        let l = links[i]
+        let active_class: str = if l.current {
+            "bg-panel-2 text-ink"
+        } else {
+            "text-muted hover:bg-white/5 hover:text-ink"
+        }
+        let current_attr: str = if l.current { " aria-current=\"true\"" } else { "" }
+        out.push("<li><a class=\"flex min-h-[42px] items-center justify-between gap-3 rounded-lg px-3 py-2 text-[14px] leading-snug no-underline transition-colors $active_class\" href=\"${escape_html(l.href)}\" hreflang=\"${escape_html(l.hreflang)}\" lang=\"${escape_html(l.lang)}\" dir=\"${escape_html(l.dir)}\" data-lang-link$current_attr><span>${escape_html(l.name)}</span>")
+        if l.current {
+            out.push("<span class=\"flex-none text-[12px] text-blood-ink\" aria-hidden=\"true\">✓</span>")
+        } else {
+            out.push("<span class=\"flex-none font-mono text-[10.5px] tracking-[0.08em] text-faint uppercase\" aria-hidden=\"true\">${escape_html(l.short_name)}</span>")
+        }
+        out.push("</a></li>")
+    }
+    out.push("</ul></nav></details>")
+    out
 }
 
-pub fn render_search_dialog() -> str {
-    r###"<dialog id="search-dialog" class="m-auto mt-[11vh] w-[min(720px,calc(100vw-28px))] max-h-[min(82vh,760px)] overflow-visible rounded-[18px] border-0 bg-transparent p-0 text-ink backdrop:bg-night/75 backdrop:backdrop-blur-sm" aria-labelledby="search-dialog-title">
-  <div class="flex max-h-[min(78vh,700px)] flex-col overflow-hidden rounded-[18px] border border-line-strong bg-panel shadow-[0_32px_90px_oklch(0_0_0/0.7),0_0_0_1px_oklch(0.58_0.242_23/0.1)]">
-    <h2 class="sr-only" id="search-dialog-title">Search documentation</h2>
-    <form class="flex items-center gap-2.5 border-b border-line bg-panel-2 px-4 py-3.5 pl-5 max-sm:pl-4" id="search-form" action="/search/" method="get" role="search">
-      <svg class="h-5 w-5 flex-none fill-none stroke-blood-ink stroke-[1.8] stroke-linecap-round" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg>
-      <label class="sr-only" for="search-input">Search documentation</label>
-      <input class="h-[42px] min-w-0 flex-1 border-0 bg-transparent p-0 text-[18px] text-ink outline-none placeholder:text-faint max-sm:text-base [&::-webkit-search-cancel-button]:hidden" id="search-input" name="q" type="search" placeholder="Search HookD docs…" autocomplete="off" autocapitalize="off" spellcheck="false" role="combobox" aria-expanded="false" aria-controls="search-results" aria-autocomplete="list" aria-keyshortcuts="Control+K">
-      <button class="min-h-9 rounded-lg border border-line-strong bg-transparent px-3 font-mono text-[11.5px] text-ink-soft hover:border-blood-bright hover:text-white max-sm:hidden" type="submit">Search</button>
-      <button class="p-1 hover:[&_.kbd]:border-blood hover:[&_.kbd]:text-ink" type="button" data-search-close aria-label="Close search"><span class="kbd">Esc</span></button>
-    </form>
-    <p class="m-0 px-5 pt-3 pb-2 font-mono text-[12px] leading-[1.55] text-muted" id="search-status" aria-live="polite">Type to search guides, references, and event filters.</p>
-    <ul class="m-0 overflow-y-auto overscroll-contain px-2 py-2 empty:hidden" id="search-results" role="listbox" aria-label="Search results"></ul>
-    <div class="flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-line bg-night-soft px-5 py-3 font-mono text-[11.5px] text-muted" id="search-hints">
-      <span class="inline-flex items-center gap-1 whitespace-nowrap"><span class="kbd">↑</span><span class="kbd">↓</span> navigate</span>
-      <span class="inline-flex items-center gap-1 whitespace-nowrap"><span class="kbd">Enter</span> open</span>
-      <span class="inline-flex items-center gap-1 whitespace-nowrap"><span class="kbd">Esc</span> close</span>
-      <a class="text-blood-ink underline underline-offset-2 hover:text-white max-sm:w-full" href="/search/">Open full search page</a>
-    </div>
-  </div>
-</dialog>
-"###
+pub fn render_header(locale: LocaleDef, switcher: Vec<LocaleLink>) -> str {
+    let out: str = std.text.with_capacity(8000u64)
+    out.push("<a class=\"sr-only focus:not-sr-only focus:fixed focus:top-2.5 focus:left-2.5 focus:z-[200] focus:rounded-lg focus:bg-blood focus:px-3.5 focus:py-2.5 focus:font-mono focus:text-[13px] focus:text-white focus:no-underline\" href=\"#main\">${escape_html(locale.ui.skip_to_content)}</a>\n")
+    out.push("<header class=\"sticky top-0 z-60 h-16 border-b border-line bg-night/90 backdrop-blur-md print:hidden\">\n  <div class=\"mx-auto flex h-full max-w-[1440px] items-center gap-7 px-6 max-md:gap-3.5 max-md:px-5\">\n")
+    out.push("    <a class=\"inline-flex flex-none items-center gap-2.5 text-ink no-underline hover:text-ink\" href=\"${escape_html(locale_home_path(locale))}\" aria-label=\"${escape_html(locale.ui.home_aria)}\">")
+    out.push(r###"<svg class="h-7 w-7" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><defs><linearGradient id="hookd-brand-header" x1="6" y1="4" x2="58" y2="60" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="var(--color-blood-bright)"/><stop offset="1" stop-color="var(--color-blood)"/></linearGradient></defs><rect x="3" y="3" width="58" height="58" rx="12" fill="url(#hookd-brand-header)" stroke="var(--color-blood-ink)" stroke-opacity="0.38" stroke-width="1.4"/><path d="M15 21h19a10 10 0 0 1 10 10v13" fill="none" stroke="var(--color-ink)" stroke-width="6" stroke-linecap="square"/><path d="M35 37l9 10 9-10" fill="none" stroke="var(--color-ink)" stroke-width="6" stroke-linecap="square" stroke-linejoin="miter"/><circle cx="15" cy="21" r="5" fill="var(--color-ink)"/></svg>"###)
+    out.push("<span class=\"font-display text-[24px] leading-none font-normal tracking-[0.025em] text-ink\">HookD</span><span class=\"sr-only\">${escape_html(locale.ui.docs_word)}</span></a>\n")
+    out.push("    <nav class=\"ms-2 hidden items-center gap-6 font-mono text-[12.5px] md:flex\" aria-label=\"${escape_html(locale.ui.nav_primary)}\">\n")
+    out.push("      <a class=\"relative py-1.5 text-muted no-underline transition-colors after:absolute after:inset-x-0 after:bottom-px after:h-px after:origin-left after:scale-x-0 after:bg-blood-bright after:transition-transform after:duration-150 hover:text-ink hover:after:scale-x-100\" href=\"${escape_html(locale_docs_path(locale))}\">${escape_html(locale.ui.nav_docs)}</a>\n")
+    out.push("      <a class=\"relative py-1.5 text-muted no-underline transition-colors after:absolute after:inset-x-0 after:bottom-px after:h-px after:origin-left after:scale-x-0 after:bg-blood-bright after:transition-transform after:duration-150 hover:text-ink hover:after:scale-x-100\" href=\"${escape_html(locale_doc_path(locale, "cli"))}\">${escape_html(locale.ui.nav_cli)}</a>\n")
+    out.push("      <a class=\"relative py-1.5 text-muted no-underline transition-colors after:absolute after:inset-x-0 after:bottom-px after:h-px after:origin-left after:scale-x-0 after:bg-blood-bright after:transition-transform after:duration-150 hover:text-ink hover:after:scale-x-100\" href=\"${escape_html(locale_doc_path(locale, "for-llms"))}\">${escape_html(locale.ui.nav_for_llms)}</a>\n")
+    out.push("      <a class=\"relative py-1.5 text-muted no-underline transition-colors after:absolute after:inset-x-0 after:bottom-px after:h-px after:origin-left after:scale-x-0 after:bg-blood-bright after:transition-transform after:duration-150 hover:text-ink hover:after:scale-x-100\" href=\"https://github.com/SansarWork/hookd\" rel=\"noopener\" aria-label=\"${escape_html(locale.ui.nav_github_aria)}\">GitHub <span class=\"text-blood-ink\" aria-hidden=\"true\">↗</span></a>\n")
+    out.push("    </nav>\n")
+    out.push("    <div class=\"ms-auto flex items-center gap-2\">\n")
+    out.push(render_language_switcher(locale, switcher))
+    out.push("\n      <a class=\"inline-flex min-h-[40px] items-center gap-2.5 rounded-lg border border-line-strong bg-panel px-3 font-mono text-[12.5px] whitespace-nowrap text-ink-soft no-underline transition-colors hover:border-blood-bright hover:bg-panel-2 hover:text-ink max-md:min-h-[38px] max-md:px-2.5\" href=\"${escape_html(locale_search_path(locale))}\" data-search-open aria-label=\"${escape_html(locale.ui.search_docs_aria)}\" aria-keyshortcuts=\"Control+K Meta+K\" title=\"${escape_html(locale.ui.search_docs_title)}\">\n")
+    out.push("      <svg class=\"h-4 w-4 flex-none fill-none stroke-current stroke-[1.8] stroke-linecap-round\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><circle cx=\"11\" cy=\"11\" r=\"6.5\"/><path d=\"m16 16 4.5 4.5\"/></svg>\n")
+    out.push("      <span class=\"me-5 max-md:hidden\">${escape_html(locale.ui.search_docs_label)}</span>\n")
+    out.push("      <span class=\"kbd max-md:hidden\" aria-hidden=\"true\">Ctrl K</span>\n    </a>\n    </div>\n  </div>\n</header>\n")
+    out
 }
 
-pub fn render_footer() -> str {
-    let out: str = std.text.with_capacity(3200u64)
+pub fn render_search_dialog(locale: LocaleDef) -> str {
+    let out: str = std.text.with_capacity(5000u64)
+    out.push("<dialog id=\"search-dialog\" class=\"m-auto mt-[11vh] w-[min(720px,calc(100vw-28px))] max-h-[min(82vh,760px)] overflow-visible rounded-[18px] border-0 bg-transparent p-0 text-ink backdrop:bg-night/75 backdrop:backdrop-blur-sm\" aria-labelledby=\"search-dialog-title\" data-search-api=\"${escape_html(locale_api_search_path(locale))}\" data-kind-default=\"${escape_html(locale.ui.search_kind_default)}\">\n")
+    out.push("  <div class=\"flex max-h-[min(78vh,700px)] flex-col overflow-hidden rounded-[18px] border border-line-strong bg-panel shadow-[0_32px_90px_oklch(0_0_0/0.7),0_0_0_1px_oklch(0.58_0.242_23/0.1)]\">\n")
+    out.push("    <h2 class=\"sr-only\" id=\"search-dialog-title\">${escape_html(locale.ui.search_title)}</h2>\n")
+    out.push("    <form class=\"flex items-center gap-2.5 border-b border-line bg-panel-2 px-4 py-3.5 pl-5 max-sm:pl-4\" id=\"search-form\" action=\"${escape_html(locale_search_path(locale))}\" method=\"get\" role=\"search\">\n")
+    out.push("      <svg class=\"h-5 w-5 flex-none fill-none stroke-blood-ink stroke-[1.8] stroke-linecap-round\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><circle cx=\"11\" cy=\"11\" r=\"6.5\"/><path d=\"m16 16 4.5 4.5\"/></svg>\n")
+    out.push("      <label class=\"sr-only\" for=\"search-input\">${escape_html(locale.ui.search_title)}</label>\n")
+    out.push("      <input class=\"h-[42px] min-w-0 flex-1 border-0 bg-transparent p-0 text-[18px] text-ink outline-none placeholder:text-faint max-sm:text-base [&::-webkit-search-cancel-button]:hidden\" id=\"search-input\" name=\"q\" type=\"search\" placeholder=\"${escape_html(locale.ui.search_placeholder)}\" autocomplete=\"off\" autocapitalize=\"off\" spellcheck=\"false\" role=\"combobox\" aria-expanded=\"false\" aria-controls=\"search-results\" aria-autocomplete=\"list\" aria-keyshortcuts=\"Control+K\">\n")
+    out.push("      <button class=\"min-h-9 rounded-lg border border-line-strong bg-transparent px-3 font-mono text-[11.5px] text-ink-soft hover:border-blood-bright hover:text-white max-sm:hidden\" type=\"submit\">${escape_html(locale.ui.search_button)}</button>\n")
+    out.push("      <button class=\"p-1 hover:[&_.kbd]:border-blood hover:[&_.kbd]:text-ink\" type=\"button\" data-search-close aria-label=\"${escape_html(locale.ui.search_close_aria)}\"><span class=\"kbd\">Esc</span></button>\n")
+    out.push("    </form>\n")
+    out.push("    <p class=\"m-0 px-5 pt-3 pb-2 font-mono text-[12px] leading-[1.55] text-muted\" id=\"search-status\" aria-live=\"polite\">${escape_html(locale.ui.search_status_default)}</p>\n")
+    out.push("    <ul class=\"m-0 overflow-y-auto overscroll-contain px-2 py-2 empty:hidden\" id=\"search-results\" role=\"listbox\" aria-label=\"${escape_html(locale.ui.search_results_aria)}\"></ul>\n")
+    out.push("    <div class=\"flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-line bg-night-soft px-5 py-3 font-mono text-[11.5px] text-muted\" id=\"search-hints\">\n")
+    out.push("      <span class=\"inline-flex items-center gap-1 whitespace-nowrap\"><span class=\"kbd\">↑</span><span class=\"kbd\">↓</span> ${escape_html(locale.ui.search_hint_navigate)}</span>\n")
+    out.push("      <span class=\"inline-flex items-center gap-1 whitespace-nowrap\"><span class=\"kbd\">Enter</span> ${escape_html(locale.ui.search_hint_open)}</span>\n")
+    out.push("      <span class=\"inline-flex items-center gap-1 whitespace-nowrap\"><span class=\"kbd\">Esc</span> ${escape_html(locale.ui.search_hint_close)}</span>\n")
+    out.push("      <a class=\"text-blood-ink underline underline-offset-2 hover:text-white max-sm:w-full\" href=\"${escape_html(locale_search_path(locale))}\">${escape_html(locale.ui.search_open_full)}</a>\n")
+    out.push("    </div>\n  </div>\n</dialog>\n")
+    out
+}
+
+pub fn render_footer(locale: LocaleDef) -> str {
+    let out: str = std.text.with_capacity(5000u64)
+    let desc: str = locale.ui.footer_desc
+        .replace("{{version}}", HOOKD_VERSION_TOKEN)
+        .replace("{{blood}}", "<a class=\"text-blood-ink underline underline-offset-2 hover:text-white\" href=\"https://blood-lang.org/\" rel=\"noopener\">Blood <span aria-hidden=\"true\">↗</span></a>")
+    let copyright: str = locale.ui.footer_copyright.replace("{{version}}", SITE_VERSION)
     out.push("<footer class=\"border-t border-line bg-night-soft print:hidden\"><div class=\"mx-auto grid max-w-[1200px] grid-cols-1 gap-10 px-6 pt-14 pb-8 md:px-8 lg:grid-cols-[1.35fr_1fr_1fr] lg:gap-16\"><div>")
-    out.push("<a class=\"inline-flex items-center gap-2.5 text-ink no-underline hover:text-ink\" href=\"/\" aria-label=\"HookD documentation home\">")
+    out.push("<a class=\"inline-flex items-center gap-2.5 text-ink no-underline hover:text-ink\" href=\"${escape_html(locale_home_path(locale))}\" aria-label=\"${escape_html(locale.ui.home_aria)}\">")
     out.push(brand_mark("h-[30px] w-[30px]", "hookd-brand-footer"))
-    out.push("<span class=\"font-display text-[22px] leading-none font-normal tracking-[0.025em] text-ink\">HookD</span><span class=\"-translate-y-px font-mono text-[15px] text-blood-bright max-sm:hidden\" aria-hidden=\"true\">/</span><span class=\"font-mono text-[10.5px] font-medium tracking-[0.1em] text-muted uppercase max-sm:hidden\">docs</span></a>")
-    out.push("<p class=\"mt-4 mb-0 max-w-[42ch] text-[14px] leading-[1.7] text-muted\">Reference documentation for HookD ${HOOKD_VERSION_TOKEN}. GitOps for bare metal in one under-5 MB binary. Made by Sansar.Work with <a class=\"text-blood-ink underline underline-offset-2 hover:text-white\" href=\"https://blood-lang.org/\" rel=\"noopener\">Blood <span aria-hidden=\"true\">↗</span></a>. Server-rendered, readable without JavaScript, and friendly to language models.</p></div>")
-    out.push("<div><h2 class=\"mt-1 mb-3 font-mono text-[11px] font-medium tracking-[0.12em] text-blood-ink uppercase\">Documentation</h2><ul class=\"m-0 grid list-none gap-2 p-0\"><li><a class=\"text-[14px] leading-snug text-ink-soft no-underline hover:text-ink hover:underline hover:decoration-blood-bright\" href=\"/docs/quickstart/\">Quick start</a></li><li><a class=\"text-[14px] leading-snug text-ink-soft no-underline hover:text-ink hover:underline hover:decoration-blood-bright\" href=\"/docs/concepts/\">How HookD works</a></li><li><a class=\"text-[14px] leading-snug text-ink-soft no-underline hover:text-ink hover:underline hover:decoration-blood-bright\" href=\"/docs/configuration/\">Configure HookD</a></li><li><a class=\"text-[14px] leading-snug text-ink-soft no-underline hover:text-ink hover:underline hover:decoration-blood-bright\" href=\"/docs/operations/\">Operations &amp; recovery</a></li><li><a class=\"text-[14px] leading-snug text-ink-soft no-underline hover:text-ink hover:underline hover:decoration-blood-bright\" href=\"/docs/\">All documentation</a></li></ul></div>")
-    out.push("<div><h2 class=\"mt-1 mb-3 font-mono text-[11px] font-medium tracking-[0.12em] text-blood-ink uppercase\">For machines</h2><ul class=\"m-0 grid list-none gap-2 p-0\"><li><a class=\"text-[14px] leading-snug text-ink-soft no-underline hover:text-ink hover:underline hover:decoration-blood-bright\" href=\"/llms.txt\">llms.txt</a></li><li><a class=\"text-[14px] leading-snug text-ink-soft no-underline hover:text-ink hover:underline hover:decoration-blood-bright\" href=\"/llms-full.txt\">llms-full.txt</a></li><li><a class=\"text-[14px] leading-snug text-ink-soft no-underline hover:text-ink hover:underline hover:decoration-blood-bright\" href=\"/docs/for-llms/\">Guide for LLMs</a></li><li><a class=\"text-[14px] leading-snug text-ink-soft no-underline hover:text-ink hover:underline hover:decoration-blood-bright\" href=\"/sitemap.xml\">sitemap.xml</a></li><li><a class=\"text-[14px] leading-snug text-ink-soft no-underline hover:text-ink hover:underline hover:decoration-blood-bright\" href=\"/docs/cli/\">CLI reference</a></li></ul></div></div>")
-    out.push("<div class=\"mx-auto flex max-w-[1200px] flex-wrap justify-between gap-x-4 gap-y-2 border-t border-line px-6 py-5 font-mono text-[11.5px] text-faint md:px-8\"><p class=\"m-0\">© 2026 HookD documentation · v${SITE_VERSION}</p><p class=\"m-0 flex flex-wrap items-center gap-x-3 gap-y-1\"><a class=\"text-muted no-underline hover:text-blood-ink hover:underline\" href=\"https://github.com/SansarWork/hookd\" rel=\"noopener\">HookD repository <span aria-hidden=\"true\">↗</span></a><span aria-hidden=\"true\">·</span><a class=\"text-muted no-underline hover:text-blood-ink hover:underline\" href=\"https://github.com/SansarWork/hookd.sansar.work\" rel=\"noopener\">website repository <span aria-hidden=\"true\">↗</span></a></p></div></footer>\n")
+    out.push("<span class=\"font-display text-[22px] leading-none font-normal tracking-[0.025em] text-ink\">HookD</span><span class=\"-translate-y-px font-mono text-[15px] text-blood-bright max-sm:hidden\" aria-hidden=\"true\">/</span><span class=\"font-mono text-[10.5px] font-medium tracking-[0.1em] text-muted uppercase max-sm:hidden\">${escape_html(locale.ui.docs_word)}</span></a>")
+    out.push("<p class=\"mt-4 mb-0 max-w-[42ch] text-[14px] leading-[1.7] text-muted\">$desc</p></div>")
+    out.push("<div><h2 class=\"mt-1 mb-3 font-mono text-[11px] font-medium tracking-[0.12em] text-blood-ink uppercase\">${escape_html(locale.ui.footer_docs_heading)}</h2><ul class=\"m-0 grid list-none gap-2 p-0\">")
+    let doc_links: Vec<(str, str)> = [
+        ("quickstart", locale.ui.footer_quickstart.clone()),
+        ("concepts", locale.ui.footer_concepts.clone()),
+        ("configuration", locale.ui.footer_configuration.clone()),
+        ("operations", locale.ui.footer_operations.clone()),
+        ("", locale.ui.footer_all_docs.clone()),
+    ]
+    for pair in doc_links {
+        let canonical: str = pair.0
+        let label: str = pair.1
+        let href: str = if canonical.is_empty() { locale_docs_path(locale) } else { locale_doc_path(locale, canonical) }
+        out.push("<li><a class=\"text-[14px] leading-snug text-ink-soft no-underline hover:text-ink hover:underline hover:decoration-blood-bright\" href=\"${escape_html(href)}\">${escape_html(label)}</a></li>")
+    }
+    out.push("</ul></div>")
+    out.push("<div><h2 class=\"mt-1 mb-3 font-mono text-[11px] font-medium tracking-[0.12em] text-blood-ink uppercase\">${escape_html(locale.ui.footer_machines_heading)}</h2><ul class=\"m-0 grid list-none gap-2 p-0\">")
+    out.push("<li><a class=\"text-[14px] leading-snug text-ink-soft no-underline hover:text-ink hover:underline hover:decoration-blood-bright\" href=\"/llms.txt\">llms.txt</a></li>")
+    out.push("<li><a class=\"text-[14px] leading-snug text-ink-soft no-underline hover:text-ink hover:underline hover:decoration-blood-bright\" href=\"/llms-full.txt\">llms-full.txt</a></li>")
+    out.push("<li><a class=\"text-[14px] leading-snug text-ink-soft no-underline hover:text-ink hover:underline hover:decoration-blood-bright\" href=\"${escape_html(locale_doc_path(locale, "for-llms"))}\">${escape_html(locale.ui.footer_for_llms)}</a></li>")
+    out.push("<li><a class=\"text-[14px] leading-snug text-ink-soft no-underline hover:text-ink hover:underline hover:decoration-blood-bright\" href=\"/sitemap.xml\">sitemap.xml</a></li>")
+    out.push("<li><a class=\"text-[14px] leading-snug text-ink-soft no-underline hover:text-ink hover:underline hover:decoration-blood-bright\" href=\"${escape_html(locale_doc_path(locale, "cli"))}\">${escape_html(locale.ui.footer_cli)}</a></li>")
+    out.push("</ul></div></div>")
+    out.push("<div class=\"mx-auto flex max-w-[1200px] flex-wrap justify-between gap-x-4 gap-y-2 border-t border-line px-6 py-5 font-mono text-[11.5px] text-faint md:px-8\"><p class=\"m-0\">$copyright</p><p class=\"m-0 flex flex-wrap items-center gap-x-3 gap-y-1\"><a class=\"text-muted no-underline hover:text-blood-ink hover:underline\" href=\"https://github.com/SansarWork/hookd\" rel=\"noopener\">${escape_html(locale.ui.footer_repo)} <span aria-hidden=\"true\">↗</span></a><span aria-hidden=\"true\">·</span><a class=\"text-muted no-underline hover:text-blood-ink hover:underline\" href=\"https://github.com/SansarWork/hookd.sansar.work\" rel=\"noopener\">${escape_html(locale.ui.footer_website)} <span aria-hidden=\"true\">↗</span></a></p></div></footer>\n")
     out
 }
 
@@ -167,9 +252,9 @@ pub fn page_title_for(slug: str, specs: Vec<PageSpec>) -> str {
     }
 }
 
-pub fn render_sidebar_nav(current: str, specs: Vec<PageSpec>, groups: Vec<NavGroup>) -> str {
-    let out: str = std.text.with_capacity(5600u64)
-    out.push("<nav class=\"flex flex-col gap-6\" aria-label=\"Documentation\">")
+pub fn render_sidebar_nav(locale: LocaleDef, current: str, specs: Vec<PageSpec>, groups: Vec<NavGroup>) -> str {
+    let out: str = std.text.with_capacity(6000u64)
+    out.push("<nav class=\"flex flex-col gap-6\" aria-label=\"${escape_html(locale.ui.sidebar_documentation_aria)}\">")
     for gi in 0..groups.len() {
         let group = groups[gi]
         let num: u64 = gi + 1u64
@@ -177,10 +262,11 @@ pub fn render_sidebar_nav(current: str, specs: Vec<PageSpec>, groups: Vec<NavGro
         for si in 0..group.slugs.len() {
             let slug: str = group.slugs[si]
             let title: str = page_title_for(slug, specs)
+            let href: str = locale_doc_path(locale, slug)
             if slug == current {
-                out.push("<li><a class=\"-ml-3 block rounded-r-lg border-l-2 border-blood-bright bg-linear-to-r from-blood/17 to-blood/2 px-3 py-2 text-[14px] leading-snug font-semibold text-ink no-underline\" aria-current=\"page\" href=\"/docs/${escape_html(slug)}/\">${escape_html(title)}</a></li>")
+                out.push("<li><a class=\"-ms-3 block rounded-e-lg border-s-2 border-blood-bright bg-linear-to-r from-blood/17 to-blood/2 px-3 py-2 text-[14px] leading-snug font-semibold text-ink no-underline\" aria-current=\"page\" href=\"${escape_html(href)}\">${escape_html(title)}</a></li>")
             } else {
-                out.push("<li><a class=\"-ml-3 block rounded-r-lg border-l-2 border-transparent px-3 py-2 text-[14px] leading-snug text-muted no-underline transition-colors hover:bg-white/5 hover:text-ink\" href=\"/docs/${escape_html(slug)}/\">${escape_html(title)}</a></li>")
+                out.push("<li><a class=\"-ms-3 block rounded-e-lg border-s-2 border-transparent px-3 py-2 text-[14px] leading-snug text-muted no-underline transition-colors hover:bg-white/5 hover:text-ink\" href=\"${escape_html(href)}\">${escape_html(title)}</a></li>")
             }
         }
         out.push("</ul></div>")
@@ -189,58 +275,75 @@ pub fn render_sidebar_nav(current: str, specs: Vec<PageSpec>, groups: Vec<NavGro
     out
 }
 
-pub fn render_mobile_nav(current: str, specs: Vec<PageSpec>, groups: Vec<NavGroup>) -> str {
+pub fn render_mobile_nav(locale: LocaleDef, current: str, specs: Vec<PageSpec>, groups: Vec<NavGroup>) -> str {
     let current_title: str = page_title_for(current, specs)
-    let out: str = std.text.with_capacity(5600u64)
-    out.push("<details class=\"mobile-nav group mx-auto mt-4 mb-2 max-w-[820px] rounded-xl border border-line bg-panel lg:hidden\"><summary class=\"flex min-h-[48px] cursor-pointer list-none items-center justify-between gap-3 px-4 py-2.5 [&::-webkit-details-marker]:hidden\"><span class=\"flex-none font-mono text-[11px] tracking-[0.1em] text-blood-ink uppercase\">Docs menu</span><span class=\"flex-1 truncate text-right text-[13.5px] text-ink-soft\">${escape_html(current_title)}</span><span class=\"flex-none font-mono text-base leading-none text-blood-ink after:content-['+'] group-open:after:content-['−']\" aria-hidden=\"true\"></span></summary><div class=\"max-h-[68vh] overflow-y-auto border-t border-line px-5 pt-3 pb-6\">")
-    out.push(render_sidebar_nav(current, specs, groups))
+    let out: str = std.text.with_capacity(6000u64)
+    out.push("<details class=\"mobile-nav group mx-auto mt-4 mb-2 max-w-[820px] rounded-xl border border-line bg-panel lg:hidden\"><summary class=\"flex min-h-[48px] cursor-pointer list-none items-center justify-between gap-3 px-4 py-2.5 [&::-webkit-details-marker]:hidden\"><span class=\"flex-none font-mono text-[11px] tracking-[0.1em] text-blood-ink uppercase\">${escape_html(locale.ui.mobile_docs_menu)}</span><span class=\"flex-1 truncate text-right text-[13.5px] text-ink-soft\">${escape_html(current_title)}</span><span class=\"flex-none font-mono text-base leading-none text-blood-ink after:content-['+'] group-open:after:content-['−']\" aria-hidden=\"true\"></span></summary><div class=\"max-h-[68vh] overflow-y-auto border-t border-line px-5 pt-3 pb-6\">")
+    out.push(render_sidebar_nav(locale, current, specs, groups))
     out.push("</div></details>\n")
     out
 }
 
-pub fn render_toc(headings: Vec<Heading>, slug: str) -> str {
+pub fn render_toc(locale: LocaleDef, headings: Vec<Heading>, slug: str) -> str {
     if headings.is_empty() {
         return ""
     }
-    let out: str = std.text.with_capacity(2800u64)
-    out.push("<aside class=\"hidden xl:block\" aria-label=\"On this page\"><div class=\"sticky top-[82px] max-h-[calc(100vh-7rem)] overflow-y-auto px-6 pt-10 pb-8 pl-2 [scrollbar-color:var(--color-line-strong)_transparent] [scrollbar-width:thin]\"><p class=\"eyebrow mb-3 text-ink-soft\">On this page</p><nav aria-label=\"Table of contents\"><ol class=\"m-0 list-none border-l border-line p-0\">")
+    let out: str = std.text.with_capacity(3200u64)
+    out.push("<aside class=\"hidden xl:block\" aria-label=\"${escape_html(locale.ui.toc_on_this_page)}\"><div class=\"sticky top-[82px] max-h-[calc(100vh-7rem)] overflow-y-auto px-6 pt-10 pb-8 pl-2 [scrollbar-color:var(--color-line-strong)_transparent] [scrollbar-width:thin]\"><p class=\"eyebrow mb-3 text-ink-soft\">${escape_html(locale.ui.toc_on_this_page)}</p><nav aria-label=\"${escape_html(locale.ui.toc_nav_aria)}\"><ol class=\"m-0 list-none border-s border-line p-0\">")
     for h in headings {
-        out.push("<li class=\"m-0\"><a class=\"-ml-px block border-l-2 border-transparent py-2 pl-4 text-[13px] leading-[1.5] text-muted no-underline transition-colors hover:border-blood-bright hover:text-ink\" href=\"#${escape_html(h.id)}\">${escape_html(h.text)}</a></li>")
+        out.push("<li class=\"m-0\"><a class=\"-ms-px block border-s-2 border-transparent py-2 ps-4 text-[13px] leading-[1.5] text-muted no-underline transition-colors hover:border-blood-bright hover:text-ink\" href=\"#${escape_html(h.id)}\">${escape_html(h.text)}</a></li>")
     }
-    out.push("</ol></nav><div class=\"mt-6 flex flex-wrap gap-x-4 gap-y-2 border-t border-line pt-4 font-mono text-[11.5px]\"><a class=\"text-muted underline underline-offset-2 hover:text-blood-ink\" href=\"/docs/${escape_html(slug)}.md\">Markdown source</a><a class=\"text-muted underline underline-offset-2 hover:text-blood-ink\" href=\"/docs/for-llms/\">For LLMs</a></div></div></aside>")
+    let md_href: str = locale_doc_md_path(locale, slug)
+    out.push("</ol></nav><div class=\"mt-6 flex flex-wrap gap-x-4 gap-y-2 border-t border-line pt-4 font-mono text-[11.5px]\"><a class=\"text-muted underline underline-offset-2 hover:text-blood-ink\" href=\"${escape_html(md_href)}\">${escape_html(locale.ui.markdown_source)}</a><a class=\"text-muted underline underline-offset-2 hover:text-blood-ink\" href=\"${escape_html(locale_doc_path(locale, "for-llms"))}\">${escape_html(locale.ui.nav_for_llms)}</a></div></div></aside>")
     out
 }
 
-pub fn doc_json_ld(spec: PageSpec, canonical: str) -> str {
+pub fn doc_json_ld(locale: LocaleDef, spec: PageSpec, canonical: str) -> str {
     let t: str = json_escape(spec.title)
     let d: str = json_escape(spec.description)
-    "{\"@context\":\"https://schema.org\",\"@graph\":[{\"@type\":\"TechArticle\",\"headline\":\"$t\",\"description\":\"$d\",\"url\":\"$canonical\",\"mainEntityOfPage\":{\"@type\":\"WebPage\",\"@id\":\"$canonical\"},\"datePublished\":\"$DOCS_DATE\",\"dateModified\":\"$DOCS_DATE\",\"inLanguage\":\"en\",\"proficiencyLevel\":\"Beginner\",\"dependencies\":\"hookd $HOOKD_VERSION_TOKEN\",\"isPartOf\":{\"@type\":\"WebSite\",\"name\":\"HookD documentation\",\"url\":\"$ORIGIN_TOKEN/\"},\"author\":{\"@type\":\"Organization\",\"name\":\"HookD documentation\"}},{\"@type\":\"BreadcrumbList\",\"itemListElement\":[{\"@type\":\"ListItem\",\"position\":1,\"name\":\"Home\",\"item\":\"$ORIGIN_TOKEN/\"},{\"@type\":\"ListItem\",\"position\":2,\"name\":\"Documentation\",\"item\":\"$ORIGIN_TOKEN/docs/\"},{\"@type\":\"ListItem\",\"position\":3,\"name\":\"$t\",\"item\":\"$canonical\"}]}]}"
+    let home: str = "${ORIGIN_TOKEN}${locale_home_path(locale)}"
+    let docs: str = "${ORIGIN_TOKEN}${locale_docs_path(locale)}"
+    let home_name: str = json_escape(locale.ui.breadcrumb_home)
+    let docs_name: str = json_escape(locale.ui.breadcrumb_docs)
+    let site_name: str = json_escape(locale.ui.site_name)
+    let lang: str = json_escape(locale.lang)
+    let level: str = json_escape(locale.ui.jsonld_beginner)
+    "{\"@context\":\"https://schema.org\",\"@graph\":[{\"@type\":\"TechArticle\",\"headline\":\"$t\",\"description\":\"$d\",\"url\":\"$canonical\",\"mainEntityOfPage\":{\"@type\":\"WebPage\",\"@id\":\"$canonical\"},\"datePublished\":\"$DOCS_DATE\",\"dateModified\":\"$DOCS_DATE\",\"inLanguage\":\"$lang\",\"proficiencyLevel\":\"$level\",\"dependencies\":\"hookd $HOOKD_VERSION_TOKEN\",\"isPartOf\":{\"@type\":\"WebSite\",\"name\":\"$site_name\",\"url\":\"$home\"},\"author\":{\"@type\":\"Organization\",\"name\":\"$site_name\"}},{\"@type\":\"BreadcrumbList\",\"itemListElement\":[{\"@type\":\"ListItem\",\"position\":1,\"name\":\"$home_name\",\"item\":\"$home\"},{\"@type\":\"ListItem\",\"position\":2,\"name\":\"$docs_name\",\"item\":\"$docs\"},{\"@type\":\"ListItem\",\"position\":3,\"name\":\"$t\",\"item\":\"$canonical\"}]}]}"
 }
 
-pub fn docs_index_json_ld() -> str {
-    let canonical: str = absolute("/docs/")
-    "{\"@context\":\"https://schema.org\",\"@graph\":[{\"@type\":\"CollectionPage\",\"name\":\"HookD documentation\",\"description\":\"Reference documentation, guides, and runnable examples for HookD: event-driven GitOps for bare metal in one under-5 MB binary.\",\"url\":\"$canonical\",\"inLanguage\":\"en\",\"isPartOf\":{\"@type\":\"WebSite\",\"name\":\"HookD documentation\",\"url\":\"$ORIGIN_TOKEN/\"}},{\"@type\":\"BreadcrumbList\",\"itemListElement\":[{\"@type\":\"ListItem\",\"position\":1,\"name\":\"Home\",\"item\":\"$ORIGIN_TOKEN/\"},{\"@type\":\"ListItem\",\"position\":2,\"name\":\"Documentation\",\"item\":\"$canonical\"}]}]}"
+pub fn docs_index_json_ld(locale: LocaleDef) -> str {
+    let canonical: str = absolute(locale_docs_path(locale))
+    let home: str = "${ORIGIN_TOKEN}${locale_home_path(locale)}"
+    let site_name: str = json_escape(locale.ui.site_name)
+    let desc: str = json_escape(locale.ui.docs_index_description)
+    let lang: str = json_escape(locale.lang)
+    let home_name: str = json_escape(locale.ui.breadcrumb_home)
+    let docs_name: str = json_escape(locale.ui.breadcrumb_docs)
+    "{\"@context\":\"https://schema.org\",\"@graph\":[{\"@type\":\"CollectionPage\",\"name\":\"$site_name\",\"description\":\"$desc\",\"url\":\"$canonical\",\"inLanguage\":\"$lang\",\"isPartOf\":{\"@type\":\"WebSite\",\"name\":\"$site_name\",\"url\":\"$home\"}},{\"@type\":\"BreadcrumbList\",\"itemListElement\":[{\"@type\":\"ListItem\",\"position\":1,\"name\":\"$home_name\",\"item\":\"$home\"},{\"@type\":\"ListItem\",\"position\":2,\"name\":\"$docs_name\",\"item\":\"$canonical\"}]}]}"
 }
 
-pub fn render_pager(prev_slug: str, prev_title: str, next_slug: str, next_title: str) -> str {
+pub fn render_pager(locale: LocaleDef, prev_slug: str, prev_title: str, next_slug: str, next_title: str) -> str {
     if prev_slug.is_empty() && next_slug.is_empty() {
         return ""
     }
-    let out: str = std.text.with_capacity(1400u64)
-    out.push("<nav class=\"mt-12 grid grid-cols-1 gap-4 border-t border-line pt-7 sm:grid-cols-2\" aria-label=\"Previous and next pages\">")
+    let out: str = std.text.with_capacity(1600u64)
+    out.push("<nav class=\"mt-12 grid grid-cols-1 gap-4 border-t border-line pt-7 sm:grid-cols-2\" aria-label=\"${escape_html(locale.ui.pager_aria)}\">")
     if prev_slug.len() > 0u64 {
-        out.push("<a class=\"flex flex-col gap-1.5 rounded-xl border border-line bg-panel px-5 py-4 text-inherit no-underline transition-colors hover:border-blood-bright hover:bg-panel-2 hover:text-inherit\" href=\"/docs/${escape_html(prev_slug)}/\"><span class=\"font-mono text-[11px] tracking-[0.1em] text-blood-ink uppercase\">← Previous</span><span class=\"text-[15.5px] leading-snug font-semibold text-ink\">${escape_html(prev_title)}</span></a>")
+        out.push("<a class=\"flex flex-col gap-1.5 rounded-xl border border-line bg-panel px-5 py-4 text-inherit no-underline transition-colors hover:border-blood-bright hover:bg-panel-2 hover:text-inherit\" href=\"${escape_html(locale_doc_path(locale, prev_slug))}\"><span class=\"font-mono text-[11px] tracking-[0.1em] text-blood-ink uppercase\">${escape_html(locale.ui.pager_prev)}</span><span class=\"text-[15.5px] leading-snug font-semibold text-ink\">${escape_html(prev_title)}</span></a>")
     } else {
         out.push("<span></span>")
     }
     if next_slug.len() > 0u64 {
-        out.push("<a class=\"flex flex-col gap-1.5 rounded-xl border border-line bg-panel px-5 py-4 text-right text-inherit no-underline transition-colors hover:border-blood-bright hover:bg-panel-2 hover:text-inherit sm:col-start-2\" href=\"/docs/${escape_html(next_slug)}/\"><span class=\"font-mono text-[11px] tracking-[0.1em] text-blood-ink uppercase\">Next →</span><span class=\"text-[15.5px] leading-snug font-semibold text-ink\">${escape_html(next_title)}</span></a>")
+        out.push("<a class=\"flex flex-col gap-1.5 rounded-xl border border-line bg-panel px-5 py-4 text-right text-inherit no-underline transition-colors hover:border-blood-bright hover:bg-panel-2 hover:text-inherit sm:col-start-2\" href=\"${escape_html(locale_doc_path(locale, next_slug))}\"><span class=\"font-mono text-[11px] tracking-[0.1em] text-blood-ink uppercase\">${escape_html(locale.ui.pager_next)}</span><span class=\"text-[15.5px] leading-snug font-semibold text-ink\">${escape_html(next_title)}</span></a>")
     }
     out.push("</nav>\n")
     out
 }
 
 pub fn render_doc_page(
+    locale: LocaleDef,
+    locales: Vec<LocaleDef>,
+    switcher: Vec<LocaleLink>,
     spec: PageSpec,
     body_html: str,
     headings: Vec<Heading>,
@@ -253,39 +356,46 @@ pub fn render_doc_page(
     groups: Vec<NavGroup>,
     urls: AssetUrls,
 ) -> str {
-    let canonical: str = absolute("/docs/${spec.slug}/")
-    let ld: str = doc_json_ld(spec, canonical)
+    let canonical: str = absolute(locale_doc_path(locale, spec.slug))
+    let ld: str = doc_json_ld(locale, spec, canonical)
+    let title: str = locale.ui.page_title_pattern.replace("{{title}}", spec.title.clone())
     let info: HeadInfo = HeadInfo {
-        title: "${spec.title} — HookD documentation",
+        title,
         description: spec.description.clone(),
         canonical: canonical.clone(),
+        alternates: alternates_html(locales, "page", spec.slug),
         og_type: "article",
         json_ld: ld,
-        markdown_href: "/docs/${spec.slug}.md",
+        markdown_href: locale_doc_md_path(locale, spec.slug),
         robots: "index, follow, max-image-preview:large, max-snippet:-1",
     }
-    let out: str = std.text.with_capacity(28000u64)
-    out.push(render_head(info, urls))
-    out.push(render_header())
-    out.push(render_search_dialog())
+    let md_href: str = locale_doc_md_path(locale, spec.slug)
+    let read_time: str = locale.ui.read_time.replace("{{minutes}}", std.text.show(minutes))
+    let llms: str = locale.ui.markdown_available
+        .replace("{{markdown}}", "<a class=\"text-ink-soft underline underline-offset-2 hover:text-blood-ink\" href=\"${escape_html(md_href)}\">${escape_html(locale.ui.markdown_source)}</a>")
+        .replace("{{llms_full}}", "<a class=\"text-ink-soft underline underline-offset-2 hover:text-blood-ink\" href=\"/llms-full.txt\">llms-full.txt</a>")
+    let out: str = std.text.with_capacity(48000u64)
+    out.push(render_head(info, urls, locale))
+    out.push(render_header(locale, switcher))
+    out.push(render_search_dialog(locale))
     out.push("<div class=\"mx-auto grid min-h-[calc(100vh-4rem)] max-w-[1440px] grid-cols-1 lg:grid-cols-[260px_minmax(0,1fr)] xl:grid-cols-[260px_minmax(0,1fr)_240px]\">")
     out.push("<aside class=\"hidden border-r border-line lg:block print:hidden\"><div class=\"sticky top-16 max-h-[calc(100vh-4rem)] overflow-y-auto px-5 pt-8 pb-8 pl-7 [scrollbar-color:var(--color-line-strong)_transparent] [scrollbar-width:thin]\">")
-    out.push(render_sidebar_nav(spec.slug, specs, groups))
+    out.push(render_sidebar_nav(locale, spec.slug, specs, groups))
     out.push("<div class=\"mt-7 flex flex-wrap items-center gap-x-2 gap-y-1.5 border-t border-line pt-4 font-mono text-[11.5px] text-muted\"><a class=\"text-muted underline underline-offset-2 hover:text-blood-ink\" href=\"/llms.txt\">llms.txt</a><span aria-hidden=\"true\">·</span><a class=\"text-muted underline underline-offset-2 hover:text-blood-ink\" href=\"/llms-full.txt\">llms-full.txt</a></div></div></aside>")
     out.push("<div class=\"min-w-0\">")
-    out.push(render_mobile_nav(spec.slug, specs, groups))
+    out.push(render_mobile_nav(locale, spec.slug, specs, groups))
     out.push("<main id=\"main\" class=\"mx-auto w-full max-w-[900px] px-11 pt-10 pb-20 max-lg:max-w-[840px] max-lg:px-7 max-lg:pt-6 max-lg:pb-16 max-md:px-5\" tabindex=\"-1\">")
-    out.push("<nav class=\"mb-7\" aria-label=\"Breadcrumb\"><ol class=\"m-0 flex flex-wrap items-center p-0 font-mono text-[11.5px] tracking-[0.03em] text-muted\"><li><a class=\"text-muted underline-offset-2 hover:text-ink hover:underline\" href=\"/\">Home</a></li><li class=\"mx-2.5 text-line-strong\" aria-hidden=\"true\">/</li><li><a class=\"text-muted underline-offset-2 hover:text-ink hover:underline\" href=\"/docs/\">Docs</a></li><li class=\"mx-2.5 text-line-strong\" aria-hidden=\"true\">/</li><li aria-current=\"page\" class=\"text-ink-soft\">${escape_html(spec.title)}</li></ol></nav>")
-    out.push("<article><header><p class=\"eyebrow\">${escape_html(spec.kicker)}</p><h1 class=\"mb-5 font-display text-[clamp(44px,5.6vw,70px)] leading-[0.94] font-normal tracking-[0.004em] text-ink uppercase text-balance\">${preserve_brand_case(escape_html(spec.title))}</h1><p class=\"mb-6 max-w-[66ch] text-[clamp(18px,1.5vw,20.5px)] leading-[1.6] text-ink-soft\">${escape_html(spec.description)}</p><div class=\"mb-10 flex flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-line pb-6 font-mono text-[11.5px] text-muted\"><span>HookD ${HOOKD_VERSION_TOKEN}</span><span aria-hidden=\"true\">·</span><span>${minutes} min read</span><span aria-hidden=\"true\">·</span><a class=\"text-blood-ink underline underline-offset-2 hover:text-white\" href=\"/docs/${escape_html(spec.slug)}.md\">Markdown source</a></div></header>")
+    out.push("<nav class=\"mb-7\" aria-label=\"${escape_html(locale.ui.breadcrumb_aria)}\"><ol class=\"m-0 flex flex-wrap items-center p-0 font-mono text-[11.5px] tracking-[0.03em] text-muted\"><li><a class=\"text-muted underline-offset-2 hover:text-ink hover:underline\" href=\"${escape_html(locale_home_path(locale))}\">${escape_html(locale.ui.breadcrumb_home)}</a></li><li class=\"mx-2.5 text-line-strong\" aria-hidden=\"true\">/</li><li><a class=\"text-muted underline-offset-2 hover:text-ink hover:underline\" href=\"${escape_html(locale_docs_path(locale))}\">${escape_html(locale.ui.breadcrumb_docs)}</a></li><li class=\"mx-2.5 text-line-strong\" aria-hidden=\"true\">/</li><li aria-current=\"page\" class=\"text-ink-soft\">${escape_html(spec.title)}</li></ol></nav>")
+    out.push("<article><header><p class=\"eyebrow\">${escape_html(spec.kicker)}</p><h1 class=\"mb-5 font-display text-[clamp(44px,5.6vw,70px)] leading-[0.94] font-normal tracking-[0.004em] text-ink uppercase text-balance\">${preserve_brand_case(escape_html(spec.title))}</h1><p class=\"mb-6 max-w-[66ch] text-[clamp(18px,1.5vw,20.5px)] leading-[1.6] text-ink-soft\">${escape_html(spec.description)}</p><div class=\"mb-10 flex flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-line pb-6 font-mono text-[11.5px] text-muted\"><span>HookD ${HOOKD_VERSION_TOKEN}</span><span aria-hidden=\"true\">·</span><span>${escape_html(read_time)}</span><span aria-hidden=\"true\">·</span><a class=\"text-blood-ink underline underline-offset-2 hover:text-white\" href=\"${escape_html(md_href)}\">${escape_html(locale.ui.markdown_source)}</a></div></header>")
     out.push("<div class=\"prose\">")
     out.push(body_html)
     out.push("</div></article>")
-    out.push(render_pager(prev_slug, prev_title, next_slug, next_title))
-    out.push("<div class=\"mt-7 text-[13.5px] leading-[1.65] text-muted print:hidden\"><p class=\"m-0\">This page is also available as <a class=\"text-ink-soft underline underline-offset-2 hover:text-blood-ink\" href=\"/docs/${escape_html(spec.slug)}.md\">Markdown</a>. The complete documentation is in <a class=\"text-ink-soft underline underline-offset-2 hover:text-blood-ink\" href=\"/llms-full.txt\">llms-full.txt</a>.</p></div>")
+    out.push(render_pager(locale, prev_slug, prev_title, next_slug, next_title))
+    out.push("<div class=\"mt-7 text-[13.5px] leading-[1.65] text-muted print:hidden\"><p class=\"m-0\">$llms</p></div>")
     out.push("</main></div>")
-    out.push(render_toc(headings, spec.slug))
+    out.push(render_toc(locale, headings, spec.slug))
     out.push("</div>\n")
-    out.push(render_footer())
+    out.push(render_footer(locale))
     out.push("</body>\n</html>\n")
     out
 }
@@ -301,6 +411,7 @@ fn find_built(slug: str, pages: Vec<BuiltPage>) -> Option<BuiltPage> {
                 body_html: "",
                 markdown: "",
                 headings: [],
+                anchor_ids: [],
                 read_minutes: p.read_minutes,
                 words: p.words,
                 prev_slug: "",
@@ -315,38 +426,49 @@ fn find_built(slug: str, pages: Vec<BuiltPage>) -> Option<BuiltPage> {
     .None
 }
 
-fn doc_card(slug: str, title: str, description: str, kicker: str, mins: str) -> str {
-    let out: str = std.text.with_capacity(1200u64)
-    out.push("<a class=\"flex min-h-[210px] flex-col gap-3 rounded-2xl border border-line bg-panel p-6 text-inherit no-underline transition-colors hover:border-blood-bright hover:bg-panel-2 hover:text-inherit max-sm:min-h-0\" href=\"/docs/${escape_html(slug)}/\">")
+fn doc_card(locale: LocaleDef, slug: str, title: str, description: str, kicker: str, mins: str) -> str {
+    let out: str = std.text.with_capacity(1400u64)
+    let href: str = locale_doc_path(locale, slug)
+    out.push("<a class=\"flex min-h-[210px] flex-col gap-3 rounded-2xl border border-line bg-panel p-6 text-inherit no-underline transition-colors hover:border-blood-bright hover:bg-panel-2 hover:text-inherit max-sm:min-h-0\" href=\"${escape_html(href)}\">")
     out.push("<p class=\"m-0 flex justify-between gap-2.5 font-mono text-[11px] tracking-[0.1em] text-blood-ink uppercase\"><span>${escape_html(kicker)}</span><span class=\"text-faint\">$mins</span></p>")
     out.push("<h3 class=\"m-0 text-[21px] leading-[1.3] font-semibold tracking-[-0.012em] text-ink\">${escape_html(title)}</h3>")
     out.push("<p class=\"m-0 flex-1 text-[15px] leading-[1.65] text-muted\">${escape_html(description)}</p>")
-    out.push("<span class=\"mt-1 font-mono text-[12px] text-ink-soft\">Read <span aria-hidden=\"true\">→</span></span></a>")
+    out.push("<span class=\"mt-1 font-mono text-[12px] text-ink-soft\">${escape_html(locale.ui.docs_card_read)} <span aria-hidden=\"true\">→</span></span></a>")
     out
 }
 
 pub fn render_docs_index(
+    locale: LocaleDef,
+    locales: Vec<LocaleDef>,
+    switcher: Vec<LocaleLink>,
     specs: Vec<PageSpec>,
     pages: Vec<BuiltPage>,
     groups: Vec<NavGroup>,
     urls: AssetUrls,
 ) -> str {
-    let canonical: str = absolute("/docs/")
+    let canonical: str = absolute(locale_docs_path(locale))
     let info: HeadInfo = HeadInfo {
-        title: "Documentation — HookD",
-        description: "Every HookD guide and reference page for GitOps on bare metal: from first webhook to production operations, upgrades, and machine-readable documentation for LLMs.",
-        canonical,
+        title: locale.ui.docs_index_title.clone(),
+        description: locale.ui.docs_index_description.clone(),
+        canonical: canonical.clone(),
+        alternates: alternates_html(locales, "docs", ""),
         og_type: "website",
-        json_ld: docs_index_json_ld(),
+        json_ld: docs_index_json_ld(locale),
         markdown_href: "",
         robots: "index, follow, max-image-preview:large",
     }
-    let out: str = std.text.with_capacity(28000u64)
-    out.push(render_head(info, urls))
-    out.push(render_header())
-    out.push(render_search_dialog())
+    let lead: str = escape_html(locale.ui.docs_index_lead).replace("{{repo}}", "<code class=\"rounded border border-line bg-panel-2 px-1.5 py-0.5 font-mono text-[0.87em] text-ink\">acme/storefront</code>")
+    let h1_line2: str = preserve_brand_case(escape_html(locale.ui.docs_index_h1_line2))
+    let llm_body: str = escape_html(locale.ui.docs_index_llm_body)
+        .replace("{{llms_txt}}", "<code class=\"font-mono text-[13px] text-ink\">/llms.txt</code>")
+        .replace("{{llms_full}}", "<code class=\"font-mono text-[13px] text-ink\">/llms-full.txt</code>")
+        .replace("{{page_md}}", "<code class=\"font-mono text-[13px] text-ink\">${escape_html(locale.prefix)}/docs/&lt;slug&gt;.md</code>")
+    let out: str = std.text.with_capacity(48000u64)
+    out.push(render_head(info, urls, locale))
+    out.push(render_header(locale, switcher))
+    out.push(render_search_dialog(locale))
     out.push("<main id=\"main\" class=\"mx-auto max-w-[1200px] px-6 pt-16 pb-24 md:px-8\" tabindex=\"-1\">")
-    out.push("<header class=\"border-b border-line pb-14\"><p class=\"eyebrow\">Documentation</p><h1 class=\"m-0 mb-6 font-display text-[clamp(46px,6.6vw,90px)] leading-[0.92] font-normal tracking-[0.003em] text-ink uppercase text-balance\">One running example.<br><span class=\"text-blood-bright\">Every <span class=\"normal-case\">HookD</span> feature.</span></h1><p class=\"m-0 max-w-[66ch] text-[clamp(17.5px,1.5vw,19.5px)] leading-[1.65] text-ink-soft\">Start with the quick start, then follow Acme&rsquo;s <code class=\"rounded border border-line bg-panel-2 px-1.5 py-0.5 font-mono text-[0.87em] text-ink\">acme/storefront</code> repository from its first simulated webhook to a bare-metal GitOps deploy with Git checkout scripts, Podman Quadlets, capture/replay, metrics, self-upgrade, and graceful reloads.</p><div class=\"mt-8 flex flex-wrap gap-3\"><a class=\"btn btn-primary btn-lg\" href=\"/docs/quickstart/\">Start the quick start <span class=\"btn-arrow\" aria-hidden=\"true\">→</span></a><a class=\"btn btn-ghost btn-lg\" href=\"/docs/for-llms/\">Documentation for LLMs</a></div></header>")
+    out.push("<header class=\"border-b border-line pb-14\"><p class=\"eyebrow\">${escape_html(locale.ui.docs_index_eyebrow)}</p><h1 class=\"m-0 mb-6 font-display text-[clamp(46px,6.6vw,90px)] leading-[0.92] font-normal tracking-[0.003em] text-ink uppercase text-balance\">${escape_html(locale.ui.docs_index_h1_line1)}<br><span class=\"text-blood-bright\">$h1_line2</span></h1><p class=\"m-0 max-w-[66ch] text-[clamp(17.5px,1.5vw,19.5px)] leading-[1.65] text-ink-soft\">$lead</p><div class=\"mt-8 flex flex-wrap gap-3\"><a class=\"btn btn-primary btn-lg\" href=\"${escape_html(locale_doc_path(locale, "quickstart"))}\">${escape_html(locale.ui.docs_cta_quickstart)} <span class=\"btn-arrow\" aria-hidden=\"true\">→</span></a><a class=\"btn btn-ghost btn-lg\" href=\"${escape_html(locale_doc_path(locale, "for-llms"))}\">${escape_html(locale.ui.docs_cta_for_llms)}</a></div></header>")
     for gi in 0..groups.len() {
         let group = groups[gi]
         let num: u64 = gi + 1u64
@@ -359,54 +481,71 @@ pub fn render_docs_index(
                         .Some(p) => p.read_minutes,
                         .None => 1u64,
                     }
-                    out.push(doc_card(slug, spec.title, spec.description, group.label, "${mins} min"))
+                    let mins_text: str = locale.ui.docs_card_minutes.replace("{{minutes}}", std.text.show(mins))
+                    out.push(doc_card(locale, slug, spec.title, spec.description, group.label, mins_text))
                 },
                 .None => {},
             }
         }
         out.push("</div></section>")
     }
-    out.push("<section class=\"mt-16\" aria-labelledby=\"group-llm\"><div class=\"grid grid-cols-1 items-center gap-7 rounded-2xl border border-line bg-panel p-8 lg:grid-cols-[1.35fr_1fr] max-sm:p-6\"><div><p class=\"eyebrow\">For machines</p><h2 class=\"m-0 mb-3 font-display text-[clamp(30px,3.2vw,40px)] leading-[1.02] tracking-[0.01em] text-ink uppercase\" id=\"group-llm\">Give your LLM the whole manual.</h2><p class=\"m-0 text-[15px] leading-[1.7] text-ink-soft\"><code class=\"font-mono text-[13px] text-ink\">/llms.txt</code> is a compact index. <code class=\"font-mono text-[13px] text-ink\">/llms-full.txt</code> is every page as Markdown, generated from the same source as this site. Each page is also served as <code class=\"font-mono text-[13px] text-ink\">/docs/&lt;slug&gt;.md</code>.</p></div><div class=\"flex flex-wrap gap-2.5 lg:justify-end\"><a class=\"inline-flex min-h-[42px] items-center rounded-lg border border-line-strong bg-night-soft px-3 font-mono text-xs text-ink-soft no-underline hover:border-blood-bright hover:text-white\" href=\"/llms.txt\">/llms.txt</a><a class=\"inline-flex min-h-[42px] items-center rounded-lg border border-line-strong bg-night-soft px-3 font-mono text-xs text-ink-soft no-underline hover:border-blood-bright hover:text-white\" href=\"/llms-full.txt\">/llms-full.txt</a><a class=\"btn btn-ghost\" href=\"/docs/for-llms/\">Read the LLM guide</a></div></div></section>")
+    out.push("<section class=\"mt-16\" aria-labelledby=\"group-llm\"><div class=\"grid grid-cols-1 items-center gap-7 rounded-2xl border border-line bg-panel p-8 lg:grid-cols-[1.35fr_1fr] max-sm:p-6\"><div><p class=\"eyebrow\">${escape_html(locale.ui.docs_index_llm_eyebrow)}</p><h2 class=\"m-0 mb-3 font-display text-[clamp(30px,2.6vw,40px)] leading-[1.02] tracking-[0.01em] text-ink uppercase\" id=\"group-llm\">${escape_html(locale.ui.docs_index_llm_title)}</h2><p class=\"m-0 text-[15px] leading-[1.7] text-ink-soft\">$llm_body</p></div><div class=\"flex flex-wrap gap-2.5 lg:justify-end\"><a class=\"inline-flex min-h-[42px] items-center rounded-lg border border-line-strong bg-night-soft px-3 font-mono text-xs text-ink-soft no-underline hover:border-blood-bright hover:text-white\" href=\"/llms.txt\">/llms.txt</a><a class=\"inline-flex min-h-[42px] items-center rounded-lg border border-line-strong bg-night-soft px-3 font-mono text-xs text-ink-soft no-underline hover:border-blood-bright hover:text-white\" href=\"/llms-full.txt\">/llms-full.txt</a><a class=\"btn btn-ghost\" href=\"${escape_html(locale_doc_path(locale, "for-llms"))}\">${escape_html(locale.ui.docs_index_llm_cta)}</a></div></div></section>")
     out.push("</main>\n")
-    out.push(render_footer())
+    out.push(render_footer(locale))
     out.push("</body>\n</html>\n")
     out
 }
 
-fn page_search_form(input_id: str, q: str, urls: AssetUrls) -> str {
+fn page_search_form(locale: LocaleDef, input_id: str, q: str, urls: AssetUrls) -> str {
     let value: str = escape_html(q)
     let placeholder: str = if q.len() > 0u64 {
-        "Search HookD docs…"
+        locale.ui.search_placeholder.clone()
     } else {
-        "Try: quadlet, when, replay, HOOKD_PAYLOAD_PATH"
+        locale.ui.search_placeholder_examples.clone()
     }
-    let out: str = std.text.with_capacity(1000u64)
+    let out: str = std.text.with_capacity(1400u64)
     let _ = urls
-    out.push("<form class=\"my-7 flex gap-2.5 max-sm:flex-col\" action=\"/search/\" method=\"get\" role=\"search\"><label class=\"sr-only\" for=\"$input_id\">Search documentation</label><input class=\"h-12 min-w-0 flex-1 rounded-xl border border-line-strong bg-panel px-4 text-[16px] text-ink outline-none placeholder:text-faint focus:border-blood-bright focus:shadow-[0_0_0_3px_oklch(0.58_0.242_23/0.25)]\" id=\"$input_id\" name=\"q\" type=\"search\" value=\"$value\" placeholder=\"$placeholder\" autocomplete=\"off\" spellcheck=\"false\"><button class=\"btn btn-primary min-h-12 px-6 max-sm:w-full\" type=\"submit\">Search</button></form>")
+    out.push("<form class=\"my-7 flex gap-2.5 max-sm:flex-col\" action=\"${escape_html(locale_search_path(locale))}\" method=\"get\" role=\"search\"><label class=\"sr-only\" for=\"$input_id\">${escape_html(locale.ui.search_title)}</label><input class=\"h-12 min-w-0 flex-1 rounded-xl border border-line-strong bg-panel px-4 text-[16px] text-ink outline-none placeholder:text-faint focus:border-blood-bright focus:shadow-[0_0_0_3px_oklch(0.58_0.242_23/0.25)]\" id=\"$input_id\" name=\"q\" type=\"search\" value=\"$value\" placeholder=\"${escape_html(placeholder)}\" autocomplete=\"off\" spellcheck=\"false\"><button class=\"btn btn-primary min-h-12 px-6 max-sm:w-full\" type=\"submit\">${escape_html(locale.ui.search_button)}</button></form>")
     out
 }
 
-pub fn render_search_page(q: str, hits: Vec<SearchHit>, urls: AssetUrls) -> str {
+pub fn render_search_page(
+    locale: LocaleDef,
+    locales: Vec<LocaleDef>,
+    switcher: Vec<LocaleLink>,
+    q: str,
+    hits: Vec<SearchHit>,
+    urls: AssetUrls,
+    specs: Vec<PageSpec>,
+) -> str {
     let info: HeadInfo = HeadInfo {
-        title: "Search — HookD documentation",
-        description: "Search the HookD documentation by title, section, and body text with fuzzy ranking across guides and reference pages.",
-        canonical: absolute("/search/"),
+        title: locale.ui.search_page_title.clone(),
+        description: locale.ui.search_page_description.clone(),
+        canonical: absolute(locale_search_path(locale)),
+        alternates: "",
         og_type: "website",
         json_ld: "",
         markdown_href: "",
         robots: "noindex, follow",
     }
-    let out: str = std.text.with_capacity(18000u64)
-    out.push(render_head(info, urls))
-    out.push(render_header())
-    out.push(render_search_dialog())
+    let out: str = std.text.with_capacity(32000u64)
+    out.push(render_head(info, urls, locale))
+    out.push(render_header(locale, switcher))
+    out.push(render_search_dialog(locale))
     out.push("<main id=\"main\" class=\"mx-auto max-w-[920px] px-6 pt-16 pb-24 md:px-8\" tabindex=\"-1\">")
-    out.push("<p class=\"eyebrow\">Search</p><h1 class=\"m-0 mb-5 font-display text-[clamp(44px,5.8vw,72px)] leading-[0.94] tracking-[0.004em] text-ink uppercase text-balance\">Search the documentation</h1>")
-    out.push(page_search_form("page-search-input", q, urls))
+    out.push("<p class=\"eyebrow\">${escape_html(locale.ui.search_page_eyebrow)}</p><h1 class=\"m-0 mb-5 font-display text-[clamp(44px,5.8vw,72px)] leading-[0.94] tracking-[0.004em] text-ink uppercase text-balance\">${escape_html(locale.ui.search_page_h1)}</h1>")
+    out.push(page_search_form(locale, "page-search-input", q, urls))
     if q.len() > 0u64 {
-        out.push("<p class=\"m-0 mb-6 font-mono text-[12.5px] leading-[1.6] text-muted\" role=\"status\">${hits.len()} result(s) for &ldquo;${escape_html(q)}&rdquo;.</p>")
+        let count_text: str = locale.ui.search_result_count
+            .replace("{{count}}", std.text.show(hits.len()))
+            .replace("{{q}}", escape_html(q))
+            .replace("“", "&ldquo;")
+            .replace("”", "&rdquo;")
+        out.push("<p class=\"m-0 mb-6 font-mono text-[12.5px] leading-[1.6] text-muted\" role=\"status\">${count_text}</p>")
         if hits.is_empty() {
-            out.push("<div class=\"rounded-2xl border border-dashed border-line-strong p-7 text-muted\"><p class=\"m-0 mb-2 text-ink-soft\">No page matched every word in that query.</p><p class=\"m-0\">Try fewer words, a shorter prefix, or start from the <a class=\"text-blood-ink underline underline-offset-[3px]\" href=\"/docs/\">documentation index</a>.</p></div>")
+            let docs_href: str = locale_docs_path(locale)
+            let body: str = locale.ui.search_no_results_body.replace("{{docs_link}}", "<a class=\"text-blood-ink underline underline-offset-[3px]\" href=\"${escape_html(docs_href)}\">${escape_html(locale.ui.search_no_results_link)}</a>")
+            out.push("<div class=\"rounded-2xl border border-dashed border-line-strong p-7 text-muted\"><p class=\"m-0 mb-2 text-ink-soft\">${escape_html(locale.ui.search_no_results_title)}</p><p class=\"m-0\">$body</p></div>")
         } else {
             out.push("<ol class=\"m-0 grid list-none gap-4 p-0\">")
             for h in hits {
@@ -415,39 +554,49 @@ pub fn render_search_page(q: str, hits: Vec<SearchHit>, urls: AssetUrls) -> str 
             out.push("</ol>")
         }
     } else {
-        out.push("<p class=\"m-0 mb-5 text-[15px] leading-[1.65] text-ink-soft\">Search titles, headings, and body text. All words in a query must match; partial words and typos are ranked fuzzily.</p>")
-        out.push("<h2 class=\"mt-10 mb-4 font-display text-[32px] font-normal tracking-[0.01em] text-ink uppercase\">Popular starting points</h2><div class=\"grid grid-cols-1 gap-5 md:grid-cols-2\">")
-        out.push(doc_card("quickstart", "Quick start", "Go from an empty directory to a working HookD deployment for acme/storefront.", "Start here", ""))
-        out.push(doc_card("configuration", "Configure HookD", "Server settings, repository scopes, commands, and validation.", "Guides", ""))
-        out.push(doc_card("events", "Events and filters", "Match push, issues, releases, packages, and payload fields with when.", "Guides", ""))
-        out.push(doc_card("recipes", "Complete storefront example", "The finished configuration, Quadlet unit, scripts, and test fixtures.", "Guides", ""))
+        out.push("<p class=\"m-0 mb-5 text-[15px] leading-[1.65] text-ink-soft\">${escape_html(locale.ui.search_intro)}</p>")
+        out.push("<h2 class=\"mt-10 mb-4 font-display text-[32px] font-normal tracking-[0.01em] text-ink uppercase\">${escape_html(locale.ui.search_popular)}</h2><div class=\"grid grid-cols-1 gap-5 md:grid-cols-2\">")
+        let popular: Vec<str> = ["quickstart", "configuration", "events", "recipes"]
+        for slug in popular {
+            match find_spec(slug, specs) {
+                .Some(spec) => out.push(doc_card(locale, slug, spec.title, spec.description, spec.kicker, "")),
+                .None => {},
+            }
+        }
         out.push("</div>")
     }
     out.push("</main>\n")
-    out.push(render_footer())
+    out.push(render_footer(locale))
     out.push("</body>\n</html>\n")
     out
 }
 
-pub fn render_not_found(urls: AssetUrls) -> str {
+pub fn render_not_found(
+    locale: LocaleDef,
+    locales: Vec<LocaleDef>,
+    switcher: Vec<LocaleLink>,
+    urls: AssetUrls,
+) -> str {
+    let _ = locales
     let info: HeadInfo = HeadInfo {
-        title: "Page not found — HookD documentation",
-        description: "That page does not exist in the HookD documentation.",
+        title: locale.ui.not_found_title.clone(),
+        description: locale.ui.not_found_description.clone(),
         canonical: "",
+        alternates: "",
         og_type: "website",
         json_ld: "",
         markdown_href: "",
         robots: "noindex, follow",
     }
-    let out: str = std.text.with_capacity(10000u64)
-    out.push(render_head(info, urls))
-    out.push(render_header())
-    out.push(render_search_dialog())
+    let out: str = std.text.with_capacity(14000u64)
+    out.push(render_head(info, urls, locale))
+    out.push(render_header(locale, switcher))
+    out.push(render_search_dialog(locale))
     out.push("<main id=\"main\" class=\"mx-auto max-w-[920px] px-6 pt-16 pb-24 md:px-8\" tabindex=\"-1\">")
-    out.push("<p class=\"eyebrow\">404 / Delivery dropped</p><h1 class=\"m-0 mb-5 font-display text-[clamp(44px,5.8vw,72px)] leading-[0.94] tracking-[0.004em] text-ink uppercase text-balance\">That page is not on the route.</h1><p class=\"m-0 mb-7 max-w-[68ch] text-[clamp(17.5px,1.55vw,20.5px)] leading-[1.6] text-ink-soft\">The URL does not match any documentation page. Check the link, or search the docs below.</p>")
-    out.push(page_search_form("nf-search", "", urls))
-    out.push("<div class=\"mt-7 flex flex-wrap gap-3\"><a class=\"btn btn-ghost\" href=\"/docs/\">Documentation index</a><a class=\"btn btn-ghost\" href=\"/\">Home</a><a class=\"btn btn-ghost\" href=\"/docs/quickstart/\">Quick start</a></div></main>\n")
-    out.push(render_footer())
+    out.push("<p class=\"eyebrow\">${escape_html(locale.ui.not_found_eyebrow)}</p><h1 class=\"m-0 mb-5 font-display text-[clamp(44px,5.8vw,72px)] leading-[0.94] tracking-[0.004em] text-ink uppercase text-balance\">${escape_html(locale.ui.not_found_h1)}</h1><p class=\"m-0 mb-7 max-w-[68ch] text-[clamp(17.5px,1.55vw,20.5px)] leading-[1.6] text-ink-soft\">${escape_html(locale.ui.not_found_body)}</p>")
+    out.push(page_search_form(locale, "nf-search", "", urls))
+    out.push("<div class=\"mt-7 flex flex-wrap gap-3\"><a class=\"btn btn-ghost\" href=\"${escape_html(locale_docs_path(locale))}\">${escape_html(locale.ui.not_found_docs)}</a><a class=\"btn btn-ghost\" href=\"${escape_html(locale_home_path(locale))}\">${escape_html(locale.ui.not_found_home)}</a><a class=\"btn btn-ghost\" href=\"${escape_html(locale_doc_path(locale, "quickstart"))}\">${escape_html(locale.ui.not_found_quickstart)}</a></div></main>\n")
+    out.push(render_footer(locale))
     out.push("</body>\n</html>\n")
     out
 }

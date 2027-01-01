@@ -27,8 +27,8 @@
 /* Blood's palette, expressed in OKLCH. Surfaces are lifted and body colours are
    brightened for clear separation; the crimson stays pure and high-chroma. */
 @theme {
-  --font-display: "Anton", "Arial Narrow", Impact, "Haettenschweiler", sans-serif;
-  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-display: "Anton", "Arial Narrow", Impact, "Haettenschweiler", "Noto Sans Arabic", "Noto Sans CJK SC", "Hiragino Sans", "Yu Gothic", "Microsoft YaHei", sans-serif;
+  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Noto Sans Arabic", "Noto Sans CJK SC", "PingFang SC", "Hiragino Sans", "Yu Gothic", "Microsoft YaHei", sans-serif;
   --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
 
   --color-night: oklch(0.135 0 0);
@@ -364,3 +364,28 @@
   .print-hide { display: none !important; }
   .prose { max-width: none; color: oklch(0.25 0 0); }
 }
+
+/* Language switcher and right-to-left (Arabic) refinements. */
+.lang > summary::-webkit-details-marker { display: none; }
+[dir="rtl"] .lang-menu { right: auto; left: 0; }
+[dir="rtl"] .text-left { text-align: right; }
+[dir="rtl"] .text-right { text-align: left; }
+[dir="rtl"] .prose ul,
+[dir="rtl"] .prose ol { padding-left: 0; padding-right: 1.5rem; }
+[dir="rtl"] .prose blockquote {
+  border-left: 0;
+  border-right: 3px solid var(--color-blood);
+  border-radius: 0.75rem 0 0 0.75rem;
+  padding-right: 1.25rem;
+  padding-left: 1rem;
+}
+[dir="rtl"] .prose li { padding-left: 0; padding-right: 0.125rem; }
+[dir="rtl"] .prose h2,
+[dir="rtl"] .prose h3 { letter-spacing: 0; }
+[dir="rtl"] .eyebrow,
+[lang="ar"] .eyebrow,
+[lang="ar"] .font-display,
+[lang="ar"] .section-title { letter-spacing: 0; }
+[lang="zh-CN"] .font-display,
+[lang="ja"] .font-display,
+[lang="ar"] .font-display { text-transform: none; }

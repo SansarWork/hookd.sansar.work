@@ -10,6 +10,15 @@ pub fn page_markdown(p: BuiltPage) -> str {
     out
 }
 
+pub fn page_markdown_localized(p: BuiltPage, locale: LocaleDef) -> str {
+    let out: str = std.text.with_capacity(p.markdown.len() + 256u64)
+    out.push("# ${p.title}\n\n")
+    out.push("> ${p.description}\n\n")
+    out.push("<!-- canonical: ${ORIGIN_TOKEN}${locale_doc_path(locale, p.slug)} · HookD ${HOOKD_VERSION_TOKEN} -->\n\n")
+    out.push(p.markdown)
+    out
+}
+
 pub fn build_llms_txt(pages: Vec<BuiltPage>, groups: Vec<NavGroup>) -> str {
     let out: str = std.text.with_capacity(8192u64)
     out.push("# HookD\n\n")
@@ -72,14 +81,53 @@ pub fn build_llms_full(pages: Vec<BuiltPage>) -> str {
     out
 }
 
-pub fn build_sitemap(pages: Vec<BuiltPage>) -> str {
-    let out: str = std.text.with_capacity(8192u64)
+fn sitemap_alternates(mut out: str, locales: Vec<LocaleDef>, kind: str, canonical: str) {
+    for i in 0..locales.len() {
+        let loc = locales[i]
+        let path: str = if kind == "home" {
+            locale_home_path(loc)
+        } else if kind == "docs" {
+            locale_docs_path(loc)
+        } else {
+            locale_doc_path(loc, canonical)
+        }
+        out.push("<xhtml:link rel=\"alternate\" hreflang=\"${escape_html(loc.hreflang)}\" href=\"${escape_html("${ORIGIN_TOKEN}${path}")}\"/>")
+    }
+    let def_path: str = if kind == "home" {
+        locale_home_path(locales[0])
+    } else if kind == "docs" {
+        locale_docs_path(locales[0])
+    } else {
+        locale_doc_path(locales[0], canonical)
+    }
+    out.push("<xhtml:link rel=\"alternate\" hreflang=\"x-default\" href=\"${escape_html("${ORIGIN_TOKEN}${def_path}")}\"/>")
+}
+
+fn sitemap_entry(mut out: str, locales: Vec<LocaleDef>, loc_index: u64, kind: str, canonical: str) {
+    let loc = locales[loc_index]
+    let path: str = if kind == "home" {
+        locale_home_path(loc)
+    } else if kind == "docs" {
+        locale_docs_path(loc)
+    } else {
+        locale_doc_path(loc, canonical)
+    }
+    out.push("<url><loc>${escape_html("${ORIGIN_TOKEN}${path}")}</loc><lastmod>${DOCS_DATE}</lastmod>")
+    sitemap_alternates(mut out, locales, kind, canonical)
+    out.push("</url>\n")
+}
+
+pub fn build_sitemap(locales: Vec<LocaleDef>) -> str {
+    let out: str = std.text.with_capacity(131072u64)
     out.push("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n")
-    out.push("<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">\n")
-    out.push("<url><loc>${ORIGIN_TOKEN}/</loc><lastmod>${DOCS_DATE}</lastmod></url>\n")
-    out.push("<url><loc>${ORIGIN_TOKEN}/docs/</loc><lastmod>${DOCS_DATE}</lastmod></url>\n")
-    for p in pages {
-        out.push("<url><loc>${ORIGIN_TOKEN}/docs/${p.slug}/</loc><lastmod>${DOCS_DATE}</lastmod></url>\n")
+    out.push("<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\" xmlns:xhtml=\"http://www.w3.org/1999/xhtml\">\n")
+    let keys: Vec<str> = canonical_slugs()
+    for li in 0..locales.len() {
+        sitemap_entry(mut out, locales, li, "home", "")
+        sitemap_entry(mut out, locales, li, "docs", "")
+        for i in 0..keys.len() {
+            sitemap_entry(mut out, locales, li, "page", keys[i])
+        }
     }
     out.push("</urlset>\n")
     out

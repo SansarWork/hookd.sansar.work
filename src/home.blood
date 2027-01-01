@@ -3,42 +3,88 @@
 /// Mermaid with Pele at build time (src/diagrams.blood) and animated with CSS/SMIL.
 namespace hookd.docs
 
-pub fn home_json_ld() -> str {
-    let desc: str = "HookD is event-driven GitOps for bare metal, VMs, edge boxes, and laptops: one under-5 MB executable verifies signed Git webhooks, spools deliveries in SQLite, and runs shell commands or Podman Quadlets."
-    "{\"@context\":\"https://schema.org\",\"@graph\":[{\"@type\":\"WebSite\",\"name\":\"HookD documentation\",\"url\":\"$ORIGIN_TOKEN/\",\"description\":\"$desc\",\"inLanguage\":\"en\",\"potentialAction\":{\"@type\":\"SearchAction\",\"target\":{\"@type\":\"EntryPoint\",\"urlTemplate\":\"$ORIGIN_TOKEN/search/?q={search_term_string}\"},\"query-input\":\"required name=search_term_string\"}},{\"@type\":\"SoftwareApplication\",\"name\":\"HookD\",\"applicationCategory\":\"DeveloperApplication\",\"operatingSystem\":\"Linux, macOS, Windows\",\"softwareVersion\":\"$HOOKD_VERSION_TOKEN\",\"url\":\"$ORIGIN_TOKEN/\",\"description\":\"$desc\",\"featureList\":[\"GitOps for bare metal without Kubernetes in one self-contained executable under 5 MB\",\"GitHub, Gitea, GitLab, Bitbucket, and generic HMAC webhook verification\",\"Durable SQLite pending spool and delivery deduplication\",\"Event patterns, payload when filters, and per-event conditions\",\"Shell commands and Podman/Systemd Quadlet deployment\",\"Capture, replay, health endpoints, Prometheus metrics, OpenTelemetry, and self-upgrade\"],\"offers\":{\"@type\":\"Offer\",\"price\":\"0\",\"priceCurrency\":\"USD\"}}]}"
+pub fn home_json_ld(locale: LocaleDef) -> str {
+    let desc: str = json_escape(locale.ui.home_json_desc)
+    let site_name: str = json_escape(locale.ui.site_name)
+    let lang: str = json_escape(locale.lang)
+    let home: str = "${ORIGIN_TOKEN}${locale_home_path(locale)}"
+    let search: str = "${ORIGIN_TOKEN}${locale_search_path(locale)}?q={search_term_string}"
+    let features_json: str = "["
+    for i in 0..locale.ui.jsonld_home_features.len() {
+        if i > 0u64 { features_json.push(",") }
+        features_json.push("\"${json_escape(locale.ui.jsonld_home_features[i])}\"")
+    }
+    features_json.push("]")
+    "{\"@context\":\"https://schema.org\",\"@graph\":[{\"@type\":\"WebSite\",\"name\":\"$site_name\",\"url\":\"$home\",\"description\":\"$desc\",\"inLanguage\":\"$lang\",\"potentialAction\":{\"@type\":\"SearchAction\",\"target\":{\"@type\":\"EntryPoint\",\"urlTemplate\":\"$search\"},\"query-input\":\"required name=search_term_string\"}},{\"@type\":\"SoftwareApplication\",\"name\":\"HookD\",\"applicationCategory\":\"DeveloperApplication\",\"operatingSystem\":\"Linux, macOS, Windows\",\"softwareVersion\":\"$HOOKD_VERSION_TOKEN\",\"url\":\"$home\",\"description\":\"$desc\",\"featureList\":$features_json,\"offers\":{\"@type\":\"Offer\",\"price\":\"0\",\"priceCurrency\":\"USD\"}}]}"
+}
+
+fn localize_flow_svg(svg: str, locale: LocaleDef) -> str {
+    let ui = locale.ui
+    let out: str = svg
+        .replace("hookd GitOps delivery flow: provider event, verify, remember, run, Git checkout script or Podman Quadlet", escape_html(ui.diagram_aria))
+        .replace("hookd GitOps delivery flow: provider event, verify, remember, run checkout or Quadlet", escape_html(ui.diagram_aria_mobile))
+    let pairs: Vec<(str, str)> = [
+        ("1 · Verify", ui.diagram_step1.clone()),
+        ("2 · Remember", ui.diagram_step2.clone()),
+        ("3 · Run", ui.diagram_step3.clone()),
+        ("Git provider event", ui.diagram_git_provider_event.clone()),
+        ("Git provider", ui.diagram_git_provider.clone()),
+        ("push · release · package", ui.diagram_push_release_package.clone()),
+        ("signed POST", ui.diagram_signed_post.clone()),
+        ("valid", ui.diagram_valid.clone()),
+        ("Verify", ui.diagram_verify.clone()),
+        ("202 Accepted", ui.diagram_202_accepted.clone()),
+        ("Remember", ui.diagram_remember.clone()),
+        ("spool + dedupe", ui.diagram_spool_dedupe.clone()),
+        ("signature", ui.diagram_signature.clone()),
+        ("filters + locks", ui.diagram_filters_locks.clone()),
+        ("match", ui.diagram_match.clone()),
+        ("Run", ui.diagram_run.clone()),
+        ("checkout or Quadlet", ui.diagram_checkout_or_quadlet.clone()),
+        ("Git checkout script", ui.diagram_git_checkout_script.clone()),
+        ("or Podman Quadlet", ui.diagram_or_podman_quadlet.clone()),
+        ("202", ui.diagram_202.clone()),
+    ]
+    let localized: str = out
+    for pair in pairs {
+        let old: str = pair.0
+        let new: str = escape_html(pair.1)
+        localized = localized.replace(">$old<", ">$new<")
+    }
+    localized
 }
 
 fn home_feature(icon: str, title: str, body: str, href: str, more: str) -> str {
-    let out: str = std.text.with_capacity(1500u64)
+    let out: str = std.text.with_capacity(1800u64)
     out.push("<article class=\"feature-card\">")
     out.push("<span class=\"feature-icon\" aria-hidden=\"true\">$icon</span>")
     out.push("<h3 class=\"m-0 mb-3 text-[20px] leading-[1.3] font-semibold tracking-[-0.012em] text-ink\">$title</h3>")
     out.push("<p class=\"m-0 mb-6 flex-1 text-[15px] leading-[1.7] text-ink-soft\">$body</p>")
-    out.push("<a class=\"text-link mt-auto\" href=\"$href\">$more <span aria-hidden=\"true\">→</span></a>")
+    out.push("<a class=\"text-link mt-auto\" href=\"${escape_html(href)}\">$more <span aria-hidden=\"true\">→</span></a>")
     out.push("</article>")
     out
 }
 
 fn home_step(num: str, title: str, body: str, outcome: str, href: str, more: str) -> str {
-    let out: str = std.text.with_capacity(1300u64)
+    let out: str = std.text.with_capacity(1600u64)
     out.push("<li class=\"step-card\">")
     out.push("<span class=\"font-display text-[42px] leading-none tracking-[0.02em] text-blood-bright\" aria-hidden=\"true\">$num</span>")
-    out.push("<h3 class=\"mt-5 mb-3 text-[22px] leading-[1.25] font-semibold tracking-[-0.015em] text-ink\">$title</h3>")
+    out.push("<h3 class=\"mt-5 mb-3 text-[22px] leading-[1.25] font-semibold tracking-[-0.015em] text-ink\">${escape_html(title)}</h3>")
     out.push("<p class=\"m-0 text-[15.5px] leading-[1.7] text-ink-soft\">$body</p>")
-    out.push("<p class=\"mt-5 mb-6 border-l-2 border-blood-bright pl-4 text-[14.5px] leading-[1.6] font-medium text-ink\">$outcome</p>")
-    out.push("<a class=\"text-link mt-auto\" href=\"$href\">$more <span aria-hidden=\"true\">→</span></a>")
+    out.push("<p class=\"mt-5 mb-6 border-l-2 border-blood-bright pl-4 text-[14.5px] leading-[1.6] font-medium text-ink\">${escape_html(outcome)}</p>")
+    out.push("<a class=\"text-link mt-auto\" href=\"${escape_html(href)}\">$more <span aria-hidden=\"true\">→</span></a>")
     out.push("</li>")
     out
 }
 
 fn home_path(num: str, title: str, blurb: str, links_html: str, href: str, more: str) -> str {
-    let out: str = std.text.with_capacity(1800u64)
+    let out: str = std.text.with_capacity(2000u64)
     out.push("<article class=\"path-card\">")
     out.push("<span class=\"font-display text-[34px] leading-none tracking-[0.02em] text-blood-bright\" aria-hidden=\"true\">$num</span>")
-    out.push("<h3 class=\"mt-4 mb-2 text-[21px] leading-[1.25] font-semibold tracking-[-0.012em] text-ink\">$title</h3>")
-    out.push("<p class=\"m-0 mb-5 text-[15px] leading-[1.65] text-muted\">$blurb</p>")
+    out.push("<h3 class=\"mt-4 mb-2 text-[21px] leading-[1.25] font-semibold tracking-[-0.012em] text-ink\">${escape_html(title)}</h3>")
+    out.push("<p class=\"m-0 mb-5 text-[15px] leading-[1.65] text-muted\">${escape_html(blurb)}</p>")
     out.push("<ul class=\"m-0 mb-6 grid list-none p-0\">$links_html</ul>")
-    out.push("<a class=\"text-link mt-auto\" href=\"$href\">$more <span aria-hidden=\"true\">→</span></a>")
+    out.push("<a class=\"text-link mt-auto\" href=\"${escape_html(href)}\">${escape_html(more)} <span aria-hidden=\"true\">→</span></a>")
     out.push("</article>")
     out
 }
@@ -52,25 +98,41 @@ fn home_install_row(label: str, detail: str, lang: str, command: str) -> str {
     out
 }
 
+fn home_path_link(locale: LocaleDef, canonical: str, specs: Vec<PageSpec>) -> str {
+    let label: str = page_title_for(canonical, specs)
+    let href: str = locale_doc_path(locale, canonical)
+    "<li class=\"border-t border-line last:border-b\"><a class=\"flex items-center justify-between gap-2 py-2.5 text-[14.5px] leading-snug text-ink-soft no-underline transition-colors hover:text-ink\" href=\"${escape_html(href)}\">${escape_html(label)} <span class=\"text-blood-bright\" aria-hidden=\"true\">→</span></a></li>"
+}
+
 pub fn render_home(
+    locale: LocaleDef,
+    locales: Vec<LocaleDef>,
+    switcher: Vec<LocaleLink>,
     specs: Vec<PageSpec>,
     pages: Vec<BuiltPage>,
     groups: Vec<NavGroup>,
     urls: AssetUrls,
 ) -> str {
+    let ui = locale.ui
+    let canonical: str = absolute(locale_home_path(locale))
     let info: HeadInfo = HeadInfo {
-        title: "HookD — GitOps for bare metal in one under-5 MB binary | Reference documentation",
-        description: "HookD turns signed Git webhooks into GitOps deploys on bare metal, VMs, and edge hosts — no Kubernetes. One under-5 MB executable verifies, spools, filters, locks, and runs shell commands or Podman Quadlets. Reference docs, practical guides, and LLM-readable text.",
-        canonical: absolute("/"),
+        title: ui.home_title.clone(),
+        description: ui.home_description.clone(),
+        canonical: canonical.clone(),
+        alternates: alternates_html(locales, "home", ""),
         og_type: "website",
-        json_ld: home_json_ld(),
+        json_ld: home_json_ld(locale),
         markdown_href: "",
         robots: "index, follow, max-image-preview:large, max-snippet:-1",
     }
     let sample_rendered: Rendered = render_markdown("```yaml\nacme/storefront:\n  - name: deploy-main\n    event: push\n    when:\n      ref: refs/heads/main\n    concurrency: storefront-deploy\n    sh: ./scripts/deploy.sh\n\n  - name: triage-issue\n    events: [issues.opened, issues.reopened]\n    sh: ./scripts/triage.sh\n```")
-    let _ = specs
     let _ = pages
     let _ = groups
+    let qs: str = locale_doc_path(locale, "quickstart")
+    let docs_path: str = locale_docs_path(locale)
+    let install_path: str = locale_doc_path(locale, "installation")
+    let quickstart_s: str = escape_html(qs)
+    let docs_s: str = escape_html(docs_path)
 
     let icon_shield: str = r###"<svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 3l7 3v5c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6l7-3Z"/><path d="m9 12 2 2 4-4"/></svg>"###
     let icon_filter: str = r###"<svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg>"###
@@ -79,194 +141,83 @@ pub fn render_home(
     let icon_box: str = r###"<svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 3 4 7.5v9L12 21l8-4.5v-9L12 3Z"/><path d="m4 7.5 8 4.5 8-4.5M12 12v9"/></svg>"###
     let icon_pulse: str = r###"<svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3 12h4l2.5-7 4 14 2.5-7h5"/></svg>"###
 
-    let out: str = std.text.with_capacity(36000u64)
-    out.push(render_head(info, urls))
-    out.push(render_header())
-    out.push(render_search_dialog())
+    let out: str = std.text.with_capacity(64000u64)
+    out.push(render_head(info, urls, locale))
+    out.push(render_header(locale, switcher))
+    out.push(render_search_dialog(locale))
     out.push("<main id=\"main\" tabindex=\"-1\" class=\"overflow-hidden\">\n")
 
     // Hero + animated flow diagram
-    out.push(r###"<section class="relative overflow-hidden border-b border-line bg-[radial-gradient(900px_520px_at_50%_-8%,oklch(0.58_0.242_23/0.20),transparent_68%),linear-gradient(180deg,oklch(0.15_0.004_20)_0%,var(--color-night)_72%)]" aria-labelledby="hero-title">
-  <div class="relative mx-auto max-w-[1200px] px-6 pt-20 pb-14 text-center md:px-8 md:pt-24">
-    <p class="eyebrow inline-flex items-center gap-2.5 rounded-full border border-line bg-panel/70 px-4 py-2 text-[11.5px] tracking-[0.12em]">
-      <span class="inline-block h-2 w-2 rounded-full bg-blood-bright shadow-[0_0_0_4px_oklch(0.58_0.242_23/0.2)]" aria-hidden="true"></span>
-      <span class="normal-case">HookD</span> __HOOKD_VERSION__ · GitOps for bare metal
-    </p>
-    <h1 class="mx-auto mt-7 mb-0 max-w-[1040px] font-display text-[clamp(54px,9.4vw,118px)] leading-[0.88] font-normal tracking-[-0.004em] text-ink uppercase" id="hero-title">
-      <span class="block">Webhooks in.</span>
-      <span class="block text-blood-bright">GitOps out.</span>
-    </h1>
-    <p class="mx-auto mt-7 mb-0 max-w-[64ch] text-[clamp(17px,1.55vw,20.5px)] leading-[1.62] text-ink-soft">
-      Git is the source of truth. HookD turns signed Git webhooks into deploys on bare metal, VMs, edge boxes, and laptops — no cluster, no control plane. One executable under 5 MB verifies, remembers, locks, and runs your shell commands or Podman Quadlets.
-    </p>
-    <div class="mt-9 flex flex-wrap items-center justify-center gap-3">
-      <a class="btn btn-primary btn-lg" href="/docs/quickstart/">Start the quick start <span class="btn-arrow" aria-hidden="true">→</span></a>
-      <a class="btn btn-ghost btn-lg" href="#how-it-works">See how it works <span class="btn-arrow" aria-hidden="true">↓</span></a>
-    </div>
-    <p class="mt-8 mb-0 text-balance font-mono text-[12px] leading-[1.6] tracking-[0.02em] text-muted">GitHub · GitLab · Gitea · Bitbucket · generic HMAC</p>
-  </div>
+    out.push("<section class=\"relative overflow-hidden border-b border-line bg-[radial-gradient(900px_520px_at_50%_-8%,oklch(0.58_0.242_23/0.20),transparent_68%),linear-gradient(180deg,oklch(0.15_0.004_20)_0%,var(--color-night)_72%)]\" aria-labelledby=\"hero-title\">\n  <div class=\"relative mx-auto max-w-[1200px] px-6 pt-20 pb-14 text-center md:px-8 md:pt-24\">\n    <p class=\"eyebrow inline-flex items-center gap-2.5 rounded-full border border-line bg-panel/70 px-4 py-2 text-[11.5px] tracking-[0.12em]\">\n      <span class=\"inline-block h-2 w-2 rounded-full bg-blood-bright shadow-[0_0_0_4px_oklch(0.58_0.242_23/0.2)]\" aria-hidden=\"true\"></span>\n      <span class=\"normal-case\">HookD</span> ${HOOKD_VERSION_TOKEN} · ${escape_html(ui.home_hero_eyebrow)}\n    </p>\n")
+    out.push("<h1 class=\"mx-auto mt-7 mb-0 max-w-[1040px] font-display text-[clamp(54px,9.4vw,118px)] leading-[0.88] font-normal tracking-[-0.004em] text-ink uppercase\" id=\"hero-title\">\n      <span class=\"block\">${escape_html(ui.home_hero_title_1)}</span>\n      <span class=\"block text-blood-bright\">${escape_html(ui.home_hero_title_2)}</span>\n    </h1>\n")
+    out.push("<p class=\"mx-auto mt-7 mb-0 max-w-[64ch] text-[clamp(17px,1.55vw,20.5px)] leading-[1.62] text-ink-soft\">${escape_html(ui.home_hero_lead)}</p>\n")
+    out.push("<div class=\"mt-9 flex flex-wrap items-center justify-center gap-3\">\n      <a class=\"btn btn-primary btn-lg\" href=\"$quickstart_s\">${escape_html(ui.home_cta_quickstart)} <span class=\"btn-arrow\" aria-hidden=\"true\">→</span></a>\n      <a class=\"btn btn-ghost btn-lg\" href=\"#how-it-works\">${escape_html(ui.home_cta_how)} <span class=\"btn-arrow\" aria-hidden=\"true\">↓</span></a>\n    </div>\n")
+    out.push("<p class=\"mt-8 mb-0 text-balance font-mono text-[12px] leading-[1.6] tracking-[0.02em] text-muted\">${escape_html(ui.home_providers_line)}</p>\n  </div>\n\n")
 
-  <div class="relative mx-auto max-w-[1200px] px-6 pb-12 md:px-8" id="install">
-    <div class="rounded-2xl border border-line bg-panel p-5 text-left shadow-[0_24px_70px_oklch(0_0_0/0.32)] md:p-6">
-      <div class="mb-4 flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <p class="eyebrow m-0">Install</p>
-          <h2 class="m-0 text-[22px] leading-[1.25] font-semibold tracking-[-0.012em] text-ink">One command. One binary.</h2>
-        </div>
-        <a class="text-link" href="/docs/installation/">All platforms &amp; options <span aria-hidden="true">→</span></a>
-      </div>
-      <div class="grid gap-3">
-"###)
-    out.push(home_install_row("Linux", "Latest release for x64/arm64, glibc or statically linked musl. Verified SHA-256; installs to <code class=\"inline-code\">~/.local/bin</code>.", "sh", "curl -fsSL __SITE_ORIGIN__/install.sh | sh"))
-    out.push(home_install_row("macOS", "Latest release for Apple silicon or Intel. Verified SHA-256; installs to <code class=\"inline-code\">~/.local/bin</code>.", "sh", "curl -fsSL __SITE_ORIGIN__/install.sh | sh"))
-    out.push(home_install_row("Windows", "Latest release for x64 or arm64. Verified SHA-256, installs <code class=\"inline-code\">hookd.exe</code>, and adds it to your user PATH.", "powershell", "irm __SITE_ORIGIN__/install.ps1 | iex"))
-    out.push(home_install_row("mise (mise en place)", "Linux, macOS, and Windows wherever mise is installed. Pins versions in <code class=\"inline-code\">mise.toml</code>.", "sh", "mise use -g github:SansarWork/hookd@latest"))
-    out.push(r###"      </div>
-      <div class="mt-5 rounded-xl border border-line bg-night-soft/60 px-4 py-4">
-        <div class="flex flex-wrap items-end justify-between gap-x-5 gap-y-3">
-          <div class="min-w-0">
-            <p class="m-0 font-mono text-[11px] leading-[1.4] font-medium tracking-[0.11em] text-blood-ink uppercase">Adoption estimate</p>
-            <p class="m-0 mt-1 text-[13px] leading-[1.55] text-muted">Estimated from public GitHub release downloads across all HookD versions and install channels.</p>
-          </div>
-          <p class="m-0 flex flex-none items-baseline gap-2 whitespace-nowrap">
-            <span class="font-display text-[32px] leading-none font-normal tracking-[0.02em] text-ink" data-hookd-downloads>—</span>
-            <span class="font-mono text-[11px] leading-none font-medium tracking-[0.1em] text-muted uppercase">downloads</span>
-          </p>
-        </div>
-        <figure class="m-0 mt-4">
-          <div data-hookd-downloads-chart>
-            <p class="adoption-chart-placeholder">Loading download trend…</p>
-          </div>
-          <figcaption class="m-0 mt-2 font-mono text-[11px] leading-[1.5] text-faint">Approximate cumulative downloads by release date; each version is colored separately. Versions with zero downloads are included. GitHub reports lifetime downloads per release, not daily history.</figcaption>
-        </figure>
-      </div>
-    </div>
-  </div>
+    out.push("  <div class=\"relative mx-auto max-w-[1200px] px-6 pb-12 md:px-8\" id=\"install\">\n    <div class=\"rounded-2xl border border-line bg-panel p-5 text-left shadow-[0_24px_70px_oklch(0_0_0/0.32)] md:p-6\">\n      <div class=\"mb-4 flex flex-wrap items-end justify-between gap-3\">\n        <div>\n          <p class=\"eyebrow m-0\">${escape_html(ui.home_install_eyebrow)}</p>\n          <h2 class=\"m-0 text-[22px] leading-[1.25] font-semibold tracking-[-0.012em] text-ink\">${escape_html(ui.home_install_title)}</h2>\n        </div>\n        <a class=\"text-link\" href=\"${escape_html(install_path)}\">${escape_html(ui.home_install_all)} <span aria-hidden=\"true\">→</span></a>\n      </div>\n      <div class=\"grid gap-3\">\n")
 
-  <div class="relative mx-auto max-w-[1200px] scroll-mt-24 px-6 pb-14 md:px-8 md:pb-16" id="how-it-works">
-    <figure class="flow-card m-0 rounded-2xl border border-line bg-panel px-5 py-5 shadow-[0_24px_70px_oklch(0_0_0/0.32)] md:px-8 md:py-7">
-      <figcaption class="mb-6 flex flex-wrap items-center justify-between gap-3">
-        <span class="font-mono text-[11.5px] leading-none font-medium tracking-[0.13em] text-muted uppercase">How a delivery moves</span>
-        <span class="font-mono text-[11.5px] leading-none text-muted">One signed event, start to finish</span>
-      </figcaption>
-      <div class="flow-diagram flow-desktop">"###)
-    out.push(FLOW_DESKTOP_SVG)
-    out.push(r###"</div>
-      <div class="flow-diagram flow-mobile">"###)
-    out.push(FLOW_MOBILE_SVG)
-    out.push(r###"</div>
-      <div class="mt-6 grid gap-4 border-t border-line pt-5 text-[14px] leading-[1.55] text-muted sm:grid-cols-3">
-        <p class="m-0"><strong class="font-semibold text-ink-soft">1 · Verify.</strong> Bad signatures stop at 401.</p>
-        <p class="m-0"><strong class="font-semibold text-ink-soft">2 · Remember.</strong> Dedupe and spool before 202.</p>
-        <p class="m-0"><strong class="font-semibold text-ink-soft">3 · Run.</strong> Filter, lock, and execute async.</p>
-      </div>
-    </figure>
-  </div>
-</section>
-"###)
+    let dir_code: str = "<code class=\"inline-code\">~/.local/bin</code>"
+    let exe_code: str = "<code class=\"inline-code\">hookd.exe</code>"
+    let mise_code: str = "<code class=\"inline-code\">mise.toml</code>"
+    out.push(home_install_row("Linux", ui.install_linux_detail.replace("{{dir}}", dir_code.clone()), "sh", "curl -fsSL __SITE_ORIGIN__/install.sh | sh"))
+    out.push(home_install_row("macOS", ui.install_macos_detail.replace("{{dir}}", dir_code.clone()), "sh", "curl -fsSL __SITE_ORIGIN__/install.sh | sh"))
+    out.push(home_install_row("Windows", ui.install_windows_detail.replace("{{exe}}", exe_code.clone()), "powershell", "irm __SITE_ORIGIN__/install.ps1 | iex"))
+    out.push(home_install_row("mise (mise en place)", ui.install_mise_detail.replace("{{mise}}", mise_code.clone()), "sh", "mise use -g github:SansarWork/hookd@latest"))
+
+    out.push("      </div>\n      <div class=\"mt-5 rounded-xl border border-line bg-night-soft/60 px-4 py-4\">\n        <div class=\"flex flex-wrap items-end justify-between gap-x-5 gap-y-3\">\n          <div class=\"min-w-0\">\n            <p class=\"m-0 font-mono text-[11px] leading-[1.4] font-medium tracking-[0.11em] text-blood-ink uppercase\">${escape_html(ui.adoption_eyebrow)}</p>\n            <p class=\"m-0 mt-1 text-[13px] leading-[1.55] text-muted\">${escape_html(ui.adoption_desc)}</p>\n          </div>\n          <p class=\"m-0 flex flex-none items-baseline gap-2 whitespace-nowrap\">\n            <span class=\"font-display text-[32px] leading-none font-normal tracking-[0.02em] text-ink\" data-hookd-downloads>—</span>\n            <span class=\"font-mono text-[11px] leading-none font-medium tracking-[0.1em] text-muted uppercase\">${escape_html(ui.adoption_downloads)}</span>\n          </p>\n        </div>\n        <figure class=\"m-0 mt-4\">\n          <div data-hookd-downloads-chart>\n            <p class=\"adoption-chart-placeholder\">${escape_html(ui.adoption_loading)}</p>\n          </div>\n          <figcaption class=\"m-0 mt-2 font-mono text-[11px] leading-[1.5] text-faint\">${escape_html(ui.adoption_caption)}</figcaption>\n        </figure>\n      </div>\n    </div>\n  </div>\n\n")
+
+    out.push("  <div class=\"relative mx-auto max-w-[1200px] scroll-mt-24 px-6 pb-14 md:px-8 md:pb-16\" id=\"how-it-works\">\n    <figure class=\"flow-card m-0 rounded-2xl border border-line bg-panel px-5 py-5 shadow-[0_24px_70px_oklch(0_0_0/0.32)] md:px-8 md:py-7\">\n      <figcaption class=\"mb-6 flex flex-wrap items-center justify-between gap-3\">\n        <span class=\"font-mono text-[11.5px] leading-none font-medium tracking-[0.13em] text-muted uppercase\">${escape_html(ui.flow_caption_title)}</span>\n        <span class=\"font-mono text-[11.5px] leading-none text-muted\">${escape_html(ui.flow_caption_sub)}</span>\n      </figcaption>\n      <div class=\"flow-diagram flow-desktop\">")
+    out.push(localize_flow_svg(FLOW_DESKTOP_SVG, locale))
+    out.push("</div>\n      <div class=\"flow-diagram flow-mobile\">")
+    out.push(localize_flow_svg(FLOW_MOBILE_SVG, locale))
+    out.push("</div>\n      <div class=\"mt-6 grid gap-4 border-t border-line pt-5 text-[14px] leading-[1.55] text-muted sm:grid-cols-3\">\n        <p class=\"m-0\"><strong class=\"font-semibold text-ink-soft\">${escape_html(ui.flow_step1_head)}</strong> ${escape_html(ui.flow_step1_text)}</p>\n        <p class=\"m-0\"><strong class=\"font-semibold text-ink-soft\">${escape_html(ui.flow_step2_head)}</strong> ${escape_html(ui.flow_step2_text)}</p>\n        <p class=\"m-0\"><strong class=\"font-semibold text-ink-soft\">${escape_html(ui.flow_step3_head)}</strong> ${escape_html(ui.flow_step3_text)}</p>\n      </div>\n    </figure>\n  </div>\n</section>\n")
 
     // Three steps
-    out.push(r###"<section class="section-shell py-16 md:py-20" aria-labelledby="model-title">
-  <header class="mb-10 max-w-[700px]">
-    <p class="eyebrow">The model</p>
-    <h2 class="section-title" id="model-title">Three steps. No hidden queue.</h2>
-    <p class="section-lead mt-4">HookD stays deliberately small: verify the sender, make the delivery durable, then apply the desired state from Git with a script or Quadlet.</p>
-  </header>
-  <ol class="m-0 grid list-none gap-5 p-0 lg:grid-cols-3">
-"###)
-    out.push(home_step("01", "Verify", "Detect GitHub, Gitea, GitLab, Bitbucket, or a generic HMAC sender. Check the signature or token over the raw body before the JSON is parsed.", "Bad deliveries get 401. No command can run.", "/docs/providers/", "Providers &amp; signatures"))
-    out.push(home_step("02", "Remember", "Claim the provider delivery ID so retries do nothing, and write the accepted delivery to a SQLite spool before answering <code class=\"inline-code\">202 Accepted</code>.", "A restart never loses accepted work silently.", "/docs/operations/#deduplication-and-the-sqlite-log", "Durability &amp; dedupe"))
-    out.push(home_step("03", "Run", "Match the repository scope, event pattern, and payload <code class=\"inline-code\">when</code> filters. Git checkout scripts, headless AI agents, and Podman Quadlets run on background workers with named locks and timeouts.", "Deploys serialize; unrelated work runs in parallel.", "/docs/commands/", "Commands &amp; payloads"))
-    out.push(r###"</ol>
-  <div class="mt-10 rounded-2xl border border-line-strong bg-panel p-6 shadow-[0_24px_70px_oklch(0_0_0/0.32)] md:flex md:items-center md:justify-between md:gap-8 md:p-8">
-    <div class="min-w-0">
-      <p class="eyebrow m-0">Great use case</p>
-      <h2 class="m-0 mt-2 font-display text-[clamp(26px,2.6vw,36px)] leading-[1.04] font-normal tracking-[0.008em] text-ink uppercase" id="ai-use-case-title">Let issues and PRs wake the AI.</h2>
-      <p class="m-0 mt-3 max-w-[72ch] text-[15px] leading-[1.65] text-ink-soft">Verify, deduplicate, and filter issue, PR, MR, review, comment, and CI events first; then launch a fresh headless AI invocation with only that event's payload and checkout. No polling agent, no long transcript, no token burn in the middle.</p>
-    </div>
-    <a class="btn btn-primary mt-5 flex-none md:mt-0" href="/docs/ai-agents/">AI agents guide <span class="btn-arrow" aria-hidden="true">→</span></a>
-  </div>
-</section>
-"###)
+    out.push("<section class=\"section-shell py-16 md:py-20\" aria-labelledby=\"model-title\">\n  <header class=\"mb-10 max-w-[700px]\">\n    <p class=\"eyebrow\">${escape_html(ui.model_eyebrow)}</p>\n    <h2 class=\"section-title\" id=\"model-title\">${escape_html(ui.model_title)}</h2>\n    <p class=\"section-lead mt-4\">${escape_html(ui.model_lead)}</p>\n  </header>\n  <ol class=\"m-0 grid list-none gap-5 p-0 lg:grid-cols-3\">\n")
+    out.push(home_step("01", ui.step1_title, ui.step1_body, ui.step1_outcome, locale_doc_path(locale, "providers"), escape_html(ui.step1_more)))
+    out.push(home_step("02", ui.step2_title, ui.step2_body, ui.step2_outcome, "${locale_doc_path(locale, "operations")}#deduplication-and-the-sqlite-log", escape_html(ui.step2_more)))
+    out.push(home_step("03", ui.step3_title, ui.step3_body, ui.step3_outcome, locale_doc_path(locale, "commands"), escape_html(ui.step3_more)))
+    out.push("</ol>\n  <div class=\"mt-10 rounded-2xl border border-line-strong bg-panel p-6 shadow-[0_24px_70px_oklch(0_0_0/0.32)] md:flex md:items-center md:justify-between md:gap-8 md:p-8\">\n    <div class=\"min-w-0\">\n      <p class=\"eyebrow m-0\">${escape_html(ui.ai_eyebrow)}</p>\n      <h2 class=\"m-0 mt-2 font-display text-[clamp(26px,2.6vw,36px)] leading-[1.04] font-normal tracking-[0.008em] text-ink uppercase\" id=\"ai-use-case-title\">${escape_html(ui.ai_title)}</h2>\n      <p class=\"m-0 mt-3 max-w-[72ch] text-[15px] leading-[1.65] text-ink-soft\">${escape_html(ui.ai_body)}</p>\n    </div>\n    <a class=\"btn btn-primary mt-5 flex-none md:mt-0\" href=\"${escape_html(locale_doc_path(locale, "ai-agents"))}\">${escape_html(ui.ai_cta)} <span class=\"btn-arrow\" aria-hidden=\"true\">→</span></a>\n  </div>\n</section>\n")
 
     // Feature cards
-    out.push(r###"<section class="border-y border-line bg-night-soft" aria-labelledby="features-title">
-  <div class="section-shell py-16 md:py-20">
-    <header class="mb-10 max-w-[700px]">
-      <p class="eyebrow">What you get</p>
-      <h2 class="section-title" id="features-title">Serious edge cases, quietly handled.</h2>
-      <p class="section-lead mt-4">Everything a bare-metal GitOps host needs, without a cluster, hidden queue, or platform runtime.</p>
-    </header>
-    <div class="grid gap-5 md:grid-cols-2 lg:grid-cols-3">
-"###)
-    out.push(home_feature(icon_shield, "Signatures handled, not hand-rolled", "GitHub, GitLab, Gitea, Bitbucket, Standard Webhooks, and generic HMAC — verified in constant time before any JSON is trusted.", "/docs/providers/", "Providers &amp; signatures"))
-    out.push(home_feature(icon_filter, "Filters that read like config", "Match events, actions, wildcards, and <code class=\"inline-code\">when</code> trees over payload fields. Skip drafts, tags, or branches without writing a script.", "/docs/events/", "Events &amp; filters"))
-    out.push(home_feature(icon_db, "Durable before accepted", "The delivery is claimed and written to SQLite before <code class=\"inline-code\">202</code>. Restart recovery follows your <code class=\"inline-code\">skip</code> or <code class=\"inline-code\">run</code> policy.", "/docs/operations/#recover-pending-deliveries-on-start", "Durable recovery"))
-    out.push(home_feature(icon_lock, "Calm under concurrency", "Named lock groups serialize deploys across deliveries; unrelated groups keep running in parallel. Timeouts and queue backpressure are built in.", "/docs/commands/#control-concurrency", "Commands &amp; concurrency"))
-    out.push(home_feature(icon_box, "Quadlets, without shell glue", "Write a Podman or systemd Quadlet, reload systemd, and start or restart the generated service — inline or from a unit file, root or rootless.", "/docs/quadlets/", "Podman Quadlets"))
-    out.push(home_feature(icon_pulse, "Built-in observability and self-upgrade", "Health probes, Prometheus metrics, structured JSON logs, OTLP traces, opt-in capture/replay, and <code class=\"inline-code\">hookd upgrade</code> for verified in-place updates that restart a matching host service.", "/docs/operations/", "Operations &amp; replay"))
+    out.push("<section class=\"border-y border-line bg-night-soft\" aria-labelledby=\"features-title\">\n  <div class=\"section-shell py-16 md:py-20\">\n    <header class=\"mb-10 max-w-[700px]\">\n      <p class=\"eyebrow\">${escape_html(ui.features_eyebrow)}</p>\n      <h2 class=\"section-title\" id=\"features-title\">${escape_html(ui.features_title)}</h2>\n      <p class=\"section-lead mt-4\">${escape_html(ui.features_lead)}</p>\n    </header>\n    <div class=\"grid gap-5 md:grid-cols-2 lg:grid-cols-3\">\n")
+    out.push(home_feature(icon_shield, escape_html(ui.feature1_title), ui.feature1_body, locale_doc_path(locale, "providers"), escape_html(ui.feature1_more)))
+    out.push(home_feature(icon_filter, escape_html(ui.feature2_title), ui.feature2_body, locale_doc_path(locale, "events"), escape_html(ui.feature2_more)))
+    out.push(home_feature(icon_db, escape_html(ui.feature3_title), ui.feature3_body, "${locale_doc_path(locale, "operations")}#recover-pending-deliveries-on-start", escape_html(ui.feature3_more)))
+    out.push(home_feature(icon_lock, escape_html(ui.feature4_title), ui.feature4_body, "${locale_doc_path(locale, "commands")}#control-concurrency", escape_html(ui.feature4_more)))
+    out.push(home_feature(icon_box, escape_html(ui.feature5_title), ui.feature5_body, locale_doc_path(locale, "quadlets"), escape_html(ui.feature5_more)))
+    out.push(home_feature(icon_pulse, escape_html(ui.feature6_title), ui.feature6_body, locale_doc_path(locale, "operations"), escape_html(ui.feature6_more)))
     out.push("</div>\n</div>\n</section>\n")
 
     // Running example
-    out.push(r###"<section class="section-shell py-16 md:py-20" aria-labelledby="example-title">
-  <div class="grid items-center gap-12 lg:grid-cols-[0.95fr_1.05fr] lg:gap-16">
-    <div class="min-w-0">
-      <p class="eyebrow">One running example</p>
-      <h2 class="section-title" id="example-title">Meet <code class="font-mono text-[0.52em] font-medium tracking-[-0.02em] text-blood-bright normal-case align-[0.12em]">acme/storefront</code>.</h2>
-      <p class="section-lead mt-4">Every guide extends the same small shop: a GitHub repository that checks out Git on push, triages issues, announces releases, and rolls out containers with a Podman Quadlet — the whole loop on one bare-metal host.</p>
-      <ul class="mt-7 mb-8 grid list-none gap-3 p-0">
-        <li class="flex items-start gap-3 text-[15px] leading-[1.65] text-ink-soft"><span class="mt-[0.65em] h-1.5 w-1.5 flex-none rotate-45 bg-blood-bright" aria-hidden="true"></span><span><strong class="font-semibold text-ink">Push to <code class="inline-code">main</code></strong> — deploy under the <code class="inline-code">storefront-deploy</code> lock.</span></li>
-        <li class="flex items-start gap-3 text-[15px] leading-[1.65] text-ink-soft"><span class="mt-[0.65em] h-1.5 w-1.5 flex-none rotate-45 bg-blood-bright" aria-hidden="true"></span><span><strong class="font-semibold text-ink">Issue opened or reopened</strong> — pass the raw payload to the triage script.</span></li>
-        <li class="flex items-start gap-3 text-[15px] leading-[1.65] text-ink-soft"><span class="mt-[0.65em] h-1.5 w-1.5 flex-none rotate-45 bg-blood-bright" aria-hidden="true"></span><span><strong class="font-semibold text-ink">Stable release published</strong> — ignore drafts and prereleases, then notify.</span></li>
-        <li class="flex items-start gap-3 text-[15px] leading-[1.65] text-ink-soft"><span class="mt-[0.65em] h-1.5 w-1.5 flex-none rotate-45 bg-blood-bright" aria-hidden="true"></span><span><strong class="font-semibold text-ink">Container package published</strong> — write a Quadlet, reload systemd, restart the service.</span></li>
-      </ul>
-      <div class="flex flex-wrap gap-3">
-        <a class="btn btn-primary" href="/docs/quickstart/">Build it in the quick start <span class="btn-arrow" aria-hidden="true">→</span></a>
-        <a class="btn btn-ghost" href="/docs/recipes/">See the complete config</a>
-      </div>
-    </div>
-    <div class="example-code min-w-0 overflow-hidden rounded-2xl border border-line-strong bg-code shadow-[0_24px_70px_oklch(0_0_0/0.4)]">
-      <div class="flex items-center justify-between gap-3 border-b border-line bg-panel px-5 py-3 font-mono text-[11px] tracking-[0.11em] text-muted uppercase"><span>hookd.yaml</span><span class="text-blood-ink">excerpt</span></div>
-"###)
+    let repo_code: str = "<code class=\"font-mono text-[0.52em] font-medium tracking-[-0.02em] text-blood-bright normal-case align-[0.12em]\">acme/storefront</code>"
+    let ex_title: str = escape_html(ui.example_title).replace("{{repo}}", repo_code)
+    let b1_label: str = escape_html(ui.example_b1_label).replace("{{main}}", "<code class=\"inline-code\">main</code>")
+    let b1_text: str = escape_html(ui.example_b1_text).replace("{{lock}}", "<code class=\"inline-code\">storefront-deploy</code>")
+    out.push("<section class=\"section-shell py-16 md:py-20\" aria-labelledby=\"example-title\">\n  <div class=\"grid items-center gap-12 lg:grid-cols-[0.95fr_1.05fr] lg:gap-16\">\n    <div class=\"min-w-0\">\n      <p class=\"eyebrow\">${escape_html(ui.example_eyebrow)}</p>\n      <h2 class=\"section-title\" id=\"example-title\">$ex_title</h2>\n")
+    out.push("<p class=\"section-lead mt-4\">${escape_html(ui.example_lead)}</p>\n      <ul class=\"mt-7 mb-8 grid list-none gap-3 p-0\">\n")
+    out.push("<li class=\"flex items-start gap-3 text-[15px] leading-[1.65] text-ink-soft\"><span class=\"mt-[0.65em] h-1.5 w-1.5 flex-none rotate-45 bg-blood-bright\" aria-hidden=\"true\"></span><span><strong class=\"font-semibold text-ink\">$b1_label</strong> $b1_text</span></li>")
+    out.push("<li class=\"flex items-start gap-3 text-[15px] leading-[1.65] text-ink-soft\"><span class=\"mt-[0.65em] h-1.5 w-1.5 flex-none rotate-45 bg-blood-bright\" aria-hidden=\"true\"></span><span><strong class=\"font-semibold text-ink\">${escape_html(ui.example_b2_label)}</strong> ${escape_html(ui.example_b2_text)}</span></li>")
+    out.push("<li class=\"flex items-start gap-3 text-[15px] leading-[1.65] text-ink-soft\"><span class=\"mt-[0.65em] h-1.5 w-1.5 flex-none rotate-45 bg-blood-bright\" aria-hidden=\"true\"></span><span><strong class=\"font-semibold text-ink\">${escape_html(ui.example_b3_label)}</strong> ${escape_html(ui.example_b3_text)}</span></li>")
+    out.push("<li class=\"flex items-start gap-3 text-[15px] leading-[1.65] text-ink-soft\"><span class=\"mt-[0.65em] h-1.5 w-1.5 flex-none rotate-45 bg-blood-bright\" aria-hidden=\"true\"></span><span><strong class=\"font-semibold text-ink\">${escape_html(ui.example_b4_label)}</strong> ${escape_html(ui.example_b4_text)}</span></li>\n      </ul>\n")
+    out.push("<div class=\"flex flex-wrap gap-3\">\n        <a class=\"btn btn-primary\" href=\"$quickstart_s\">${escape_html(ui.example_cta_quick)} <span class=\"btn-arrow\" aria-hidden=\"true\">→</span></a>\n        <a class=\"btn btn-ghost\" href=\"${escape_html(locale_doc_path(locale, "recipes"))}\">${escape_html(ui.example_cta_config)}</a>\n      </div>\n    </div>\n    <div class=\"example-code min-w-0 overflow-hidden rounded-2xl border border-line-strong bg-code shadow-[0_24px_70px_oklch(0_0_0/0.4)]\">\n      <div class=\"flex items-center justify-between gap-3 border-b border-line bg-panel px-5 py-3 font-mono text-[11px] tracking-[0.11em] text-muted uppercase\"><span>hookd.yaml</span><span class=\"text-blood-ink\">${escape_html(ui.example_code_excerpt)}</span></div>\n")
     out.push(sample_rendered.html)
-    out.push(r###"    </div>
-  </div>
-</section>
-"###)
+    out.push("    </div>\n  </div>\n</section>\n")
 
     // Paths + LLM strip
-    out.push(r###"<section class="border-t border-line bg-night-soft" aria-labelledby="paths-title">
-  <div class="section-shell py-16 md:py-20">
-    <header class="mb-10 max-w-[700px]">
-      <p class="eyebrow">Documentation</p>
-      <h2 class="section-title" id="paths-title">Go straight to what you need.</h2>
-      <p class="section-lead mt-4">Start with a working listener, grow it into production, or jump to an exact reference page.</p>
-    </header>
-    <div class="grid gap-5 lg:grid-cols-3">
-"###)
-    let start_links: str = r###"<li class="border-t border-line last:border-b"><a class="flex items-center justify-between gap-2 py-2.5 text-[14.5px] leading-snug text-ink-soft no-underline transition-colors hover:text-ink" href="/docs/quickstart/">Quick start <span class="text-blood-bright" aria-hidden="true">→</span></a></li><li class="border-t border-line last:border-b"><a class="flex items-center justify-between gap-2 py-2.5 text-[14.5px] leading-snug text-ink-soft no-underline transition-colors hover:text-ink" href="/docs/concepts/">How HookD works <span class="text-blood-bright" aria-hidden="true">→</span></a></li><li class="border-t border-line last:border-b"><a class="flex items-center justify-between gap-2 py-2.5 text-[14.5px] leading-snug text-ink-soft no-underline transition-colors hover:text-ink" href="/docs/installation/">Installation <span class="text-blood-bright" aria-hidden="true">→</span></a></li>"###
-    let work_links: str = r###"<li class="border-t border-line last:border-b"><a class="flex items-center justify-between gap-2 py-2.5 text-[14.5px] leading-snug text-ink-soft no-underline transition-colors hover:text-ink" href="/docs/configuration/">Configure HookD <span class="text-blood-bright" aria-hidden="true">→</span></a></li><li class="border-t border-line last:border-b"><a class="flex items-center justify-between gap-2 py-2.5 text-[14.5px] leading-snug text-ink-soft no-underline transition-colors hover:text-ink" href="/docs/events/">Events &amp; filters <span class="text-blood-bright" aria-hidden="true">→</span></a></li><li class="border-t border-line last:border-b"><a class="flex items-center justify-between gap-2 py-2.5 text-[14.5px] leading-snug text-ink-soft no-underline transition-colors hover:text-ink" href="/docs/ai-agents/">AI agents from issues &amp; PRs <span class="text-blood-bright" aria-hidden="true">→</span></a></li><li class="border-t border-line last:border-b"><a class="flex items-center justify-between gap-2 py-2.5 text-[14.5px] leading-snug text-ink-soft no-underline transition-colors hover:text-ink" href="/docs/quadlets/">Podman Quadlets <span class="text-blood-bright" aria-hidden="true">→</span></a></li><li class="border-t border-line last:border-b"><a class="flex items-center justify-between gap-2 py-2.5 text-[14.5px] leading-snug text-ink-soft no-underline transition-colors hover:text-ink" href="/docs/operations/">Operations &amp; recovery <span class="text-blood-bright" aria-hidden="true">→</span></a></li>"###
-    let ref_links: str = r###"<li class="border-t border-line last:border-b"><a class="flex items-center justify-between gap-2 py-2.5 text-[14.5px] leading-snug text-ink-soft no-underline transition-colors hover:text-ink" href="/docs/cli/">CLI reference <span class="text-blood-bright" aria-hidden="true">→</span></a></li><li class="border-t border-line last:border-b"><a class="flex items-center justify-between gap-2 py-2.5 text-[14.5px] leading-snug text-ink-soft no-underline transition-colors hover:text-ink" href="/docs/configuration-reference/">Configuration reference <span class="text-blood-bright" aria-hidden="true">→</span></a></li><li class="border-t border-line last:border-b"><a class="flex items-center justify-between gap-2 py-2.5 text-[14.5px] leading-snug text-ink-soft no-underline transition-colors hover:text-ink" href="/docs/providers/">Providers &amp; security <span class="text-blood-bright" aria-hidden="true">→</span></a></li><li class="border-t border-line last:border-b"><a class="flex items-center justify-between gap-2 py-2.5 text-[14.5px] leading-snug text-ink-soft no-underline transition-colors hover:text-ink" href="/docs/diagnostics/">Diagnostics <span class="text-blood-bright" aria-hidden="true">→</span></a></li>"###
-    out.push(home_path("01", "Start here", "New to HookD? Get one simulated delivery passing in about ten minutes.", start_links, "/docs/", "Browse all docs"))
-    out.push(home_path("02", "Put it to work", "Configure filters, commands, containers, deploys, and day-two operations.", work_links, "/docs/", "Browse all docs"))
-    out.push(home_path("03", "Look it up", "Exact flags, defaults, providers, and diagnostics when you need the answer fast.", ref_links, "/docs/", "Browse all docs"))
-    out.push(r###"    </div>
-    <div class="mt-6 flex flex-col gap-5 rounded-2xl border border-line bg-panel px-6 py-6 md:flex-row md:items-center md:justify-between md:px-8">
-      <div class="max-w-[64ch]">
-        <p class="m-0 mb-1.5 font-mono text-[11.5px] font-medium tracking-[0.12em] text-blood-ink uppercase">For LLMs</p>
-        <p class="m-0 text-[15px] leading-[1.65] text-ink-soft">The same source is exported as <code class="inline-code">/llms.txt</code> for a compact index, <code class="inline-code">/llms-full.txt</code> for the complete manual, and <code class="inline-code">/docs/&lt;slug&gt;.md</code> per page.</p>
-      </div>
-      <div class="flex flex-wrap gap-2.5 md:justify-end">
-        <a class="btn btn-ghost" href="/docs/for-llms/">Guide for LLMs</a>
-        <a class="btn btn-ghost" href="/llms.txt">llms.txt</a>
-        <a class="btn btn-ghost" href="/llms-full.txt">llms-full.txt</a>
-      </div>
-    </div>
-  </div>
-</section>
-</main>
-"###)
-    out.push(render_footer())
+    let start_links: str = "${home_path_link(locale, "quickstart", specs.clone())}${home_path_link(locale, "concepts", specs.clone())}${home_path_link(locale, "installation", specs.clone())}"
+    let work_links: str = "${home_path_link(locale, "configuration", specs.clone())}${home_path_link(locale, "events", specs.clone())}${home_path_link(locale, "ai-agents", specs.clone())}${home_path_link(locale, "quadlets", specs.clone())}${home_path_link(locale, "operations", specs.clone())}"
+    let ref_links: str = "${home_path_link(locale, "cli", specs.clone())}${home_path_link(locale, "configuration-reference", specs.clone())}${home_path_link(locale, "providers", specs.clone())}${home_path_link(locale, "diagnostics", specs.clone())}"
+    let llm_body: str = escape_html(ui.llm_strip_body)
+        .replace("{{llms}}", "<code class=\"inline-code\">/llms.txt</code>")
+        .replace("{{llms_full}}", "<code class=\"inline-code\">/llms-full.txt</code>")
+        .replace("{{page_md}}", "<code class=\"inline-code\">${escape_html(locale.prefix)}/docs/&lt;slug&gt;.md</code>")
+    out.push("<section class=\"border-t border-line bg-night-soft\" aria-labelledby=\"paths-title\">\n  <div class=\"section-shell py-16 md:py-20\">\n    <header class=\"mb-10 max-w-[700px]\">\n      <p class=\"eyebrow\">${escape_html(ui.paths_eyebrow)}</p>\n      <h2 class=\"section-title\" id=\"paths-title\">${escape_html(ui.paths_title)}</h2>\n      <p class=\"section-lead mt-4\">${escape_html(ui.paths_lead)}</p>\n    </header>\n    <div class=\"grid gap-5 lg:grid-cols-3\">\n")
+    out.push(home_path("01", ui.path1_title, ui.path1_blurb, start_links, docs_path, ui.paths_browse))
+    out.push(home_path("02", ui.path2_title, ui.path2_blurb, work_links, docs_path, ui.paths_browse))
+    out.push(home_path("03", ui.path3_title, ui.path3_blurb, ref_links, docs_path, ui.paths_browse))
+    out.push("    </div>\n    <div class=\"mt-6 flex flex-col gap-5 rounded-2xl border border-line bg-panel px-6 py-6 md:flex-row md:items-center md:justify-between md:px-8\">\n      <div class=\"max-w-[64ch]\">\n        <p class=\"m-0 mb-1.5 font-mono text-[11.5px] font-medium tracking-[0.12em] text-blood-ink uppercase\">${escape_html(ui.llm_strip_eyebrow)}</p>\n        <p class=\"m-0 text-[15px] leading-[1.65] text-ink-soft\">$llm_body</p>\n      </div>\n      <div class=\"flex flex-wrap gap-2.5 md:justify-end\">\n        <a class=\"btn btn-ghost\" href=\"${escape_html(locale_doc_path(locale, "for-llms"))}\">${escape_html(ui.llm_strip_cta)}</a>\n        <a class=\"btn btn-ghost\" href=\"/llms.txt\">llms.txt</a>\n        <a class=\"btn btn-ghost\" href=\"/llms-full.txt\">llms-full.txt</a>\n      </div>\n    </div>\n  </div>\n</section>\n</main>\n")
+    out.push(render_footer(locale))
     out.push("</body>\n</html>\n")
     out
 }

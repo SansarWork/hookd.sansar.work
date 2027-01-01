@@ -4,6 +4,7 @@ namespace hookd.docs
 pub struct Rendered {
     pub html: str
     pub headings: Vec<Heading>
+    pub heading_ids: Vec<str>
 }
 
 pub fn find_opt(s: str, needle: str, from: u64) -> Option<u64> {
@@ -199,10 +200,10 @@ fn highlight_code_blocks(html: str) -> str {
     out
 }
 
-fn wrap_tables(html: str) -> str {
+fn wrap_tables(html: str, aria_label: str) -> str {
     let a = html.replace(
         "<table>",
-        "<div class=\"table-wrap\" role=\"region\" aria-label=\"Scrollable table\" tabindex=\"0\"><table>",
+        "<div class=\"table-wrap\" role=\"region\" aria-label=\"${escape_html(aria_label)}\" tabindex=\"0\"><table>",
     )
     a.replace("</table>", "</table></div>")
 }
@@ -212,13 +213,15 @@ pub fn preserve_brand_case(html: str) -> str {
     html.replace("HookD", "<span class=\"normal-case\">HookD</span>")
 }
 
-fn add_heading_anchors(html: str) -> Rendered {
+fn add_heading_anchors(html: str, id_overrides: Vec<str>, anchor_prefix: str) -> Rendered {
     let out: str = std.text.with_capacity(html.len() + 256u64)
     let headings: Vec<Heading> = []
+    let heading_ids: Vec<str> = []
     let at: u64 = 0
+    let heading_index: u64 = 0
     loop {
-        let h2: Option<u64> = find_opt(html, "<h2 id=\"", at)
-        let h3: Option<u64> = find_opt(html, "<h3 id=\"", at)
+        let h2: Option<u64> = find_opt(html, "<h2", at)
+        let h3: Option<u64> = find_opt(html, "<h3", at)
         let chosen: Option<(u64, u8)> = match (h2, h3) {
             (.Some(a), .Some(b)) => if a <= b { .Some((a, 2u8)) } else { .Some((b, 3u8)) },
             (.Some(a), .None) => .Some((a, 2u8)),
@@ -230,23 +233,15 @@ fn add_heading_anchors(html: str) -> Rendered {
             break
         }
         out.push(html[at..start])
-        let prefix: str = if level == 2u8 { "<h2 id=\"" } else { "<h3 id=\"" }
         let close_tag: str = if level == 2u8 { "</h2>" } else { "</h3>" }
-        let id_start: u64 = start + prefix.len()
-        let id_end: u64 = match find_opt(html, "\"", id_start) {
+        let open_end: u64 = match find_opt(html, ">", start) {
             .Some(v) => v,
             .None => {
                 out.push(html[start..html.len()])
                 break
             },
         }
-        let open_end: u64 = match find_opt(html, ">", id_end) {
-            .Some(v) => v,
-            .None => {
-                out.push(html[start..html.len()])
-                break
-            },
-        }
+        let open_tag: str = html[start..open_end + 1u64]
         let close_at: u64 = match find_opt(html, close_tag, open_end + 1u64) {
             .Some(v) => v,
             .None => {
@@ -254,29 +249,62 @@ fn add_heading_anchors(html: str) -> Rendered {
                 break
             },
         }
-        let id: str = html[id_start..id_end]
+        let existing_id: str = ""
+        let id_marker: str = if level == 2u8 { "<h2 id=\"" } else { "<h3 id=\"" }
+        if open_tag.starts_with(id_marker) {
+            let id_start: u64 = id_marker.len()
+            match find_opt(open_tag, "\"", id_start) {
+                .Some(id_end) => existing_id = open_tag[id_start..id_end].clone(),
+                .None => {},
+            }
+        }
+        let id: str = if heading_index < id_overrides.len() && !id_overrides[heading_index].is_empty() {
+            id_overrides[heading_index].clone()
+        } else {
+            existing_id.clone()
+        }
         let inner_raw: str = html[open_end + 1u64..close_at].clone()
         let inner: str = preserve_brand_case(inner_raw)
         let label: str = html_to_text(inner)
         let label_attr: str = escape_html(label)
         let open_name: str = if level == 2u8 { "h2" } else { "h3" }
-        out.push("<$open_name id=\"$id\">")
-        out.push(inner)
-        out.push("<a class=\"heading-anchor\" href=\"#$id\" aria-label=\"Link to section: $label_attr\">#</a>")
-        out.push("</$open_name>")
+        if id.is_empty() {
+            out.push("<$open_name>")
+            out.push(inner)
+            out.push("</$open_name>")
+        } else {
+            out.push("<$open_name id=\"$id\">")
+            out.push(inner)
+            out.push("<a class=\"heading-anchor\" href=\"#$id\" aria-label=\"${escape_html(anchor_prefix)}$label_attr\">#</a>")
+            out.push("</$open_name>")
+        }
+        heading_ids.push(id.clone())
         if level == 2u8 {
             headings.push(Heading { id: id.clone(), text: label })
         }
+        heading_index += 1u64
         at = close_at + close_tag.len()
     }
-    Rendered { html: out, headings }
+    Rendered { html: out, headings, heading_ids }
 }
 
 pub fn render_markdown(src: str) -> Rendered {
     let raw: str = md.to_html(src)
     let code: str = highlight_code_blocks(raw)
-    let tables: str = wrap_tables(code)
-    add_heading_anchors(tables)
+    let tables: str = wrap_tables(code, "Scrollable table")
+    add_heading_anchors(tables, [], "Link to section: ")
+}
+
+pub fn render_markdown_localized(
+    src: str,
+    id_overrides: Vec<str>,
+    table_aria: str,
+    anchor_prefix: str,
+) -> Rendered {
+    let raw: str = md.to_html(src)
+    let code: str = highlight_code_blocks(raw)
+    let tables: str = wrap_tables(code, table_aria)
+    add_heading_anchors(tables, id_overrides, anchor_prefix)
 }
 
 fn is_space_byte(b: u8) -> bool {

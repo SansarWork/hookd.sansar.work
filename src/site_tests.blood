@@ -499,7 +499,7 @@ test "Markdown, API, LLM exports, and search pages follow the request origin" {
         let sitemap_body: str = body_text(sitemap)
         assert header_has(sitemap, "Vary", "X-Forwarded-Host")
         assert sitemap_body.contains("<loc>https://docs.example.test/</loc>")
-        assert count_occurrences(sitemap_body, "<url>") == 18u64
+        assert count_occurrences(sitemap_body, "<url>") == 162u64
         assert !sitemap_body.contains(ORIGIN_TOKEN)
         let sitemap_other: http.Response = http.call(.Get, "/sitemap.xml", OTHER_HEADERS)
         assert body_text(sitemap_other).contains("<loc>https://other.example.test/</loc>")
@@ -750,4 +750,142 @@ test "every origin cache is complete and free of template artifacts" {
     assert alt.home.encoded.text.contains("<link rel=\"canonical\" href=\"https://alt.example/\">")
     assert alt.home.encoded.etag != cache.home.encoded.etag
     assert alt.pages[0].encoded.text.contains("<link rel=\"canonical\" href=\"https://alt.example/docs/quickstart/\">")
+}
+
+
+test "localized routes expose translated slugs, hreflang alternates, RTL, and a page-preserving switcher" {
+    provide { HookdVersion.Static("0.0.1"), DocsSite("") } {
+        let site: Site = build_site()
+        assert site.locale_defs.len() == 9u64
+        assert site.localized.len() == 9u64
+        let prefixes: Vec<str> = ["", "/fr", "/de", "/es", "/pt", "/ar", "/cn", "/ru", "/jp"]
+        for li in 0..site.localized.len() {
+            let loc = site.locale_defs[li]
+            assert loc.code == loc.code && !loc.native_name.is_empty()
+            assert loc.slugs.len() == 16u64
+            assert site.localized[li].pages.len() == 16u64
+            assert site.localized[li].records.len() > 0u64
+            for a in 0..loc.slugs.len() {
+                let slug: str = loc.slugs[a]
+                assert !slug.is_empty()
+                assert !slug.contains("%") && !slug.contains(" ") && !slug.contains("/")
+                for b in a + 1u64..loc.slugs.len() {
+                    assert loc.slugs[b] != slug
+                }
+            }
+            let home: http.Response = http.call(.Get, "${loc.prefix}/", DOCS_HEADERS)
+            assert home.status == 200u16
+            let home_body: str = body_text(home)
+            assert home_body.contains("<html lang=\"${loc.lang}\"")
+            assert home_body.contains("<link rel=\"canonical\" href=\"https://docs.example.test${loc.prefix}/\">")
+            assert home_body.contains("hreflang=\"${loc.hreflang}\" href=\"https://docs.example.test${loc.prefix}/\"")
+            assert home_body.contains("hreflang=\"x-default\" href=\"https://docs.example.test/\"")
+            assert home_body.contains("data-lang-link")
+            assert home_body.contains("lang=\"${loc.lang}\"")
+            assert home_body.contains("property=\"og:locale\" content=\"${loc.og_locale}\"")
+            assert prefixes.contains(loc.prefix)
+        }
+
+        // French quick-start page: translated URL, stable anchors, localized links, and full alternates.
+        let fr_resp: http.Response = http.call(.Get, "/fr/docs/demarrage-rapide/", DOCS_HEADERS)
+        assert fr_resp.status == 200u16
+        let fr: str = body_text(fr_resp)
+        assert fr.contains("<html lang=\"fr\">")
+        assert fr.contains("<link rel=\"canonical\" href=\"https://docs.example.test/fr/docs/demarrage-rapide/\">")
+        assert fr.contains("hreflang=\"en\" href=\"https://docs.example.test/docs/quickstart/\"")
+        assert fr.contains("hreflang=\"de\" href=\"https://docs.example.test/de/docs/schnellstart/\"")
+        assert fr.contains("hreflang=\"es\" href=\"https://docs.example.test/es/docs/inicio-rapido/\"")
+        assert fr.contains("hreflang=\"x-default\" href=\"https://docs.example.test/docs/quickstart/\"")
+        assert fr.contains("href=\"/de/docs/schnellstart/\"")
+        assert fr.contains("href=\"/fr/docs/demarrage-rapide.md\"")
+        assert fr.contains("id=\"what-you-will-build\"")
+        assert fr.contains("href=\"/fr/docs/agents-ia/\"")
+        assert fr.contains("data-lang-link aria-current=\"true\"")
+        assert fr.contains("data-search-api=\"/fr/api/search\"")
+        assert fr.contains("action=\"/fr/search/\"")
+        assert fr.contains("\"inLanguage\":\"fr\"")
+        assert fr.contains("property=\"og:locale\" content=\"fr_FR\"")
+        assert fr.contains("aria-label=\"Changer de langue")
+
+        // Arabic home and guide carry dir=rtl and switcher links with their own direction.
+        let ar: str = body_text(http.call(.Get, "/ar/docs/bidaya-saria/", DOCS_HEADERS))
+        assert ar.contains("<html lang=\"ar\" dir=\"rtl\">")
+        assert ar.contains("hreflang=\"en\" href=\"https://docs.example.test/docs/quickstart/\"")
+        assert ar.contains("href=\"/fr/docs/demarrage-rapide/\"")
+        assert ar.contains("dir=\"rtl\"")
+        assert ar.contains("id=\"what-you-will-build\"")
+        assert ar.contains("href=\"/ar/docs/bidaya-saria.md\"")
+
+        // Chinese, Japanese, and Russian use their BCP 47 language tags while keeping /cn and /jp paths.
+        let cn: str = body_text(http.call(.Get, "/cn/docs/kuaisu-kaishi/", DOCS_HEADERS))
+        assert cn.contains("<html lang=\"zh-CN\">")
+        assert cn.contains("href=\"/cn/docs/kuaisu-kaishi/\"")
+        let jp: str = body_text(http.call(.Get, "/jp/docs/kuikku-sutato/", DOCS_HEADERS))
+        assert jp.contains("<html lang=\"ja\">")
+        assert jp.contains("href=\"/jp/docs/kuikku-sutato/\"")
+        let ru: str = body_text(http.call(.Get, "/ru/docs/bystryy-start/", DOCS_HEADERS))
+        assert ru.contains("<html lang=\"ru\">")
+        assert ru.contains("href=\"/ru/docs/bystryy-start/\"")
+
+        // Docs index keeps the locale path in the switcher.
+        let fr_docs: str = body_text(http.call(.Get, "/fr/docs/", DOCS_HEADERS))
+        assert fr_docs.contains("href=\"/de/docs/\"")
+        assert fr_docs.contains("href=\"/fr/docs/quickstart/\"") == false
+    }
+}
+
+test "localized redirects, markdown, search, 404, and sitemap use translated URLs" {
+    provide { HookdVersion.Static("0.0.1"), DocsSite("") } {
+        let home_redirect: http.Response = http.call(.Get, "/fr", DOCS_HEADERS)
+        assert home_redirect.status == 308u16 && (home_redirect.header("Location") ?? "") == "/fr/"
+        let docs_redirect: http.Response = http.call(.Get, "/fr/docs", DOCS_HEADERS)
+        assert docs_redirect.status == 308u16 && (docs_redirect.header("Location") ?? "") == "/fr/docs/"
+        let page_redirect: http.Response = http.call(.Get, "/fr/docs/demarrage-rapide", DOCS_HEADERS)
+        assert page_redirect.status == 308u16 && (page_redirect.header("Location") ?? "") == "/fr/docs/demarrage-rapide/"
+        let search_redirect: http.Response = http.call(.Get, "/fr/search", DOCS_HEADERS)
+        assert search_redirect.status == 308u16 && (search_redirect.header("Location") ?? "") == "/fr/search/"
+        let english_slug_redirect: http.Response = http.call(.Get, "/fr/docs/quickstart/", DOCS_HEADERS)
+        assert english_slug_redirect.status == 308u16 && (english_slug_redirect.header("Location") ?? "") == "/fr/docs/demarrage-rapide/"
+        let english_md_redirect: http.Response = http.call(.Get, "/fr/docs/quickstart.md", DOCS_HEADERS)
+        assert english_md_redirect.status == 308u16 && (english_md_redirect.header("Location") ?? "") == "/fr/docs/demarrage-rapide.md"
+
+        let md: http.Response = http.call(.Get, "/fr/docs/demarrage-rapide.md", DOCS_HEADERS)
+        assert md.status == 200u16
+        let md_body: str = body_text(md)
+        assert md_body.contains("# Démarrage rapide")
+        assert md_body.contains("canonical: https://docs.example.test/fr/docs/demarrage-rapide/")
+        assert md_body.contains("(/fr/docs/agents-ia/)")
+        assert !md_body.contains(ORIGIN_TOKEN)
+
+        let api: http.Response = http.call(.Get, "/fr/api/search?q=quadlet")
+        assert api.status == 200u16
+        let api_body: str = body_text(api)
+        assert api_body.contains("\"url\":\"/fr/docs/quadlets/\"")
+        assert !api_body.contains("\"url\":\"/docs/")
+
+        let search: http.Response = http.call(.Get, "/fr/search/?q=quadlet", DOCS_HEADERS)
+        assert search.status == 200u16
+        let search_body: str = body_text(search)
+        assert search_body.contains("action=\"/fr/search/\"")
+        assert search_body.contains("data-search-api=\"/fr/api/search\"")
+        assert search_body.contains("href=\"/fr/docs/quadlets/\"")
+        assert search_body.contains("<link rel=\"canonical\" href=\"https://docs.example.test/fr/search/\">")
+
+        let nf: http.Response = http.call(.Get, "/fr/nope", DOCS_HEADERS)
+        assert nf.status == 404u16
+        let nf_body: str = body_text(nf)
+        assert nf_body.contains("<html lang=\"fr\">")
+        assert !nf_body.contains("rel=\"canonical\"")
+        let nf_page: http.Response = http.call(.Get, "/fr/docs/nope/", DOCS_HEADERS)
+        assert nf_page.status == 404u16
+        assert body_text(nf_page).contains("<html lang=\"fr\">")
+
+        let sitemap: str = body_text(http.call(.Get, "/sitemap.xml", DOCS_HEADERS))
+        assert sitemap.contains("xmlns:xhtml=\"http://www.w3.org/1999/xhtml\"")
+        assert sitemap.contains("<loc>https://docs.example.test/fr/docs/demarrage-rapide/</loc>")
+        assert sitemap.contains("<xhtml:link rel=\"alternate\" hreflang=\"ja\" href=\"https://docs.example.test/jp/docs/kuikku-sutato/\"/>")
+        assert sitemap.contains("<xhtml:link rel=\"alternate\" hreflang=\"x-default\" href=\"https://docs.example.test/docs/quickstart/\"/>")
+        assert count_occurrences(sitemap, "<url>") == 162u64
+        assert count_occurrences(sitemap, "hreflang=\"x-default\"") == 162u64
+    }
 }
