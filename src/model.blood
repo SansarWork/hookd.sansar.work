@@ -1,9 +1,9 @@
-/// Shared types and constants for the hookd documentation site.
+/// Shared types and constants for the HookD documentation site.
 namespace hookd.docs
 
 pub const ORIGIN_TOKEN: str = "__SITE_ORIGIN__"
 pub const ORIGIN_CACHE_LIMIT: u64 = 8u64
-pub const SITE_NAME: str = "hookd"
+pub const SITE_NAME: str = "HookD"
 pub const SITE_TAGLINE: str = "Webhooks in. Commands out."
 /// Placeholder filled with the latest hookd release version at response time.
 pub const HOOKD_VERSION_TOKEN: str = "__HOOKD_VERSION__"

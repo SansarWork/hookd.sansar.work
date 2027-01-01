@@ -5,12 +5,12 @@ pub fn guide_pages_a() -> Vec<PageSpec> {
     [
         page(
             "configuration",
-            "Configure hookd",
+            "Configure HookD",
             "Learn the shape of hookd.yaml for bare-metal GitOps, how repository scopes and commands fit together, and how validation catches mistakes early.",
             "Guides",
             r###"## GitOps policy in one YAML file
 
-`hookd.yaml` is the declarative half of a bare-metal GitOps setup. Commit it beside your scripts and Quadlet units: it says **where hookd listens**, **which repository events matter**, and **what to run** when they arrive. A typical deploy command then applies the rest of the desired state from Git with a small idempotent script.
+`hookd.yaml` is the declarative half of a bare-metal GitOps setup. Commit it beside your scripts and Quadlet units: it says **where HookD listens**, **which repository events matter**, and **what to run** when they arrive. A typical deploy command then applies the rest of the desired state from Git with a small idempotent script.
 
 The file has two jobs, mapped to two kinds of top-level keys:
 
@@ -143,7 +143,7 @@ hookd list
 hookd test --event release --payload fixtures/release-stable.json --dry-run
 ```
 
-`check` answers whether the file and host are valid. `list` shows what hookd understood, including each command's events and concurrency group. `test --dry-run` shows which commands a specific payload matches without running them. Omit `--dry-run` to execute synchronously.
+`check` answers whether the file and host are valid. `list` shows what HookD understood, including each command's events and concurrency group. `test --dry-run` shows which commands a specific payload matches without running them. Omit `--dry-run` to execute synchronously.
 
 Errors carry a code, a YAML location (`file:line:column` and key path), the problem, and usually a hint. For example:
 
@@ -173,17 +173,17 @@ The full list of codes lives in [Diagnostics and troubleshooting](/docs/diagnost
             "Events and filters",
             "Match Git provider events by name, action, wildcard, and payload when conditions, with practical recipes for pushes, tags, releases, and packages.",
             "Guides",
-            r###"## Git changes become hookd events
+            r###"## Git changes become HookD events
 
-Git hosts announce everything that matters for GitOps: a branch moved, a tag was pushed, a stable release was published, or a container image landed. hookd turns those signals into a qualified event and lets `when` filters inspect the payload before your scripts run.
+Git hosts announce everything that matters for GitOps: a branch moved, a tag was pushed, a stable release was published, or a container image landed. HookD turns those signals into a qualified event and lets `when` filters inspect the payload before your scripts run.
 
 ## From headers and payload to an event
 
-For each delivery, hookd combines an **event name** from the provider with an optional top-level **action** from the JSON payload. When an action exists, the qualified event is `name.action`; otherwise it is just `name`.
+For each delivery, HookD combines an **event name** from the provider with an optional top-level **action** from the JSON payload. When an action exists, the qualified event is `name.action`; otherwise it is just `name`.
 
 - A GitHub push has no action, so its qualified event is `push`.
 - A GitHub issue payload with `"action": "opened"` becomes `issues.opened`.
-- Bitbucket sends an `X-Event-Key` such as `repo:push`; hookd normalizes it into event `repo` plus action `push`, giving `repo.push`.
+- Bitbucket sends an `X-Event-Key` such as `repo:push`; HookD normalizes it into event `repo` plus action `push`, giving `repo.push`.
 - GitLab uses the payload's `object_kind` (or `event_name`) when present, normalized to lowercase with underscores; header names such as `Merge Request Hook` normalize as well.
 
 Event patterns are lowercase ASCII and use letters, digits, `_`, `.`, and `*`. The supported wildcard forms are the whole event (`*`), the whole name (`issues`), an exact action (`issues.opened`), any action of a name (`issues.*`), or any event with an action (`*.opened`).
@@ -311,7 +311,7 @@ If you only need one event with conditions, prefer the clearer `event:` plus top
 
 ## Recipes for tags, releases, packages, and containers
 
-hookd has no fixed event allowlist: any provider event name and payload `action` can be matched, and `when` narrows further.
+HookD has no fixed event allowlist: any provider event name and payload `action` can be matched, and `when` narrows further.
 
 | Goal | Event pattern | `when` filter |
 | --- | --- | --- |
@@ -372,11 +372,11 @@ jq '{action, draft: .release.draft, prerelease: .release.prerelease, tag: .relea
         page(
             "commands",
             "Commands and payloads",
-            "Run shell scripts safely from hookd, read the raw payload, control concurrency and timeouts, and decide how pending work recovers after a restart.",
+            "Run shell scripts safely from HookD, read the raw payload, control concurrency and timeouts, and decide how pending work recovers after a restart.",
             "Guides",
             r###"## Where GitOps logic runs
 
-In a bare-metal GitOps setup, commands are the small idempotent scripts that apply Git's desired state on the host. hookd picks the interpreter, injects event metadata, enforces timeouts and locks, and records the result. Keep the application-specific logic in scripts rather than giant inline YAML.
+In a bare-metal GitOps setup, commands are the small idempotent scripts that apply Git's desired state on the host. HookD picks the interpreter, injects event metadata, enforces timeouts and locks, and records the result. Keep the application-specific logic in scripts rather than giant inline YAML.
 
 ## Choose how a command runs
 
@@ -430,7 +430,7 @@ Windows supports webhook serving, shell commands, and the rest of the CLI and co
 
 ## Environment passed to commands
 
-Commands inherit hookd's environment plus these variables, set for each matched command:
+Commands inherit HookD's environment plus these variables, set for each matched command:
 
 | Variable | Example | Meaning |
 | --- | --- | --- |
@@ -447,7 +447,7 @@ Never interpolate payload fields into a shell command yourself. Do not write a s
 
 ## Read the raw payload
 
-For every matched delivery, hookd writes the raw request body to a new temporary file and names it in `HOOKD_PAYLOAD_PATH`. On POSIX the file is created exclusively with mode `0600` under an unpredictable name; on Windows it uses the host temp directory with equivalent owner-only protection. The file is removed after all matching commands for that delivery finish.
+For every matched delivery, HookD writes the raw request body to a new temporary file and names it in `HOOKD_PAYLOAD_PATH`. On POSIX the file is created exclusively with mode `0600` under an unpredictable name; on Windows it uses the host temp directory with equivalent owner-only protection. The file is removed after all matching commands for that delivery finish.
 
 The storefront triage command hands the path to a script:
 
@@ -482,7 +482,7 @@ The payload is the raw provider JSON. `when` filters never rewrite it. If a prov
 
 ## Working directory and timeouts
 
-`server.cwd` sets the default working directory for every command. A command's own `cwd` overrides it. Paths passed to `cwd` are handed to the child process as given, so relative paths resolve against the directory where `hookd` was started — not against the config file's directory. In production, prefer absolute paths such as `/srv/storefront`, or start hookd with a known working directory.
+`server.cwd` sets the default working directory for every command. A command's own `cwd` overrides it. Paths passed to `cwd` are handed to the child process as given, so relative paths resolve against the directory where `hookd` was started — not against the config file's directory. In production, prefer absolute paths such as `/srv/storefront`, or start HookD with a known working directory.
 
 ```yaml
 server:
@@ -535,7 +535,7 @@ acme/storefront:
 
 ## Decide what happens after a restart
 
-Every accepted delivery is stored in the pending spool before the `202` response. If `hookd` stops before a command starts, or crashes mid-delivery, the pending row survives. On the next start, hookd logs each pending delivery, re-matches it against the current config, and resolves a recovery policy for every matching command:
+Every accepted delivery is stored in the pending spool before the `202` response. If `hookd` stops before a command starts, or crashes mid-delivery, the pending row survives. On the next start, HookD logs each pending delivery, re-matches it against the current config, and resolves a recovery policy for every matching command:
 
 - `pending_strategy: skip` or `run` on the command is a local override;
 - `pending_strategy: inherit` (the default on commands) uses `server.pending_strategy`, which defaults to `skip`.
@@ -554,7 +554,7 @@ acme/storefront:
 
 With the config above, a pending `triage-issue` runs on startup, while other commands that were pending are logged and skipped. When one delivery has mixed strategies, only the commands resolved to `run` execute; the pending row is removed after those commands finish.
 
-> **Recovery is at-least-once for `run`.** If hookd crashed after a command succeeded but before the pending row was cleared, the command runs again on restart. Keep scripts idempotent (safe to run twice) and prefer the default `skip` for side effects that cannot be repeated. `pending_strategy` applies only to startup recovery; new deliveries accepted after startup always run all matching commands.
+> **Recovery is at-least-once for `run`.** If HookD crashed after a command succeeded but before the pending row was cleared, the command runs again on restart. Keep scripts idempotent (safe to run twice) and prefer the default `skip` for side effects that cannot be repeated. `pending_strategy` applies only to startup recovery; new deliveries accepted after startup always run all matching commands.
 
 ## Order, failure, and exit codes
 
@@ -572,9 +572,9 @@ For local runs:
 
 ## Write scripts that behave well
 
-Scripts are where storefront-specific logic belongs. Three habits make them dependable with hookd and with GitOps repetition:
+Scripts are where storefront-specific logic belongs. Three habits make them dependable with HookD and with GitOps repetition:
 
-1. **Fail loudly.** Start with `set -eu` (or your language's equivalent) so hookd sees a non-zero exit and records `failed`.
+1. **Fail loudly.** Start with `set -eu` (or your language's equivalent) so HookD sees a non-zero exit and records `failed`.
 2. **Read data, do not source it.** Use `jq -r` or a JSON parser on `$HOOKD_PAYLOAD_PATH`; never `eval` payload content or build shell commands from unquoted fields.
 3. **Make successful re-runs harmless.** Pulls, image updates, unit writes, and notifications should tolerate being repeated once, since `pending_strategy: run` and manual replays can repeat a delivery.
 

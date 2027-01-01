@@ -6,15 +6,15 @@ pub fn guide_pages_b() -> Vec<PageSpec> {
         page(
             "quadlets",
             "Deploy with Podman Quadlets",
-            "Use hookd Quadlet commands to write Podman units, reload systemd, and start or restart services from Git events on bare-metal Linux.",
+            "Use HookD Quadlet commands to write Podman units, reload systemd, and start or restart services from Git events on bare-metal Linux.",
             "Guides",
             r###"## Declarative containers on bare metal
 
-Podman Quadlets let you describe a container as a plain unit file such as `storefront.container`. systemd's Quadlet generator turns it into a service. Keep the unit file in Git with the rest of your desired state, and hookd can own the rollout: write the unit, run `daemon-reload`, then `start` or `restart` the generated service.
+Podman Quadlets let you describe a container as a plain unit file such as `storefront.container`. systemd's Quadlet generator turns it into a service. Keep the unit file in Git with the rest of your desired state, and HookD can own the rollout: write the unit, run `daemon-reload`, then `start` or `restart` the generated service.
 
 The storefront uses this for container rollouts. A `package.published` or `registry_package.published` event for a container image writes `storefront.container` and restarts `storefront.service`, under the same `storefront-deploy` lock as pushes to `main`.
 
-> **Host requirement:** Quadlet commands run only on Linux with a healthy systemd manager and the Podman Quadlet generator. hookd checks every configured Quadlet target before `check`, `list`, `serve`, and `test` proceed, even if the Quadlet command would not match the delivery being tested.
+> **Host requirement:** Quadlet commands run only on Linux with a healthy systemd manager and the Podman Quadlet generator. HookD checks every configured Quadlet target before `check`, `list`, `serve`, and `test` proceed, even if the Quadlet command would not match the delivery being tested.
 
 ## The storefront unit
 
@@ -57,7 +57,7 @@ acme/storefront:
       action: restart
 ```
 
-`file: ./quadlets/storefront.container` resolves relative to the command's effective `cwd` (the command's own `cwd`, otherwise `server.cwd`). In the production setup `server.cwd` is `/srv/storefront`, so hookd reads `/srv/storefront/quadlets/storefront.container`. `service: storefront` is optional; it makes the `systemctl` target explicit. `action: restart` is the default and may be omitted.
+`file: ./quadlets/storefront.container` resolves relative to the command's effective `cwd` (the command's own `cwd`, otherwise `server.cwd`). In the production setup `server.cwd` is `/srv/storefront`, so HookD reads `/srv/storefront/quadlets/storefront.container`. `service: storefront` is optional; it makes the `systemctl` target explicit. `action: restart` is the default and may be omitted.
 
 On a matching delivery hookd:
 
@@ -66,7 +66,7 @@ On a matching delivery hookd:
 3. runs `systemctl [--user] daemon-reload`;
 4. runs `systemctl [--user] restart storefront.service` (or `start` with `action: start`).
 
-Both `systemctl` calls use the command's or server's timeout and appear in logs, results, and traces like any other command. If `daemon-reload` fails, hookd stops there and does not attempt the service action.
+Both `systemctl` calls use the command's or server's timeout and appear in logs, results, and traces like any other command. If `daemon-reload` fails, HookD stops there and does not attempt the service action.
 
 ## Inline units and file units
 
@@ -123,16 +123,16 @@ Without `dir:`, the target directory and manager follow each other:
 | Non-root, `user` omitted or `true` | `systemctl --user` | `$XDG_CONFIG_HOME/containers/systemd`, falling back to `~/.config/containers/systemd` |
 | `dir: ~/...` | manager chosen by `user` or uid | `~` expands with the current user's home directory |
 
-Pick the right manager for the service account. A non-root user needs a running **user systemd manager** to use `systemctl --user`; in a system service that runs without a user session, either use a system-level unit with `user: false` and the required privileges, or run hookd itself as a user service with lingering enabled, as shown in [Deploy behind a reverse proxy](/docs/deployment/). Do not assume a non-root system service can control a user manager it does not have.
+Pick the right manager for the service account. A non-root user needs a running **user systemd manager** to use `systemctl --user`; in a system service that runs without a user session, either use a system-level unit with `user: false` and the required privileges, or run HookD itself as a user service with lingering enabled, as shown in [Deploy behind a reverse proxy](/docs/deployment/). Do not assume a non-root system service can control a user manager it does not have.
 
 If the home directory cannot be determined for a user Quadlet, validation fails with `HOOKD-CFG010`; set `XDG_CONFIG_HOME`, `HOME`, or `quadlet.dir`.
 
 ## Host validation and failures
 
-Before loading any config that contains a Quadlet command, hookd validates the host:
+Before loading any config that contains a Quadlet command, HookD validates the host:
 
 - On Windows, macOS, or Wasm, the command is rejected with `HOOKD-CFG011` at its YAML location.
-- On Linux, hookd probes the manager each Quadlet targets with `systemctl is-system-running` or `systemctl --user is-system-running`.
+- On Linux, HookD probes the manager each Quadlet targets with `systemctl is-system-running` or `systemctl --user is-system-running`.
 - Missing `systemctl`, a non-systemd init, a stopped user manager, or a degraded/maintenance manager is rejected with `HOOKD-CFG012`, including the command's file, line, column, and `...quadlet` key path.
 - A timeout during the probe is also rejected.
 
@@ -168,17 +168,17 @@ acme/storefront:
       action: restart
 ```
 
-The service user is `deploy`, hookd runs as a systemd user service, and both commands use `systemctl --user` against `deploy`'s user manager. The [complete example](/docs/recipes/) bundles this with scripts, environment, and test fixtures.
+The service user is `deploy`, HookD runs as a systemd user service, and both commands use `systemctl --user` against `deploy`'s user manager. The [complete example](/docs/recipes/) bundles this with scripts, environment, and test fixtures.
 "###,
         ),
         page(
             "deployment",
             "Deploy behind a reverse proxy",
-            "Run hookd as an unprivileged systemd user service for bare-metal GitOps: terminate TLS with Caddy or nginx, point GitHub at it, and verify the path.",
+            "Run HookD as an unprivileged systemd user service for bare-metal GitOps: terminate TLS with Caddy or nginx, point GitHub at it, and verify the path.",
             "Guides",
             r###"## A production GitOps host on bare metal
 
-hookd intentionally listens on plain HTTP. A reverse proxy owns the public TLS endpoint and forwards to hookd on loopback, while hookd runs as an unprivileged systemd user service with a durable SQLite log beside its config:
+HookD intentionally listens on plain HTTP. A reverse proxy owns the public TLS endpoint and forwards to HookD on loopback, while HookD runs as an unprivileged systemd user service with a durable SQLite log beside its config:
 
 ```text
 GitHub (or another provider)
@@ -201,11 +201,11 @@ The example assumes:
 - Host `storefront-1`, Linux with systemd and rootless Podman.
 - Dedicated user `deploy`, with a home directory `/home/deploy`.
 - Application checkout, scripts, and `quadlets/` under `/srv/storefront`.
-- hookd installed at `/usr/local/bin/hookd`.
+- HookD installed at `/usr/local/bin/hookd`.
 - Public webhook hostname `hooks.acme.example`.
 - No firewall exposure for port `8787`: only the proxy connects to it.
 
-Running hookd as a **user service** keeps the Quadlet path coherent: a non-root hookd invokes `systemctl --user`, and that manager exists for `deploy`. If you prefer a root system service, set `quadlet.user: false` on Quadlet commands and make sure the service account has the privileges to drive the system manager; a non-root system service cannot use a user manager it has no session with.
+Running HookD as a **user service** keeps the Quadlet path coherent: a non-root HookD invokes `systemctl --user`, and that manager exists for `deploy`. If you prefer a root system service, set `quadlet.user: false` on Quadlet commands and make sure the service account has the privileges to drive the system manager; a non-root system service cannot use a user manager it has no session with.
 
 ## Prepare the host
 
@@ -226,7 +226,7 @@ podman info --format '{{.Host.Security.Rootless}}'
 systemctl --user is-system-running
 ```
 
-`systemctl --user is-system-running` should report `running`; hookd's Quadlet validation rejects degraded or maintenance managers (`HOOKD-CFG012`), so investigate any degraded units before relying on Quadlets. The `install -d` command above creates `/srv/storefront` owned by `deploy` with mode `0755`.
+`systemctl --user is-system-running` should report `running`; HookD's Quadlet validation rejects degraded or maintenance managers (`HOOKD-CFG012`), so investigate any degraded units before relying on Quadlets. The `install -d` command above creates `/srv/storefront` owned by `deploy` with mode `0755`.
 
 Populate the application directory with the storefront checkout, `scripts/`, and `quadlets/storefront.container` as user `deploy`.
 
@@ -313,7 +313,7 @@ set -a; . ~/.config/hookd.env; set +a
 HOOKD_CONFIG=~/.config/hookd.yaml /usr/local/bin/hookd check
 ```
 
-## Run hookd as a user service
+## Run HookD as a user service
 
 For a new host, `hookd init --start=systemd-user` can write the config and a `hookd.service` unit under `~/.config/systemd/user` and enable/restart it automatically; the manual unit below is useful when you already have a production config or want extra service hardening.
 
@@ -383,7 +383,7 @@ curl -sS https://hooks.acme.example/healthz
 curl -sS https://hooks.acme.example/readyz
 ```
 
-`/healthz`, `/readyz`, `/metrics`, and the root `/` all live on the same hookd listener, so the proxy decides what the public can see. Blocking `/metrics` is a safe default; a public probe path is fine because the health replies contain no sensitive data.
+`/healthz`, `/readyz`, `/metrics`, and the root `/` all live on the same HookD listener, so the proxy decides what the public can see. Blocking `/metrics` is a safe default; a public probe path is fine because the health replies contain no sensitive data.
 
 ## Or terminate TLS with nginx
 
@@ -414,7 +414,7 @@ server {
 }
 ```
 
-On nginx versions before 1.25, use `listen 443 ssl http2;` instead of `http2 on;`. `client_max_body_size 10m` matches hookd's default `server.max_body_bytes`; if you change one, keep the other aligned. Reload with `sudo systemctl reload nginx` and test the public health endpoints as above.
+On nginx versions before 1.25, use `listen 443 ssl http2;` instead of `http2 on;`. `client_max_body_size 10m` matches HookD's default `server.max_body_bytes`; if you change one, keep the other aligned. Reload with `sudo systemctl reload nginx` and test the public health endpoints as above.
 
 ## Point GitHub at the proxy
 
@@ -440,7 +440,7 @@ hookd upgrade
 systemctl --user restart hookd
 ```
 
-`hookd upgrade` reads the latest GitHub release checksum for the current platform asset (Linux, macOS, or Windows), skips the download when the running executable already matches, verifies the downloaded binary's SHA-256, and atomically replaces the real path while preserving symlinks and the existing executable's permissions, ownership, timestamps, and extended attributes/labels (including SELinux contexts and file capabilities). It needs `curl` on `PATH`, uses `cp` on Linux to carry those labels and metadata onto the staged replacement, and on Linux, if replacing the executable requires administrator privileges, stages the verified download and retries the install through `sudo`, `doas`, or `pkexec`. User-space services restart without elevation; system services restart directly as root, use passwordless `sudo -n` when available, and otherwise explain the privilege requirement before escalating. A restart failure reports `HOOKD-UPG005` after the binary has been updated. No service is restarted when hookd was already up to date or the upgrade failed.
+`hookd upgrade` reads the latest GitHub release checksum for the current platform asset (Linux, macOS, or Windows), skips the download when the running executable already matches, verifies the downloaded binary's SHA-256, and atomically replaces the real path while preserving symlinks and the existing executable's permissions, ownership, timestamps, and extended attributes/labels (including SELinux contexts and file capabilities). It needs `curl` on `PATH`, uses `cp` on Linux to carry those labels and metadata onto the staged replacement, and on Linux, if replacing the executable requires administrator privileges, stages the verified download and retries the install through `sudo`, `doas`, or `pkexec`. User-space services restart without elevation; system services restart directly as root, use passwordless `sudo -n` when available, and otherwise explain the privilege requirement before escalating. A restart failure reports `HOOKD-UPG005` after the binary has been updated. No service is restarted when HookD was already up to date or the upgrade failed.
 
 The self-update rule generated by `hookd init` runs plain `hookd upgrade` on `"[github]:SansarWork/hookd"` `release.published` events, so it gets this automatic service restart when the updated executable matches a host service. If you prefer a manual replacement, install the new binary and restart the same way:
 
@@ -457,11 +457,11 @@ Back up three things: `~/.config/hookd.yaml`, `~/.config/hookd.env` (in your sec
 sqlite3 ~/.config/hookd.deliveries.sqlite3 ".backup 'hookd-deliveries-$(date +%F).sqlite3'"
 ```
 
-Restoring an old database while hookd is stopped is supported; remember that delivery IDs older than 30 days are pruned, so a restored database only prevents repeats for IDs it still contains. Captured rows also expire according to `capture.retention`.
+Restoring an old database while HookD is stopped is supported; remember that delivery IDs older than 30 days are pruned, so a restored database only prevents repeats for IDs it still contains. Captured rows also expire according to `capture.retention`.
 
 ## Security checklist
 
-- hookd binds `127.0.0.1`; the proxy is the only public listener.
+- HookD binds `127.0.0.1`; the proxy is the only public listener.
 - TLS is terminated at the proxy with a valid certificate.
 - `GITHUB_WEBHOOK_SECRET` is a long random value, kept out of YAML and logs, mode `0600` on the env file.
 - `/metrics` is blocked or restricted at the proxy unless you intend to expose it.
@@ -473,8 +473,8 @@ Restoring an old database while hookd is stopped is supported; remember that del
         ),
         page(
             "operations",
-            "Operate and recover hookd",
-            "Run hookd like a GitOps appliance: read logs, probe health, reload and drain safely, dedupe, capture and replay, and export Prometheus or OpenTelemetry.",
+            "Operate and recover HookD",
+            "Run HookD like a GitOps appliance: read logs, probe health, reload and drain safely, dedupe, capture and replay, and export Prometheus or OpenTelemetry.",
             "Guides",
             r###"## Accepted, pending, and done
 
@@ -534,7 +534,7 @@ With `enabled: false`, no health routes are registered and they return `404`. Cu
 
 ## Reload configuration with SIGHUP
 
-Send `SIGHUP` (or run `systemctl --user reload hookd` with the unit from the deployment guide). hookd re-reads the same config path using the same CLI overrides, validates YAML, host support, secrets, and route compilation, then atomically swaps the active snapshot.
+Send `SIGHUP` (or run `systemctl --user reload hookd` with the unit from the deployment guide). HookD re-reads the same config path using the same CLI overrides, validates YAML, host support, secrets, and route compilation, then atomically swaps the active snapshot.
 
 Applied live to new requests and jobs:
 
@@ -554,7 +554,7 @@ On failure, the standard diagnostic is printed to stderr, followed by `hookd: co
 `SIGINT` and `SIGTERM` start a graceful drain:
 
 - The listener stops accepting new connections and connections close with `Connection: close` within `server.drain_secs` (default `30`; `0` closes immediately). Accepted deliveries already received their `202`, so this is normally quick.
-- Commands and Quadlets that are already running are **not** cancelled or killed; hookd waits for them to finish. Each is still bounded by its own `timeout_secs`.
+- Commands and Quadlets that are already running are **not** cancelled or killed; HookD waits for them to finish. Each is still bounded by its own `timeout_secs`.
 - Queued deliveries whose commands have not started stay in the pending spool for the next start.
 - The shutdown log reports drained and left-pending counts, followed by `hookd: stopped`; exit status is `0`. Extra signals during the drain are logged and ignored.
 
@@ -571,7 +571,7 @@ The SQLite database beside the config file stores delivery claims, pending rows,
 - Deduplication is at-most-once even if the first attempt's command failed. Use `hookd replay` (below) to run a captured delivery again.
 - If the database is unreadable or corrupt, startup fails with `HOOKD-IO001` naming the file. If claiming or spooling fails while handling a request, the server answers `500` and runs no commands.
 
-To intentionally let a provider's redelivery of the **same id** run again through HTTP, stop hookd and remove the claim and any pending row, or remove the database file if you do not need any history:
+To intentionally let a provider's redelivery of the **same id** run again through HTTP, stop HookD and remove the claim and any pending row, or remove the database file if you do not need any history:
 
 ```sh
 systemctl --user stop hookd
@@ -584,14 +584,14 @@ Table names may change between versions; `hookd replay --delivery ID` is the sup
 
 ## Recover pending deliveries on start
 
-On startup, hookd logs every pending accepted delivery, re-matches it against the current config, and resolves a policy per matching command:
+On startup, HookD logs every pending accepted delivery, re-matches it against the current config, and resolves a policy per matching command:
 
 - a command-level `pending_strategy` of `skip` or `run` wins;
 - otherwise `server.pending_strategy` applies (`skip` by default).
 
 `skip` logs the command as ignored; if no command is selected to run, the pending row is removed. `run` logs and queues the selected commands; mixed strategies execute only the commands resolved to `run`, then remove the row after they finish. New deliveries accepted after startup always run every matching command.
 
-Use `run` for idempotent work such as refreshing a deployment source or sending an at-least-once notification. Prefer `skip` for non-repeatable side effects. If hookd crashed in the middle of a delivery, `run` may execute commands that already completed before the crash.
+Use `run` for idempotent work such as refreshing a deployment source or sending an at-least-once notification. Prefer `skip` for non-repeatable side effects. If HookD crashed in the middle of a delivery, `run` may execute commands that already completed before the crash.
 
 ## Capture and replay deliveries
 
@@ -641,7 +641,7 @@ server:
     endpoint: /metrics
 ```
 
-`GET /metrics` returns Prometheus text (`text/plain; version=0.0.4; charset=utf-8`). Other methods on the registered endpoint return `405`. The route sits on the same listener as webhooks and health checks, so block or firewall it if hookd is reachable beyond loopback. A minimal scrape config:
+`GET /metrics` returns Prometheus text (`text/plain; version=0.0.4; charset=utf-8`). Other methods on the registered endpoint return `405`. The route sits on the same listener as webhooks and health checks, so block or firewall it if HookD is reachable beyond loopback. A minimal scrape config:
 
 ```yaml
 scrape_configs:
@@ -679,13 +679,13 @@ What gets exported:
 
 - One `Server` span per webhook HTTP delivery, named `POST <server.path>`. It continues incoming W3C trace context (`traceparent`/`tracestate`) and carries HTTP method/route/status plus `hookd.event`, `hookd.event.name`, `hookd.action`, `hookd.delivery`, `hookd.repository`, `hookd.sender`, and `hookd.ref`. Acceptance spans finish at `202`/`200` or with error status on rejection.
 - One `Internal` span per matching command, named `hookd.command <name>`, with command name, `ok`, `status`, `timed_out`, and `elapsed_ms`. Failed commands set error status and record a `CommandFailed` exception event. Command spans are independent of the short acceptance span and flush after execution.
-- The six hookd metrics listed above when a metrics exporter is configured. Invalid OTLP settings log a warning and disable the affected signal without stopping the server. Export errors are logged to stderr and never fail webhook acceptance. Logs are not exported over OTLP; use stderr/journald.
+- The six HookD metrics listed above when a metrics exporter is configured. Invalid OTLP settings log a warning and disable the affected signal without stopping the server. Export errors are logged to stderr and never fail webhook acceptance. Logs are not exported over OTLP; use stderr/journald.
 
 ## Upgrade, backup, and restore
 
 Upgrade the binary with `hookd upgrade` (see [Upgrade in place](/docs/installation/#upgrade-in-place)). It preserves the executable's metadata/labels, requests privilege escalation for protected replacements, and after a successful replacement restarts an existing host service whose definition runs the updated executable path. Restart manually only if no matching service was detected; a restart failure reports `HOOKD-UPG005` after the binary was updated. For a rollback, keep the previous binary or install a pinned release with the one-line installer, restore the config if it changed, and restart the unit.
 
-Back up `~/.config/hookd.yaml`, keep `~/.config/hookd.env` in your secret manager, and back up `~/.config/hookd.deliveries.sqlite3` when dedupe IDs or captures matter. Use SQLite's online backup while hookd runs, or copy the file while hookd is stopped. To restore, stop hookd, put the database and config in place, validate with `hookd check`, and start again. A restored database only deduplicates IDs it still holds (claims expire after 30 days).
+Back up `~/.config/hookd.yaml`, keep `~/.config/hookd.env` in your secret manager, and back up `~/.config/hookd.deliveries.sqlite3` when dedupe IDs or captures matter. Use SQLite's online backup while HookD runs, or copy the file while HookD is stopped. To restore, stop HookD, put the database and config in place, validate with `hookd check`, and start again. A restored database only deduplicates IDs it still holds (claims expire after 30 days).
 "###,
         ),
         page(
@@ -701,7 +701,7 @@ This page collects every piece of the running example into a complete bare-metal
 - secret env file: `/home/deploy/.config/hookd.env` (`GITHUB_WEBHOOK_SECRET`)
 - delivery database: `/home/deploy/.config/hookd.deliveries.sqlite3` (beside the config)
 - application directory and command working directory: `/srv/storefront`
-- hookd running as the `deploy` systemd user service
+- HookD running as the `deploy` systemd user service
 - public webhook URL: `https://hooks.acme.example/`
 
 The four commands are the same ones introduced across the guides:
@@ -713,7 +713,7 @@ The four commands are the same ones introduced across the guides:
 | stable release published | `release-stable` | Prints a release notice. |
 | container package published | `roll-out-container` | Writes the storefront Quadlet and restarts the user service. |
 
-The result is GitOps without a cluster: Git holds the config, scripts, and Quadlet; signed Git events trigger the checkout or rollout; hookd verifies, spools, locks, and reports each attempt.
+The result is GitOps without a cluster: Git holds the config, scripts, and Quadlet; signed Git events trigger the checkout or rollout; HookD verifies, spools, locks, and reports each attempt.
 
 ## The full `hookd.yaml`
 
@@ -802,7 +802,7 @@ Restart=on-failure
 WantedBy=default.target
 ```
 
-Because hookd runs as the non-root user `deploy`, the rollout invokes `systemctl --user`, writes to `~/.config/containers/systemd/storefront.container` (or `$XDG_CONFIG_HOME/containers/systemd` when set), runs `systemctl --user daemon-reload`, and restarts `storefront.service`.
+Because HookD runs as the non-root user `deploy`, the rollout invokes `systemctl --user`, writes to `~/.config/containers/systemd/storefront.container` (or `$XDG_CONFIG_HOME/containers/systemd` when set), runs `systemctl --user daemon-reload`, and restarts `storefront.service`.
 
 ## The scripts
 
@@ -964,7 +964,7 @@ You can also send the fixtures through a local server by signing requests the wa
 5. Store your webhook secret in the environment variable named by `secret_env`; never commit it.
 6. If you do not use Quadlets, delete `roll-out-container` (or replace it with a shell command) and the host no longer needs systemd/Podman validation for it.
 7. Decide `pending_strategy` per command based on whether repeating a command is safe.
-8. Upgrade hookd with `hookd upgrade`; it automatically restarts an existing host service whose definition runs the updated executable, and reports `HOOKD-UPG005` if that restart fails after updating. See [Upgrade in place](/docs/installation/#upgrade-in-place).
+8. Upgrade HookD with `hookd upgrade`; it automatically restarts an existing host service whose definition runs the updated executable, and reports `HOOKD-UPG005` if that restart fails after updating. See [Upgrade in place](/docs/installation/#upgrade-in-place).
 9. Review [Providers and security](/docs/providers/) and the security checklist in [Deploy behind a reverse proxy](/docs/deployment/#security-checklist) before exposing the listener.
 "###,
         ),

@@ -1,11 +1,11 @@
-/// Landing page for the hookd documentation. Layout and color live in Tailwind utilities
+/// Landing page for the HookD documentation. Layout and color live in Tailwind utilities
 /// over the OKLCH Blood palette in assets/tailwind.css. The flow diagram is rendered from
 /// Mermaid with Pele at build time (src/diagrams.blood) and animated with CSS/SMIL.
 namespace hookd.docs
 
 pub fn home_json_ld() -> str {
-    let desc: str = "hookd is event-driven GitOps for bare metal, VMs, edge boxes, and laptops: one under-5 MB executable verifies signed Git webhooks, spools deliveries in SQLite, and runs shell commands or Podman Quadlets."
-    "{\"@context\":\"https://schema.org\",\"@graph\":[{\"@type\":\"WebSite\",\"name\":\"hookd documentation\",\"url\":\"$ORIGIN_TOKEN/\",\"description\":\"$desc\",\"inLanguage\":\"en\",\"potentialAction\":{\"@type\":\"SearchAction\",\"target\":{\"@type\":\"EntryPoint\",\"urlTemplate\":\"$ORIGIN_TOKEN/search/?q={search_term_string}\"},\"query-input\":\"required name=search_term_string\"}},{\"@type\":\"SoftwareApplication\",\"name\":\"hookd\",\"applicationCategory\":\"DeveloperApplication\",\"operatingSystem\":\"Linux, macOS, Windows\",\"softwareVersion\":\"$HOOKD_VERSION_TOKEN\",\"url\":\"$ORIGIN_TOKEN/\",\"description\":\"$desc\",\"featureList\":[\"GitOps for bare metal without Kubernetes in one self-contained executable under 5 MB\",\"GitHub, Gitea, GitLab, Bitbucket, and generic HMAC webhook verification\",\"Durable SQLite pending spool and delivery deduplication\",\"Event patterns, payload when filters, and per-event conditions\",\"Shell commands and Podman/Systemd Quadlet deployment\",\"Capture, replay, health endpoints, Prometheus metrics, OpenTelemetry, and self-upgrade\"],\"offers\":{\"@type\":\"Offer\",\"price\":\"0\",\"priceCurrency\":\"USD\"}}]}"
+    let desc: str = "HookD is event-driven GitOps for bare metal, VMs, edge boxes, and laptops: one under-5 MB executable verifies signed Git webhooks, spools deliveries in SQLite, and runs shell commands or Podman Quadlets."
+    "{\"@context\":\"https://schema.org\",\"@graph\":[{\"@type\":\"WebSite\",\"name\":\"HookD documentation\",\"url\":\"$ORIGIN_TOKEN/\",\"description\":\"$desc\",\"inLanguage\":\"en\",\"potentialAction\":{\"@type\":\"SearchAction\",\"target\":{\"@type\":\"EntryPoint\",\"urlTemplate\":\"$ORIGIN_TOKEN/search/?q={search_term_string}\"},\"query-input\":\"required name=search_term_string\"}},{\"@type\":\"SoftwareApplication\",\"name\":\"HookD\",\"applicationCategory\":\"DeveloperApplication\",\"operatingSystem\":\"Linux, macOS, Windows\",\"softwareVersion\":\"$HOOKD_VERSION_TOKEN\",\"url\":\"$ORIGIN_TOKEN/\",\"description\":\"$desc\",\"featureList\":[\"GitOps for bare metal without Kubernetes in one self-contained executable under 5 MB\",\"GitHub, Gitea, GitLab, Bitbucket, and generic HMAC webhook verification\",\"Durable SQLite pending spool and delivery deduplication\",\"Event patterns, payload when filters, and per-event conditions\",\"Shell commands and Podman/Systemd Quadlet deployment\",\"Capture, replay, health endpoints, Prometheus metrics, OpenTelemetry, and self-upgrade\"],\"offers\":{\"@type\":\"Offer\",\"price\":\"0\",\"priceCurrency\":\"USD\"}}]}"
 }
 
 fn home_feature(icon: str, title: str, body: str, href: str, more: str) -> str {
@@ -59,8 +59,8 @@ pub fn render_home(
     urls: AssetUrls,
 ) -> str {
     let info: HeadInfo = HeadInfo {
-        title: "hookd — GitOps for bare metal in one under-5 MB binary | Reference documentation",
-        description: "hookd turns signed Git webhooks into GitOps deploys on bare metal, VMs, and edge hosts — no Kubernetes. One under-5 MB executable verifies, spools, filters, locks, and runs shell commands or Podman Quadlets. Reference docs, practical guides, and LLM-readable text.",
+        title: "HookD — GitOps for bare metal in one under-5 MB binary | Reference documentation",
+        description: "HookD turns signed Git webhooks into GitOps deploys on bare metal, VMs, and edge hosts — no Kubernetes. One under-5 MB executable verifies, spools, filters, locks, and runs shell commands or Podman Quadlets. Reference docs, practical guides, and LLM-readable text.",
         canonical: absolute("/"),
         og_type: "website",
         json_ld: home_json_ld(),
@@ -90,14 +90,14 @@ pub fn render_home(
   <div class="relative mx-auto max-w-[1200px] px-6 pt-20 pb-14 text-center md:px-8 md:pt-24">
     <p class="eyebrow inline-flex items-center gap-2.5 rounded-full border border-line bg-panel/70 px-4 py-2 text-[11.5px] tracking-[0.12em]">
       <span class="inline-block h-2 w-2 rounded-full bg-blood-bright shadow-[0_0_0_4px_oklch(0.58_0.242_23/0.2)]" aria-hidden="true"></span>
-      hookd __HOOKD_VERSION__ · GitOps for bare metal
+      <span class="normal-case">HookD</span> __HOOKD_VERSION__ · GitOps for bare metal
     </p>
     <h1 class="mx-auto mt-7 mb-0 max-w-[1040px] font-display text-[clamp(54px,9.4vw,118px)] leading-[0.88] font-normal tracking-[-0.004em] text-ink uppercase" id="hero-title">
       <span class="block">Webhooks in.</span>
       <span class="block text-blood-bright">GitOps out.</span>
     </h1>
     <p class="mx-auto mt-7 mb-0 max-w-[64ch] text-[clamp(17px,1.55vw,20.5px)] leading-[1.62] text-ink-soft">
-      Git is the source of truth. hookd turns signed Git webhooks into deploys on bare metal, VMs, edge boxes, and laptops — no cluster, no control plane. One executable under 5 MB verifies, remembers, locks, and runs your shell commands or Podman Quadlets.
+      Git is the source of truth. HookD turns signed Git webhooks into deploys on bare metal, VMs, edge boxes, and laptops — no cluster, no control plane. One executable under 5 MB verifies, remembers, locks, and runs your shell commands or Podman Quadlets.
     </p>
     <div class="mt-9 flex flex-wrap items-center justify-center gap-3">
       <a class="btn btn-primary btn-lg" href="/docs/quickstart/">Start the quick start <span class="btn-arrow" aria-hidden="true">→</span></a>
@@ -126,7 +126,7 @@ pub fn render_home(
         <div class="flex flex-wrap items-end justify-between gap-x-5 gap-y-3">
           <div class="min-w-0">
             <p class="m-0 font-mono text-[11px] leading-[1.4] font-medium tracking-[0.11em] text-blood-ink uppercase">Adoption estimate</p>
-            <p class="m-0 mt-1 text-[13px] leading-[1.55] text-muted">Estimated from public GitHub release downloads across all hookd versions and install channels.</p>
+            <p class="m-0 mt-1 text-[13px] leading-[1.55] text-muted">Estimated from public GitHub release downloads across all HookD versions and install channels.</p>
           </div>
           <p class="m-0 flex flex-none items-baseline gap-2 whitespace-nowrap">
             <span class="font-display text-[32px] leading-none font-normal tracking-[0.02em] text-ink" data-hookd-downloads>—</span>
@@ -170,7 +170,7 @@ pub fn render_home(
   <header class="mb-10 max-w-[700px]">
     <p class="eyebrow">The model</p>
     <h2 class="section-title" id="model-title">Three steps. No hidden queue.</h2>
-    <p class="section-lead mt-4">hookd stays deliberately small: verify the sender, make the delivery durable, then apply the desired state from Git with a script or Quadlet.</p>
+    <p class="section-lead mt-4">HookD stays deliberately small: verify the sender, make the delivery durable, then apply the desired state from Git with a script or Quadlet.</p>
   </header>
   <ol class="m-0 grid list-none gap-5 p-0 lg:grid-cols-3">
 "###)
@@ -234,10 +234,10 @@ pub fn render_home(
     </header>
     <div class="grid gap-5 lg:grid-cols-3">
 "###)
-    let start_links: str = r###"<li class="border-t border-line last:border-b"><a class="flex items-center justify-between gap-2 py-2.5 text-[14.5px] leading-snug text-ink-soft no-underline transition-colors hover:text-ink" href="/docs/quickstart/">Quick start <span class="text-blood-bright" aria-hidden="true">→</span></a></li><li class="border-t border-line last:border-b"><a class="flex items-center justify-between gap-2 py-2.5 text-[14.5px] leading-snug text-ink-soft no-underline transition-colors hover:text-ink" href="/docs/concepts/">How hookd works <span class="text-blood-bright" aria-hidden="true">→</span></a></li><li class="border-t border-line last:border-b"><a class="flex items-center justify-between gap-2 py-2.5 text-[14.5px] leading-snug text-ink-soft no-underline transition-colors hover:text-ink" href="/docs/installation/">Installation <span class="text-blood-bright" aria-hidden="true">→</span></a></li>"###
-    let work_links: str = r###"<li class="border-t border-line last:border-b"><a class="flex items-center justify-between gap-2 py-2.5 text-[14.5px] leading-snug text-ink-soft no-underline transition-colors hover:text-ink" href="/docs/configuration/">Configure hookd <span class="text-blood-bright" aria-hidden="true">→</span></a></li><li class="border-t border-line last:border-b"><a class="flex items-center justify-between gap-2 py-2.5 text-[14.5px] leading-snug text-ink-soft no-underline transition-colors hover:text-ink" href="/docs/events/">Events &amp; filters <span class="text-blood-bright" aria-hidden="true">→</span></a></li><li class="border-t border-line last:border-b"><a class="flex items-center justify-between gap-2 py-2.5 text-[14.5px] leading-snug text-ink-soft no-underline transition-colors hover:text-ink" href="/docs/quadlets/">Podman Quadlets <span class="text-blood-bright" aria-hidden="true">→</span></a></li><li class="border-t border-line last:border-b"><a class="flex items-center justify-between gap-2 py-2.5 text-[14.5px] leading-snug text-ink-soft no-underline transition-colors hover:text-ink" href="/docs/operations/">Operations &amp; recovery <span class="text-blood-bright" aria-hidden="true">→</span></a></li>"###
+    let start_links: str = r###"<li class="border-t border-line last:border-b"><a class="flex items-center justify-between gap-2 py-2.5 text-[14.5px] leading-snug text-ink-soft no-underline transition-colors hover:text-ink" href="/docs/quickstart/">Quick start <span class="text-blood-bright" aria-hidden="true">→</span></a></li><li class="border-t border-line last:border-b"><a class="flex items-center justify-between gap-2 py-2.5 text-[14.5px] leading-snug text-ink-soft no-underline transition-colors hover:text-ink" href="/docs/concepts/">How HookD works <span class="text-blood-bright" aria-hidden="true">→</span></a></li><li class="border-t border-line last:border-b"><a class="flex items-center justify-between gap-2 py-2.5 text-[14.5px] leading-snug text-ink-soft no-underline transition-colors hover:text-ink" href="/docs/installation/">Installation <span class="text-blood-bright" aria-hidden="true">→</span></a></li>"###
+    let work_links: str = r###"<li class="border-t border-line last:border-b"><a class="flex items-center justify-between gap-2 py-2.5 text-[14.5px] leading-snug text-ink-soft no-underline transition-colors hover:text-ink" href="/docs/configuration/">Configure HookD <span class="text-blood-bright" aria-hidden="true">→</span></a></li><li class="border-t border-line last:border-b"><a class="flex items-center justify-between gap-2 py-2.5 text-[14.5px] leading-snug text-ink-soft no-underline transition-colors hover:text-ink" href="/docs/events/">Events &amp; filters <span class="text-blood-bright" aria-hidden="true">→</span></a></li><li class="border-t border-line last:border-b"><a class="flex items-center justify-between gap-2 py-2.5 text-[14.5px] leading-snug text-ink-soft no-underline transition-colors hover:text-ink" href="/docs/quadlets/">Podman Quadlets <span class="text-blood-bright" aria-hidden="true">→</span></a></li><li class="border-t border-line last:border-b"><a class="flex items-center justify-between gap-2 py-2.5 text-[14.5px] leading-snug text-ink-soft no-underline transition-colors hover:text-ink" href="/docs/operations/">Operations &amp; recovery <span class="text-blood-bright" aria-hidden="true">→</span></a></li>"###
     let ref_links: str = r###"<li class="border-t border-line last:border-b"><a class="flex items-center justify-between gap-2 py-2.5 text-[14.5px] leading-snug text-ink-soft no-underline transition-colors hover:text-ink" href="/docs/cli/">CLI reference <span class="text-blood-bright" aria-hidden="true">→</span></a></li><li class="border-t border-line last:border-b"><a class="flex items-center justify-between gap-2 py-2.5 text-[14.5px] leading-snug text-ink-soft no-underline transition-colors hover:text-ink" href="/docs/configuration-reference/">Configuration reference <span class="text-blood-bright" aria-hidden="true">→</span></a></li><li class="border-t border-line last:border-b"><a class="flex items-center justify-between gap-2 py-2.5 text-[14.5px] leading-snug text-ink-soft no-underline transition-colors hover:text-ink" href="/docs/providers/">Providers &amp; security <span class="text-blood-bright" aria-hidden="true">→</span></a></li><li class="border-t border-line last:border-b"><a class="flex items-center justify-between gap-2 py-2.5 text-[14.5px] leading-snug text-ink-soft no-underline transition-colors hover:text-ink" href="/docs/diagnostics/">Diagnostics <span class="text-blood-bright" aria-hidden="true">→</span></a></li>"###
-    out.push(home_path("01", "Start here", "New to hookd? Get one simulated delivery passing in about ten minutes.", start_links, "/docs/", "Browse all docs"))
+    out.push(home_path("01", "Start here", "New to HookD? Get one simulated delivery passing in about ten minutes.", start_links, "/docs/", "Browse all docs"))
     out.push(home_path("02", "Put it to work", "Configure filters, commands, containers, deploys, and day-two operations.", work_links, "/docs/", "Browse all docs"))
     out.push(home_path("03", "Look it up", "Exact flags, defaults, providers, and diagnostics when you need the answer fast.", ref_links, "/docs/", "Browse all docs"))
     out.push(r###"    </div>

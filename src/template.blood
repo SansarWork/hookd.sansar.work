@@ -59,7 +59,7 @@ pub fn render_head(info: HeadInfo, urls: AssetUrls) -> str {
         out.push("<link rel=\"alternate\" type=\"text/markdown\" title=\"Markdown source\" href=\"${escape_html(info.markdown_href)}\">\n")
     }
     out.push("<meta property=\"og:type\" content=\"${escape_html(info.og_type)}\">\n")
-    out.push("<meta property=\"og:site_name\" content=\"hookd documentation\">\n")
+    out.push("<meta property=\"og:site_name\" content=\"HookD documentation\">\n")
     out.push("<meta property=\"og:title\" content=\"${escape_html(info.title)}\">\n")
     out.push("<meta property=\"og:description\" content=\"${escape_html(info.description)}\">\n")
     if info.canonical.len() > 0u64 {
@@ -67,7 +67,7 @@ pub fn render_head(info: HeadInfo, urls: AssetUrls) -> str {
         out.push("<meta property=\"og:image\" content=\"${escape_html(absolute(urls.og))}\">\n")
         out.push("<meta property=\"og:image:width\" content=\"1200\">\n")
         out.push("<meta property=\"og:image:height\" content=\"630\">\n")
-        out.push("<meta property=\"og:image:alt\" content=\"hookd — GitOps for bare metal in one under-5 MB binary\">\n")
+        out.push("<meta property=\"og:image:alt\" content=\"HookD — GitOps for bare metal in one under-5 MB binary\">\n")
         out.push("<meta name=\"twitter:card\" content=\"summary_large_image\">\n")
         out.push("<meta name=\"twitter:title\" content=\"${escape_html(info.title)}\">\n")
         out.push("<meta name=\"twitter:description\" content=\"${escape_html(info.description)}\">\n")
@@ -87,16 +87,16 @@ pub fn render_header() -> str {
     r###"<a class="sr-only focus:not-sr-only focus:fixed focus:top-2.5 focus:left-2.5 focus:z-[200] focus:rounded-lg focus:bg-blood focus:px-3.5 focus:py-2.5 focus:font-mono focus:text-[13px] focus:text-white focus:no-underline" href="#main">Skip to content</a>
 <header class="sticky top-0 z-60 h-16 border-b border-line bg-night/90 backdrop-blur-md print:hidden">
   <div class="mx-auto flex h-full max-w-[1440px] items-center gap-7 px-6 max-md:gap-3.5 max-md:px-5">
-    <a class="inline-flex flex-none items-center gap-2.5 text-ink no-underline hover:text-ink" href="/" aria-label="hookd documentation home">
+    <a class="inline-flex flex-none items-center gap-2.5 text-ink no-underline hover:text-ink" href="/" aria-label="HookD documentation home">
       <svg class="h-7 w-7" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><defs><linearGradient id="hookd-brand-header" x1="6" y1="4" x2="58" y2="60" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="var(--color-blood-bright)"/><stop offset="1" stop-color="var(--color-blood)"/></linearGradient></defs><rect x="3" y="3" width="58" height="58" rx="12" fill="url(#hookd-brand-header)" stroke="var(--color-blood-ink)" stroke-opacity="0.38" stroke-width="1.4"/><path d="M15 21h19a10 10 0 0 1 10 10v13" fill="none" stroke="var(--color-ink)" stroke-width="6" stroke-linecap="square"/><path d="M35 37l9 10 9-10" fill="none" stroke="var(--color-ink)" stroke-width="6" stroke-linecap="square" stroke-linejoin="miter"/><circle cx="15" cy="21" r="5" fill="var(--color-ink)"/></svg>
-      <span class="font-display text-[24px] leading-none font-normal tracking-[0.025em] text-ink uppercase">hookd</span>
+      <span class="font-display text-[24px] leading-none font-normal tracking-[0.025em] text-ink">HookD</span>
       <span class="sr-only">documentation</span>
     </a>
     <nav class="ml-2 hidden items-center gap-6 font-mono text-[12.5px] md:flex" aria-label="Primary">
       <a class="relative py-1.5 text-muted no-underline transition-colors after:absolute after:inset-x-0 after:bottom-px after:h-px after:origin-left after:scale-x-0 after:bg-blood-bright after:transition-transform after:duration-150 hover:text-ink hover:after:scale-x-100" href="/docs/">Docs</a>
       <a class="relative py-1.5 text-muted no-underline transition-colors after:absolute after:inset-x-0 after:bottom-px after:h-px after:origin-left after:scale-x-0 after:bg-blood-bright after:transition-transform after:duration-150 hover:text-ink hover:after:scale-x-100" href="/docs/cli/">CLI</a>
       <a class="relative py-1.5 text-muted no-underline transition-colors after:absolute after:inset-x-0 after:bottom-px after:h-px after:origin-left after:scale-x-0 after:bg-blood-bright after:transition-transform after:duration-150 hover:text-ink hover:after:scale-x-100" href="/docs/for-llms/">For LLMs</a>
-      <a class="relative py-1.5 text-muted no-underline transition-colors after:absolute after:inset-x-0 after:bottom-px after:h-px after:origin-left after:scale-x-0 after:bg-blood-bright after:transition-transform after:duration-150 hover:text-ink hover:after:scale-x-100" href="https://github.com/SansarWork/hookd" rel="noopener" aria-label="hookd repository on GitHub">GitHub <span class="text-blood-ink" aria-hidden="true">↗</span></a>
+      <a class="relative py-1.5 text-muted no-underline transition-colors after:absolute after:inset-x-0 after:bottom-px after:h-px after:origin-left after:scale-x-0 after:bg-blood-bright after:transition-transform after:duration-150 hover:text-ink hover:after:scale-x-100" href="https://github.com/SansarWork/hookd" rel="noopener" aria-label="HookD repository on GitHub">GitHub <span class="text-blood-ink" aria-hidden="true">↗</span></a>
     </nav>
     <a class="ml-auto inline-flex min-h-[40px] items-center gap-2.5 rounded-lg border border-line-strong bg-panel px-3 font-mono text-[12.5px] whitespace-nowrap text-ink-soft no-underline transition-colors hover:border-blood-bright hover:bg-panel-2 hover:text-ink max-md:min-h-[38px] max-md:px-2.5" href="/search/" data-search-open aria-label="Search documentation" aria-keyshortcuts="Control+K Meta+K" title="Search documentation (Ctrl+K)">
       <svg class="h-4 w-4 flex-none fill-none stroke-current stroke-[1.8] stroke-linecap-round" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg>
@@ -115,7 +115,7 @@ pub fn render_search_dialog() -> str {
     <form class="flex items-center gap-2.5 border-b border-line bg-panel-2 px-4 py-3.5 pl-5 max-sm:pl-4" id="search-form" action="/search/" method="get" role="search">
       <svg class="h-5 w-5 flex-none fill-none stroke-blood-ink stroke-[1.8] stroke-linecap-round" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg>
       <label class="sr-only" for="search-input">Search documentation</label>
-      <input class="h-[42px] min-w-0 flex-1 border-0 bg-transparent p-0 text-[18px] text-ink outline-none placeholder:text-faint max-sm:text-base [&::-webkit-search-cancel-button]:hidden" id="search-input" name="q" type="search" placeholder="Search hookd docs…" autocomplete="off" autocapitalize="off" spellcheck="false" role="combobox" aria-expanded="false" aria-controls="search-results" aria-autocomplete="list" aria-keyshortcuts="Control+K">
+      <input class="h-[42px] min-w-0 flex-1 border-0 bg-transparent p-0 text-[18px] text-ink outline-none placeholder:text-faint max-sm:text-base [&::-webkit-search-cancel-button]:hidden" id="search-input" name="q" type="search" placeholder="Search HookD docs…" autocomplete="off" autocapitalize="off" spellcheck="false" role="combobox" aria-expanded="false" aria-controls="search-results" aria-autocomplete="list" aria-keyshortcuts="Control+K">
       <button class="min-h-9 rounded-lg border border-line-strong bg-transparent px-3 font-mono text-[11.5px] text-ink-soft hover:border-blood-bright hover:text-white max-sm:hidden" type="submit">Search</button>
       <button class="p-1 hover:[&_.kbd]:border-blood hover:[&_.kbd]:text-ink" type="button" data-search-close aria-label="Close search"><span class="kbd">Esc</span></button>
     </form>
@@ -135,13 +135,13 @@ pub fn render_search_dialog() -> str {
 pub fn render_footer() -> str {
     let out: str = std.text.with_capacity(3200u64)
     out.push("<footer class=\"border-t border-line bg-night-soft print:hidden\"><div class=\"mx-auto grid max-w-[1200px] grid-cols-1 gap-10 px-6 pt-14 pb-8 md:px-8 lg:grid-cols-[1.35fr_1fr_1fr] lg:gap-16\"><div>")
-    out.push("<a class=\"inline-flex items-center gap-2.5 text-ink no-underline hover:text-ink\" href=\"/\" aria-label=\"hookd documentation home\">")
+    out.push("<a class=\"inline-flex items-center gap-2.5 text-ink no-underline hover:text-ink\" href=\"/\" aria-label=\"HookD documentation home\">")
     out.push(brand_mark("h-[30px] w-[30px]", "hookd-brand-footer"))
-    out.push("<span class=\"font-display text-[22px] leading-none font-normal tracking-[0.025em] text-ink uppercase\">hookd</span><span class=\"-translate-y-px font-mono text-[15px] text-blood-bright max-sm:hidden\" aria-hidden=\"true\">/</span><span class=\"font-mono text-[10.5px] font-medium tracking-[0.1em] text-muted uppercase max-sm:hidden\">docs</span></a>")
-    out.push("<p class=\"mt-4 mb-0 max-w-[42ch] text-[14px] leading-[1.7] text-muted\">Reference documentation for hookd ${HOOKD_VERSION_TOKEN}. GitOps for bare metal in one under-5 MB binary. Made by Sansar.Work with <a class=\"text-blood-ink underline underline-offset-2 hover:text-white\" href=\"https://blood-lang.org/\" rel=\"noopener\">Blood <span aria-hidden=\"true\">↗</span></a>. Server-rendered, readable without JavaScript, and friendly to language models.</p></div>")
-    out.push("<div><h2 class=\"mt-1 mb-3 font-mono text-[11px] font-medium tracking-[0.12em] text-blood-ink uppercase\">Documentation</h2><ul class=\"m-0 grid list-none gap-2 p-0\"><li><a class=\"text-[14px] leading-snug text-ink-soft no-underline hover:text-ink hover:underline hover:decoration-blood-bright\" href=\"/docs/quickstart/\">Quick start</a></li><li><a class=\"text-[14px] leading-snug text-ink-soft no-underline hover:text-ink hover:underline hover:decoration-blood-bright\" href=\"/docs/concepts/\">How hookd works</a></li><li><a class=\"text-[14px] leading-snug text-ink-soft no-underline hover:text-ink hover:underline hover:decoration-blood-bright\" href=\"/docs/configuration/\">Configure hookd</a></li><li><a class=\"text-[14px] leading-snug text-ink-soft no-underline hover:text-ink hover:underline hover:decoration-blood-bright\" href=\"/docs/operations/\">Operations &amp; recovery</a></li><li><a class=\"text-[14px] leading-snug text-ink-soft no-underline hover:text-ink hover:underline hover:decoration-blood-bright\" href=\"/docs/\">All documentation</a></li></ul></div>")
+    out.push("<span class=\"font-display text-[22px] leading-none font-normal tracking-[0.025em] text-ink\">HookD</span><span class=\"-translate-y-px font-mono text-[15px] text-blood-bright max-sm:hidden\" aria-hidden=\"true\">/</span><span class=\"font-mono text-[10.5px] font-medium tracking-[0.1em] text-muted uppercase max-sm:hidden\">docs</span></a>")
+    out.push("<p class=\"mt-4 mb-0 max-w-[42ch] text-[14px] leading-[1.7] text-muted\">Reference documentation for HookD ${HOOKD_VERSION_TOKEN}. GitOps for bare metal in one under-5 MB binary. Made by Sansar.Work with <a class=\"text-blood-ink underline underline-offset-2 hover:text-white\" href=\"https://blood-lang.org/\" rel=\"noopener\">Blood <span aria-hidden=\"true\">↗</span></a>. Server-rendered, readable without JavaScript, and friendly to language models.</p></div>")
+    out.push("<div><h2 class=\"mt-1 mb-3 font-mono text-[11px] font-medium tracking-[0.12em] text-blood-ink uppercase\">Documentation</h2><ul class=\"m-0 grid list-none gap-2 p-0\"><li><a class=\"text-[14px] leading-snug text-ink-soft no-underline hover:text-ink hover:underline hover:decoration-blood-bright\" href=\"/docs/quickstart/\">Quick start</a></li><li><a class=\"text-[14px] leading-snug text-ink-soft no-underline hover:text-ink hover:underline hover:decoration-blood-bright\" href=\"/docs/concepts/\">How HookD works</a></li><li><a class=\"text-[14px] leading-snug text-ink-soft no-underline hover:text-ink hover:underline hover:decoration-blood-bright\" href=\"/docs/configuration/\">Configure HookD</a></li><li><a class=\"text-[14px] leading-snug text-ink-soft no-underline hover:text-ink hover:underline hover:decoration-blood-bright\" href=\"/docs/operations/\">Operations &amp; recovery</a></li><li><a class=\"text-[14px] leading-snug text-ink-soft no-underline hover:text-ink hover:underline hover:decoration-blood-bright\" href=\"/docs/\">All documentation</a></li></ul></div>")
     out.push("<div><h2 class=\"mt-1 mb-3 font-mono text-[11px] font-medium tracking-[0.12em] text-blood-ink uppercase\">For machines</h2><ul class=\"m-0 grid list-none gap-2 p-0\"><li><a class=\"text-[14px] leading-snug text-ink-soft no-underline hover:text-ink hover:underline hover:decoration-blood-bright\" href=\"/llms.txt\">llms.txt</a></li><li><a class=\"text-[14px] leading-snug text-ink-soft no-underline hover:text-ink hover:underline hover:decoration-blood-bright\" href=\"/llms-full.txt\">llms-full.txt</a></li><li><a class=\"text-[14px] leading-snug text-ink-soft no-underline hover:text-ink hover:underline hover:decoration-blood-bright\" href=\"/docs/for-llms/\">Guide for LLMs</a></li><li><a class=\"text-[14px] leading-snug text-ink-soft no-underline hover:text-ink hover:underline hover:decoration-blood-bright\" href=\"/sitemap.xml\">sitemap.xml</a></li><li><a class=\"text-[14px] leading-snug text-ink-soft no-underline hover:text-ink hover:underline hover:decoration-blood-bright\" href=\"/docs/cli/\">CLI reference</a></li></ul></div></div>")
-    out.push("<div class=\"mx-auto flex max-w-[1200px] flex-wrap justify-between gap-x-4 gap-y-2 border-t border-line px-6 py-5 font-mono text-[11.5px] text-faint md:px-8\"><p class=\"m-0\">© 2026 hookd documentation · v${SITE_VERSION}</p><p class=\"m-0 flex flex-wrap items-center gap-x-3 gap-y-1\"><a class=\"text-muted no-underline hover:text-blood-ink hover:underline\" href=\"https://github.com/SansarWork/hookd\" rel=\"noopener\">hookd repository <span aria-hidden=\"true\">↗</span></a><span aria-hidden=\"true\">·</span><a class=\"text-muted no-underline hover:text-blood-ink hover:underline\" href=\"https://github.com/SansarWork/hookd.sansar.work\" rel=\"noopener\">website repository <span aria-hidden=\"true\">↗</span></a></p></div></footer>\n")
+    out.push("<div class=\"mx-auto flex max-w-[1200px] flex-wrap justify-between gap-x-4 gap-y-2 border-t border-line px-6 py-5 font-mono text-[11.5px] text-faint md:px-8\"><p class=\"m-0\">© 2026 HookD documentation · v${SITE_VERSION}</p><p class=\"m-0 flex flex-wrap items-center gap-x-3 gap-y-1\"><a class=\"text-muted no-underline hover:text-blood-ink hover:underline\" href=\"https://github.com/SansarWork/hookd\" rel=\"noopener\">HookD repository <span aria-hidden=\"true\">↗</span></a><span aria-hidden=\"true\">·</span><a class=\"text-muted no-underline hover:text-blood-ink hover:underline\" href=\"https://github.com/SansarWork/hookd.sansar.work\" rel=\"noopener\">website repository <span aria-hidden=\"true\">↗</span></a></p></div></footer>\n")
     out
 }
 
@@ -214,12 +214,12 @@ pub fn render_toc(headings: Vec<Heading>, slug: str) -> str {
 pub fn doc_json_ld(spec: PageSpec, canonical: str) -> str {
     let t: str = json_escape(spec.title)
     let d: str = json_escape(spec.description)
-    "{\"@context\":\"https://schema.org\",\"@graph\":[{\"@type\":\"TechArticle\",\"headline\":\"$t\",\"description\":\"$d\",\"url\":\"$canonical\",\"mainEntityOfPage\":{\"@type\":\"WebPage\",\"@id\":\"$canonical\"},\"datePublished\":\"$DOCS_DATE\",\"dateModified\":\"$DOCS_DATE\",\"inLanguage\":\"en\",\"proficiencyLevel\":\"Beginner\",\"dependencies\":\"hookd $HOOKD_VERSION_TOKEN\",\"isPartOf\":{\"@type\":\"WebSite\",\"name\":\"hookd documentation\",\"url\":\"$ORIGIN_TOKEN/\"},\"author\":{\"@type\":\"Organization\",\"name\":\"hookd documentation\"}},{\"@type\":\"BreadcrumbList\",\"itemListElement\":[{\"@type\":\"ListItem\",\"position\":1,\"name\":\"Home\",\"item\":\"$ORIGIN_TOKEN/\"},{\"@type\":\"ListItem\",\"position\":2,\"name\":\"Documentation\",\"item\":\"$ORIGIN_TOKEN/docs/\"},{\"@type\":\"ListItem\",\"position\":3,\"name\":\"$t\",\"item\":\"$canonical\"}]}]}"
+    "{\"@context\":\"https://schema.org\",\"@graph\":[{\"@type\":\"TechArticle\",\"headline\":\"$t\",\"description\":\"$d\",\"url\":\"$canonical\",\"mainEntityOfPage\":{\"@type\":\"WebPage\",\"@id\":\"$canonical\"},\"datePublished\":\"$DOCS_DATE\",\"dateModified\":\"$DOCS_DATE\",\"inLanguage\":\"en\",\"proficiencyLevel\":\"Beginner\",\"dependencies\":\"hookd $HOOKD_VERSION_TOKEN\",\"isPartOf\":{\"@type\":\"WebSite\",\"name\":\"HookD documentation\",\"url\":\"$ORIGIN_TOKEN/\"},\"author\":{\"@type\":\"Organization\",\"name\":\"HookD documentation\"}},{\"@type\":\"BreadcrumbList\",\"itemListElement\":[{\"@type\":\"ListItem\",\"position\":1,\"name\":\"Home\",\"item\":\"$ORIGIN_TOKEN/\"},{\"@type\":\"ListItem\",\"position\":2,\"name\":\"Documentation\",\"item\":\"$ORIGIN_TOKEN/docs/\"},{\"@type\":\"ListItem\",\"position\":3,\"name\":\"$t\",\"item\":\"$canonical\"}]}]}"
 }
 
 pub fn docs_index_json_ld() -> str {
     let canonical: str = absolute("/docs/")
-    "{\"@context\":\"https://schema.org\",\"@graph\":[{\"@type\":\"CollectionPage\",\"name\":\"hookd documentation\",\"description\":\"Reference documentation, guides, and runnable examples for hookd: event-driven GitOps for bare metal in one under-5 MB binary.\",\"url\":\"$canonical\",\"inLanguage\":\"en\",\"isPartOf\":{\"@type\":\"WebSite\",\"name\":\"hookd documentation\",\"url\":\"$ORIGIN_TOKEN/\"}},{\"@type\":\"BreadcrumbList\",\"itemListElement\":[{\"@type\":\"ListItem\",\"position\":1,\"name\":\"Home\",\"item\":\"$ORIGIN_TOKEN/\"},{\"@type\":\"ListItem\",\"position\":2,\"name\":\"Documentation\",\"item\":\"$canonical\"}]}]}"
+    "{\"@context\":\"https://schema.org\",\"@graph\":[{\"@type\":\"CollectionPage\",\"name\":\"HookD documentation\",\"description\":\"Reference documentation, guides, and runnable examples for HookD: event-driven GitOps for bare metal in one under-5 MB binary.\",\"url\":\"$canonical\",\"inLanguage\":\"en\",\"isPartOf\":{\"@type\":\"WebSite\",\"name\":\"HookD documentation\",\"url\":\"$ORIGIN_TOKEN/\"}},{\"@type\":\"BreadcrumbList\",\"itemListElement\":[{\"@type\":\"ListItem\",\"position\":1,\"name\":\"Home\",\"item\":\"$ORIGIN_TOKEN/\"},{\"@type\":\"ListItem\",\"position\":2,\"name\":\"Documentation\",\"item\":\"$canonical\"}]}]}"
 }
 
 pub fn render_pager(prev_slug: str, prev_title: str, next_slug: str, next_title: str) -> str {
@@ -256,7 +256,7 @@ pub fn render_doc_page(
     let canonical: str = absolute("/docs/${spec.slug}/")
     let ld: str = doc_json_ld(spec, canonical)
     let info: HeadInfo = HeadInfo {
-        title: "${spec.title} — hookd documentation",
+        title: "${spec.title} — HookD documentation",
         description: spec.description.clone(),
         canonical: canonical.clone(),
         og_type: "article",
@@ -276,7 +276,7 @@ pub fn render_doc_page(
     out.push(render_mobile_nav(spec.slug, specs, groups))
     out.push("<main id=\"main\" class=\"mx-auto w-full max-w-[900px] px-11 pt-10 pb-20 max-lg:max-w-[840px] max-lg:px-7 max-lg:pt-6 max-lg:pb-16 max-md:px-5\" tabindex=\"-1\">")
     out.push("<nav class=\"mb-7\" aria-label=\"Breadcrumb\"><ol class=\"m-0 flex flex-wrap items-center p-0 font-mono text-[11.5px] tracking-[0.03em] text-muted\"><li><a class=\"text-muted underline-offset-2 hover:text-ink hover:underline\" href=\"/\">Home</a></li><li class=\"mx-2.5 text-line-strong\" aria-hidden=\"true\">/</li><li><a class=\"text-muted underline-offset-2 hover:text-ink hover:underline\" href=\"/docs/\">Docs</a></li><li class=\"mx-2.5 text-line-strong\" aria-hidden=\"true\">/</li><li aria-current=\"page\" class=\"text-ink-soft\">${escape_html(spec.title)}</li></ol></nav>")
-    out.push("<article><header><p class=\"eyebrow\">${escape_html(spec.kicker)}</p><h1 class=\"mb-5 font-display text-[clamp(44px,5.6vw,70px)] leading-[0.94] font-normal tracking-[0.004em] text-ink uppercase text-balance\">${escape_html(spec.title)}</h1><p class=\"mb-6 max-w-[66ch] text-[clamp(18px,1.5vw,20.5px)] leading-[1.6] text-ink-soft\">${escape_html(spec.description)}</p><div class=\"mb-10 flex flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-line pb-6 font-mono text-[11.5px] text-muted\"><span>hookd ${HOOKD_VERSION_TOKEN}</span><span aria-hidden=\"true\">·</span><span>${minutes} min read</span><span aria-hidden=\"true\">·</span><a class=\"text-blood-ink underline underline-offset-2 hover:text-white\" href=\"/docs/${escape_html(spec.slug)}.md\">Markdown source</a></div></header>")
+    out.push("<article><header><p class=\"eyebrow\">${escape_html(spec.kicker)}</p><h1 class=\"mb-5 font-display text-[clamp(44px,5.6vw,70px)] leading-[0.94] font-normal tracking-[0.004em] text-ink uppercase text-balance\">${preserve_brand_case(escape_html(spec.title))}</h1><p class=\"mb-6 max-w-[66ch] text-[clamp(18px,1.5vw,20.5px)] leading-[1.6] text-ink-soft\">${escape_html(spec.description)}</p><div class=\"mb-10 flex flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-line pb-6 font-mono text-[11.5px] text-muted\"><span>HookD ${HOOKD_VERSION_TOKEN}</span><span aria-hidden=\"true\">·</span><span>${minutes} min read</span><span aria-hidden=\"true\">·</span><a class=\"text-blood-ink underline underline-offset-2 hover:text-white\" href=\"/docs/${escape_html(spec.slug)}.md\">Markdown source</a></div></header>")
     out.push("<div class=\"prose\">")
     out.push(body_html)
     out.push("</div></article>")
@@ -333,8 +333,8 @@ pub fn render_docs_index(
 ) -> str {
     let canonical: str = absolute("/docs/")
     let info: HeadInfo = HeadInfo {
-        title: "Documentation — hookd",
-        description: "Every hookd guide and reference page for GitOps on bare metal: from first webhook to production operations, upgrades, and machine-readable documentation for LLMs.",
+        title: "Documentation — HookD",
+        description: "Every HookD guide and reference page for GitOps on bare metal: from first webhook to production operations, upgrades, and machine-readable documentation for LLMs.",
         canonical,
         og_type: "website",
         json_ld: docs_index_json_ld(),
@@ -346,7 +346,7 @@ pub fn render_docs_index(
     out.push(render_header())
     out.push(render_search_dialog())
     out.push("<main id=\"main\" class=\"mx-auto max-w-[1200px] px-6 pt-16 pb-24 md:px-8\" tabindex=\"-1\">")
-    out.push("<header class=\"border-b border-line pb-14\"><p class=\"eyebrow\">Documentation</p><h1 class=\"m-0 mb-6 font-display text-[clamp(46px,6.6vw,90px)] leading-[0.92] font-normal tracking-[0.003em] text-ink uppercase text-balance\">One running example.<br><span class=\"text-blood-bright\">Every hookd feature.</span></h1><p class=\"m-0 max-w-[66ch] text-[clamp(17.5px,1.5vw,19.5px)] leading-[1.65] text-ink-soft\">Start with the quick start, then follow Acme&rsquo;s <code class=\"rounded border border-line bg-panel-2 px-1.5 py-0.5 font-mono text-[0.87em] text-ink\">acme/storefront</code> repository from its first simulated webhook to a bare-metal GitOps deploy with Git checkout scripts, Podman Quadlets, capture/replay, metrics, self-upgrade, and graceful reloads.</p><div class=\"mt-8 flex flex-wrap gap-3\"><a class=\"btn btn-primary btn-lg\" href=\"/docs/quickstart/\">Start the quick start <span class=\"btn-arrow\" aria-hidden=\"true\">→</span></a><a class=\"btn btn-ghost btn-lg\" href=\"/docs/for-llms/\">Documentation for LLMs</a></div></header>")
+    out.push("<header class=\"border-b border-line pb-14\"><p class=\"eyebrow\">Documentation</p><h1 class=\"m-0 mb-6 font-display text-[clamp(46px,6.6vw,90px)] leading-[0.92] font-normal tracking-[0.003em] text-ink uppercase text-balance\">One running example.<br><span class=\"text-blood-bright\">Every <span class=\"normal-case\">HookD</span> feature.</span></h1><p class=\"m-0 max-w-[66ch] text-[clamp(17.5px,1.5vw,19.5px)] leading-[1.65] text-ink-soft\">Start with the quick start, then follow Acme&rsquo;s <code class=\"rounded border border-line bg-panel-2 px-1.5 py-0.5 font-mono text-[0.87em] text-ink\">acme/storefront</code> repository from its first simulated webhook to a bare-metal GitOps deploy with Git checkout scripts, Podman Quadlets, capture/replay, metrics, self-upgrade, and graceful reloads.</p><div class=\"mt-8 flex flex-wrap gap-3\"><a class=\"btn btn-primary btn-lg\" href=\"/docs/quickstart/\">Start the quick start <span class=\"btn-arrow\" aria-hidden=\"true\">→</span></a><a class=\"btn btn-ghost btn-lg\" href=\"/docs/for-llms/\">Documentation for LLMs</a></div></header>")
     for gi in 0..groups.len() {
         let group = groups[gi]
         let num: u64 = gi + 1u64
@@ -376,7 +376,7 @@ pub fn render_docs_index(
 fn page_search_form(input_id: str, q: str, urls: AssetUrls) -> str {
     let value: str = escape_html(q)
     let placeholder: str = if q.len() > 0u64 {
-        "Search hookd docs…"
+        "Search HookD docs…"
     } else {
         "Try: quadlet, when, replay, HOOKD_PAYLOAD_PATH"
     }
@@ -388,8 +388,8 @@ fn page_search_form(input_id: str, q: str, urls: AssetUrls) -> str {
 
 pub fn render_search_page(q: str, hits: Vec<SearchHit>, urls: AssetUrls) -> str {
     let info: HeadInfo = HeadInfo {
-        title: "Search — hookd documentation",
-        description: "Search the hookd documentation by title, section, and body text with fuzzy ranking across guides and reference pages.",
+        title: "Search — HookD documentation",
+        description: "Search the HookD documentation by title, section, and body text with fuzzy ranking across guides and reference pages.",
         canonical: absolute("/search/"),
         og_type: "website",
         json_ld: "",
@@ -417,8 +417,8 @@ pub fn render_search_page(q: str, hits: Vec<SearchHit>, urls: AssetUrls) -> str 
     } else {
         out.push("<p class=\"m-0 mb-5 text-[15px] leading-[1.65] text-ink-soft\">Search titles, headings, and body text. All words in a query must match; partial words and typos are ranked fuzzily.</p>")
         out.push("<h2 class=\"mt-10 mb-4 font-display text-[32px] font-normal tracking-[0.01em] text-ink uppercase\">Popular starting points</h2><div class=\"grid grid-cols-1 gap-5 md:grid-cols-2\">")
-        out.push(doc_card("quickstart", "Quick start", "Go from an empty directory to a working hookd deployment for acme/storefront.", "Start here", ""))
-        out.push(doc_card("configuration", "Configure hookd", "Server settings, repository scopes, commands, and validation.", "Guides", ""))
+        out.push(doc_card("quickstart", "Quick start", "Go from an empty directory to a working HookD deployment for acme/storefront.", "Start here", ""))
+        out.push(doc_card("configuration", "Configure HookD", "Server settings, repository scopes, commands, and validation.", "Guides", ""))
         out.push(doc_card("events", "Events and filters", "Match push, issues, releases, packages, and payload fields with when.", "Guides", ""))
         out.push(doc_card("recipes", "Complete storefront example", "The finished configuration, Quadlet unit, scripts, and test fixtures.", "Guides", ""))
         out.push("</div>")
@@ -431,8 +431,8 @@ pub fn render_search_page(q: str, hits: Vec<SearchHit>, urls: AssetUrls) -> str 
 
 pub fn render_not_found(urls: AssetUrls) -> str {
     let info: HeadInfo = HeadInfo {
-        title: "Page not found — hookd documentation",
-        description: "That page does not exist in the hookd documentation.",
+        title: "Page not found — HookD documentation",
+        description: "That page does not exist in the HookD documentation.",
         canonical: "",
         og_type: "website",
         json_ld: "",

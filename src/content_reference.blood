@@ -8,7 +8,7 @@ pub fn reference_config_pages() -> Vec<PageSpec> {
             "Configuration reference",
             "Field-by-field lookup for hookd.yaml, command and Quadlet fields, environment variables, HTTP responses, and OpenTelemetry settings.",
             "Reference",
-            r###"This is the exact lookup for `hookd.yaml`, the file that holds your bare-metal GitOps policy: listener settings, repository scopes, event filters, and the shell or Quadlet actions to run. For narrative guidance, see [Configure hookd](/docs/configuration/).
+            r###"This is the exact lookup for `hookd.yaml`, the file that holds your bare-metal GitOps policy: listener settings, repository scopes, event filters, and the shell or Quadlet actions to run. For narrative guidance, see [Configure HookD](/docs/configuration/).
 
 ## Config file resolution
 
@@ -179,15 +179,15 @@ Setting any exporter, sampler, or resource variable enables OTLP telemetry. Defa
         page(
             "providers",
             "Providers and security",
-            "See how hookd detects, authenticates, and normalizes GitHub, Gitea, GitLab, Bitbucket, and generic HMAC webhook deliveries for secure GitOps.",
+            "See how HookD detects, authenticates, and normalizes GitHub, Gitea, GitLab, Bitbucket, and generic HMAC webhook deliveries for secure GitOps.",
             "Reference",
             r###"## The trust boundary for GitOps events
 
-Every Git change that reaches a bare-metal host crosses a public HTTP boundary. hookd makes that boundary small and explicit: detect the provider, verify the secret over the raw bytes, deduplicate the delivery, and only then match and run commands. This page lists the exact headers, signatures, and payload projections per provider.
+Every Git change that reaches a bare-metal host crosses a public HTTP boundary. HookD makes that boundary small and explicit: detect the provider, verify the secret over the raw bytes, deduplicate the delivery, and only then match and run commands. This page lists the exact headers, signatures, and payload projections per provider.
 
 ## Choosing a provider profile
 
-`server.provider: auto` is the default. For each request, hookd detects the provider from distinctive headers in this order and falls back to GitHub when none match:
+`server.provider: auto` is the default. For each request, HookD detects the provider from distinctive headers in this order and falls back to GitHub when none match:
 
 1. **Gitea** — `X-Gitea-Event`, `X-Gitea-Delivery`, `X-Gitea-Signature`, `X-Forgejo-Event`, `X-Gogs-Event`, or `X-Gogs-Delivery`.
 2. **GitLab** — `X-Gitlab-Event`, `X-Gitlab-Token`, `X-Gitlab-Webhook-UUID`, or `X-Gitlab-Event-UUID`.
@@ -222,7 +222,7 @@ server:
 ```
 
 - `secret` and `secret_env` are mutually exclusive (`HOOKD-CFG006`). `--secret` / `--secret-env` on `serve` override both.
-- When `secret_env` is used, the variable must exist and be non-empty at startup, otherwise hookd fails with `HOOKD-CFG009`. This check also applies to `check`, `list`, `test`, and `replay` when loading that config.
+- When `secret_env` is used, the variable must exist and be non-empty at startup, otherwise HookD fails with `HOOKD-CFG009`. This check also applies to `check`, `list`, `test`, and `replay` when loading that config.
 - An empty secret disables signature and token checks. Never expose a listener with an empty secret except on an isolated local network.
 - Verification uses the **raw request body bytes**. Configured secrets are never logged; if a configured secret value appears in command output, error text, or test/replay reports, it is replaced with `[REDACTED]`.
 - With a secret set, a missing or invalid signature/token responds `401` before payload JSON is parsed, before deduplication, and before any command.
@@ -234,7 +234,7 @@ Use a unique, high-entropy secret per webhook, generate it with a password manag
 
 The delivery id header listed for each provider is stored in SQLite for **30 days**. Within that window, a second verified delivery with the same id returns `200` with `duplicate: true` and runs nothing. Deliveries with no id are still accepted and spooled, but are not deduplicated. GitLab's `Idempotency-Key` and generic fallback headers participate, so review which header your sender actually sets.
 
-If you need to re-run a delivery internally, enable capture and use `hookd replay --delivery ID`; it bypasses HTTP auth and deduplication by design and executes with the current config. To let a provider redeliver the same id through HTTP, remove the stored claim while hookd is stopped (see [Operations](/docs/operations/#deduplication-and-the-sqlite-log)).
+If you need to re-run a delivery internally, enable capture and use `hookd replay --delivery ID`; it bypasses HTTP auth and deduplication by design and executes with the current config. To let a provider redeliver the same id through HTTP, remove the stored claim while HookD is stopped (see [Operations](/docs/operations/#deduplication-and-the-sqlite-log)).
 
 ## Repository scopes across providers
 
@@ -264,7 +264,7 @@ Supported prefixes are `github`, `gitea`, `gitlab`, `bitbucket`, and `generic`. 
 
 ## TLS and network exposure
 
-hookd is HTTP-only by design. Run it on loopback (`127.0.0.1`), terminate TLS at a reverse proxy, and do not publish port `8787` directly unless an isolated network requires it. The [deployment guide](/docs/deployment/) includes Caddy and nginx configurations, a systemd user unit, proxy path notes, and a security checklist.
+HookD is HTTP-only by design. Run it on loopback (`127.0.0.1`), terminate TLS at a reverse proxy, and do not publish port `8787` directly unless an isolated network requires it. The [deployment guide](/docs/deployment/) includes Caddy and nginx configurations, a systemd user unit, proxy path notes, and a security checklist.
 "###,
         ),
     ]

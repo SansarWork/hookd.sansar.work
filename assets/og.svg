@@ -32,7 +32,7 @@
     <path d="M32 34l10 10 10-10" fill="none" stroke="#f9f5ec" stroke-width="6" stroke-linecap="square"/>
     <circle cx="12" cy="18" r="5" fill="#f9f5ec"/>
   </g>
-  <text x="152" y="100" font-family="Anton" font-size="38" fill="#f9f5ec" letter-spacing=".5">HOOKD</text>
+  <text x="152" y="100" font-family="Anton" font-size="38" fill="#f9f5ec" letter-spacing=".5">HookD</text>
   <text x="278" y="99" font-family="IBM Plex Mono" font-size="18" fill="#beb6ae" letter-spacing="1.5">/ DOCUMENTATION · v0.1.0</text>
 
   <text x="64" y="310" font-family="Anton" font-size="164" fill="#f9f5ec" letter-spacing="1">WEBHOOKS IN.</text>

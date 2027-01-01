@@ -207,6 +207,11 @@ fn wrap_tables(html: str) -> str {
     a.replace("</table>", "</table></div>")
 }
 
+/// Keep the brand's exact capitalization even inside headings styled uppercase.
+pub fn preserve_brand_case(html: str) -> str {
+    html.replace("HookD", "<span class=\"normal-case\">HookD</span>")
+}
+
 fn add_heading_anchors(html: str) -> Rendered {
     let out: str = std.text.with_capacity(html.len() + 256u64)
     let headings: Vec<Heading> = []
@@ -250,7 +255,8 @@ fn add_heading_anchors(html: str) -> Rendered {
             },
         }
         let id: str = html[id_start..id_end]
-        let inner: str = html[open_end + 1u64..close_at]
+        let inner_raw: str = html[open_end + 1u64..close_at].clone()
+        let inner: str = preserve_brand_case(inner_raw)
         let label: str = html_to_text(inner)
         let label_attr: str = escape_html(label)
         let open_name: str = if level == 2u8 { "h2" } else { "h3" }

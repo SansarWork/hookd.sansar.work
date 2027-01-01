@@ -1,13 +1,13 @@
-# hookd — GitOps for bare metal, in one under-5 MB binary
+# HookD — GitOps for bare metal, in one under-5 MB binary
 
-hookd is a self-hosted, event-driven GitOps runner for machines that do not need a Kubernetes cluster. Git stays the source of truth: when GitHub, GitLab, Gitea, or Bitbucket sends a signed push, release, or package event, hookd verifies it, records it durably, and runs the shell command or Podman Quadlet your single YAML file matches. Point a push to `main` at a deploy script that runs `git fetch` and `git checkout`; point a container publish at a Quadlet rollout. That is GitOps on bare metal, VMs, edge boxes, or laptops — no cluster, no control plane, no operator.
+HookD is a self-hosted, event-driven GitOps runner for machines that do not need a Kubernetes cluster. Git stays the source of truth: when GitHub, GitLab, Gitea, or Bitbucket sends a signed push, release, or package event, HookD verifies it, records it durably, and runs the shell command or Podman Quadlet your single YAML file matches. Point a push to `main` at a deploy script that runs `git fetch` and `git checkout`; point a container publish at a Quadlet rollout. That is GitOps on bare metal, VMs, edge boxes, or laptops — no cluster, no control plane, no operator.
 
 ```sh
 curl -fsSL https://hookd.sansar.work/install.sh | sh
 ```
 
 - **One executable, under 5 MB.** Release builds target Linux (glibc or static musl, x64/arm64), macOS (x64/arm64), and Windows (x64/arm64), built with `--opt z --strip-blame` to minimize code size. No runtime, Node, Bun, or Kubernetes is needed. This repository's documentation server is likewise about 2.3 MB.
-- **Safe at the edge.** Constant-time signature verification over the raw body happens before JSON is parsed. Provider delivery IDs are deduplicated in SQLite for 30 days, and accepted deliveries are spooled to disk before hookd answers `202`.
+- **Safe at the edge.** Constant-time signature verification over the raw body happens before JSON is parsed. Provider delivery IDs are deduplicated in SQLite for 30 days, and accepted deliveries are spooled to disk before HookD answers `202`.
 - **Calm deployments.** Repository scopes, event patterns, and `when` payload filters decide what runs; named concurrency locks serialize deploys; timeouts and queue backpressure keep the host responsive; `skip` or `run` policies control restart recovery.
 - **Day-two tools included.** Health probes, structured logs, Prometheus metrics, OTLP traces, opt-in payload capture and replay, and verified in-place self-upgrade (`hookd upgrade`) ship in the same binary.
 - **One running example.** Every guide on the site extends `acme/storefront`: push-to-deploy, issue triage, stable releases, and a rootless Podman Quadlet rollout.
@@ -18,7 +18,7 @@ curl -fsSL https://hookd.sansar.work/install.sh | sh
 git push · release · package
         │ signed webhook
         ▼
-hookd (one binary on the host) ── verify → dedupe → spool → 202
+HookD (one binary on the host) ── verify → dedupe → spool → 202
         │ match repository · event · when
         ▼
 sh · cmd · ps · quadlet  →  checkout Git, build, restart systemd unit
@@ -66,7 +66,7 @@ Start reading at [the quick start](https://hookd.sansar.work/docs/quickstart/); 
 
 ## What this repository is
 
-This is the source for hookd's server-rendered reference documentation at `https://hookd.sansar.work`. The site itself is written in Blood, rendered to HTML from Blood data, and deployed by hookd when a release is published. It is built for humans first, with first-class exports for LLM agents.
+This is the source for HookD's server-rendered reference documentation at `https://hookd.sansar.work`. The site itself is written in Blood, rendered to HTML from Blood data, and deployed by HookD when a release is published. It is built for humans first, with first-class exports for LLM agents.
 
 - **SSR in Blood.** The native binary renders pages from Blood data and lazily builds a gzipped, ETagged cache per resolved public host, then serves cached responses in about a millisecond.
 - **Fuzzy search.** `/api/search?q=...` ranks page overviews and sections with `pkg/fuzzy`. The browser dialog is progressive enhancement; `/search/?q=...` works without JavaScript.
@@ -84,7 +84,7 @@ This is the source for hookd's server-rendered reference documentation at `https
 
 Requirements: Blood 0.0.29 and Clang 16+ for the server and tests. Rebuilding CSS from source needs Bun (or Node with the same Tailwind CLI package), and rebuilding the Mermaid flow diagrams needs the `pele` dev dependency. The committed `src/assets.blood` and `src/diagrams.blood` already contain the built output, and the compiled binary has no Node/Bun dependency at runtime.
 
-`src/site_version.blood` is generated from the `version` field in `package.blood` by `scripts/sync_version.py`. `make version` regenerates it, and `make check`, `make test`, and `make build` do so automatically. The documented hookd version is not compiled in: at runtime the server reads the latest release tag from the public GitHub `SansarWork/hookd` API and caches the lookup — including failures — for 60 seconds.
+`src/site_version.blood` is generated from the `version` field in `package.blood` by `scripts/sync_version.py`. `make version` regenerates it, and `make check`, `make test`, and `make build` do so automatically. The documented HookD version is not compiled in: at runtime the server reads the latest release tag from the public GitHub `SansarWork/hookd` API and caches the lookup — including failures — for 60 seconds.
 
 ```sh
 # Only when changing Tailwind classes or assets:
@@ -220,7 +220,7 @@ Behind TLS termination, either let the proxy set `X-Forwarded-Proto` and `X-Forw
 | `/llms-full.txt` | Every page as one Markdown document. |
 | `/sitemap.xml`, `/robots.txt`, `/site.webmanifest` | Crawler and browser metadata. |
 | `/favicon.svg`, `/assets/*` | Embedded icons, fonts, stylesheet, script, and OG image. |
-| `/install.sh`, `/install.ps1` | Checksum-verified hookd installers for Linux, macOS, and Windows. |
+| `/install.sh`, `/install.ps1` | Checksum-verified HookD installers for Linux, macOS, and Windows. |
 | `/healthz`, `/readyz` | `{"ok":true,"status":"ok"|"ready"}` probes. |
 
 ## Project layout
@@ -228,7 +228,7 @@ Behind TLS termination, either let the proxy set `X-Forwarded-Proto` and `X-Forw
 ```text
 package.blood              Blood package + http, tls, md, syntax, fuzzy dependencies
 src/site_version.blood     Generated website version from package.blood
-src/version.blood          Live GitHub hookd release lookup, 60s cache, static test layer
+src/version.blood          Live GitHub HookD release lookup, 60s cache, static test layer
 src/main.blood             CLI flags, --origin / HOOKD_DOCS_ORIGIN, HTTP server lifecycle
 src/origin.blood           Request origin resolution/validation + per-origin cache builder
 src/content*.blood         All documentation content as Markdown page specs

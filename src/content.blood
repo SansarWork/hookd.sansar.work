@@ -38,7 +38,7 @@ pub fn nav_groups() -> Vec<NavGroup> {
         },
         NavGroup {
             label: "Reference",
-            blurb: "Exact CLI options (including hookd upgrade), field defaults, provider headers, and diagnostic codes when you need to look something up.",
+            blurb: "Exact CLI options (including HookD upgrade), field defaults, provider headers, and diagnostic codes when you need to look something up.",
             slugs: ["cli", "configuration-reference", "providers", "diagnostics"],
         },
         NavGroup {

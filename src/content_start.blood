@@ -22,7 +22,7 @@ The same pattern is all the GitOps you need on bare metal, a VM, or an edge box:
 
 > **Before you start:** you need a shell (and PowerShell on Windows) and `curl`. A tunnel such as ngrok, smee, or `gh webhook forward` is useful for step 5. Production deployment is covered in [Deploy behind a reverse proxy](/docs/deployment/).
 
-## 1. Install hookd
+## 1. Install HookD
 
 On Linux or macOS, install the latest release with one command:
 
@@ -53,7 +53,7 @@ hookd --version
 
 ## 2. Create the storefront workspace
 
-Create a directory for the example and add two sample GitHub payloads. The payloads only need the fields hookd reads and the fields your commands will use.
+Create a directory for the example and add two sample GitHub payloads. The payloads only need the fields HookD reads and the fields your commands will use.
 
 ```sh
 mkdir -p ~/storefront/fixtures
@@ -129,7 +129,7 @@ Expected output:
 ok: hookd.yaml is valid (2 command(s) in 1 repository scope(s), http://127.0.0.1:8787/)
 ```
 
-Ask `list` what hookd understood from the file, then preview and run the simulated push:
+Ask `list` what HookD understood from the file, then preview and run the simulated push:
 
 ```sh
 hookd list
@@ -197,20 +197,20 @@ The echo commands were training wheels. Replace `deploy-main` with `./scripts/de
 
 The rest of the documentation grows this exact setup:
 
-- [Configure hookd](/docs/configuration/) — every repository, server, and command setting explained in context.
+- [Configure HookD](/docs/configuration/) — every repository, server, and command setting explained in context.
 - [Events and filters](/docs/events/) — stable releases, tags, container packages, and nested `when` trees.
 - [Commands and payloads](/docs/commands/) — real scripts, environment variables, concurrency, and pending recovery.
 - [Deploy with Podman Quadlets](/docs/quadlets/) — declare the container rollout in a systemd unit.
 - [Complete storefront example](/docs/recipes/) — the finished config, scripts, and fixtures in one place.
 - [Install and run](/docs/installation/) — platforms, upgrades, and services.
 
-If you would rather read before building, start with [How hookd works](/docs/concepts/).
+If you would rather read before building, start with [How HookD works](/docs/concepts/).
 "###,
         ),
         page(
             "installation",
             "Install and run",
-            "Install hookd on Linux, macOS, or Windows with one command, start it as a host service, upgrade in place with hookd upgrade, or build from source.",
+            "Install HookD on Linux, macOS, or Windows with one command, start it as a host service, upgrade in place with hookd upgrade, or build from source.",
             "Start here",
             r###"## Requirements
 
@@ -221,7 +221,7 @@ Installing a release needs a shell (`sh` or PowerShell) and `curl`/`wget`, or [m
 | Component | Needed for |
 | --- | --- |
 | Linux, macOS, or Windows (prebuilt) | Running the listener and shell commands. |
-| macOS + Xcode Command Line Tools | Building hookd from source on Apple silicon or Intel. |
+| macOS + Xcode Command Line Tools | Building HookD from source on Apple silicon or Intel. |
 | `sh` and `curl` or `wget` | The Linux and macOS installer. |
 | PowerShell 5.1+ | The Windows installer. |
 | [mise](https://mise.jdx.dev/) | Optional tool manager for Linux, macOS, and Windows release assets. |
@@ -301,13 +301,13 @@ Invoke-WebRequest -UseBasicParsing -Uri __SITE_ORIGIN__/install.ps1 -OutFile ins
 
 ### mise (mise en place)
 
-[mise](https://mise.jdx.dev/) is a cross-platform tool manager and the successor to rtx (whose tagline is "mise en place"). hookd's Linux, macOS, and Windows GitHub release assets work with mise's built-in `github:` backend:
+[mise](https://mise.jdx.dev/) is a cross-platform tool manager and the successor to rtx (whose tagline is "mise en place"). HookD's Linux, macOS, and Windows GitHub release assets work with mise's built-in `github:` backend:
 
 ```sh
 mise use -g github:SansarWork/hookd@latest
 ```
 
-`mise use -g` writes the tool to your global mise config and puts a `hookd` shim on your `PATH`. To pin hookd per project instead, run `mise use github:SansarWork/hookd@__HOOKD_VERSION__` in the project directory; the resulting `mise.toml` is:
+`mise use -g` writes the tool to your global mise config and puts a `hookd` shim on your `PATH`. To pin HookD per project instead, run `mise use github:SansarWork/hookd@__HOOKD_VERSION__` in the project directory; the resulting `mise.toml` is:
 
 ```toml
 [tools]
@@ -364,10 +364,10 @@ hookd upgrade
 What happens:
 
 1. `hookd` detects the platform and, on Linux, whether the running binary is glibc or static musl from its ELF interpreter. It selects a Linux, macOS (`hookd-macos-x64` or `hookd-macos-arm64`), or Windows release asset.
-2. It downloads the matching `<asset>.sha256` from the latest `SansarWork/hookd` release and compares it with the running executable's SHA-256. If they match, it prints that hookd is already up to date and exits `0` without downloading the binary.
-3. Otherwise it downloads the latest asset, verifies its SHA-256 against the published checksum, and atomically replaces the real executable path. Symlinks to hookd are preserved (the target is replaced, not the link), and the existing executable's permission bits, ownership, timestamps, and extended attributes (including SELinux contexts and file capabilities) are retained. On Linux, `cp --attributes-only --preserve=all` carries those labels and metadata onto the staged replacement.
-4. On Linux, if replacing the executable requires administrator privileges, hookd stages the verified download and requests escalation through `sudo`, `doas`, or `pkexec`, then retries the install there. A failed or unavailable escalation leaves the current executable untouched.
-5. After a successful replacement, if the updated executable path is referenced by an existing host service, hookd restarts that service in its original context: the matching systemd user or system unit, launchd `gui` or `system` domain, or Windows service. User-space services restart without elevation; system services run directly when already root, use passwordless `sudo -n` when available, and otherwise explain why administrator privileges are needed before requesting elevation through `sudo`, `doas`, `pkexec`, macOS administrator authorization, or Windows UAC. No service is restarted when hookd was already up to date or the upgrade failed. A restart failure reports `HOOKD-UPG005` after the binary has been updated.
+2. It downloads the matching `<asset>.sha256` from the latest `SansarWork/hookd` release and compares it with the running executable's SHA-256. If they match, it prints that HookD is already up to date and exits `0` without downloading the binary.
+3. Otherwise it downloads the latest asset, verifies its SHA-256 against the published checksum, and atomically replaces the real executable path. Symlinks to HookD are preserved (the target is replaced, not the link), and the existing executable's permission bits, ownership, timestamps, and extended attributes (including SELinux contexts and file capabilities) are retained. On Linux, `cp --attributes-only --preserve=all` carries those labels and metadata onto the staged replacement.
+4. On Linux, if replacing the executable requires administrator privileges, HookD stages the verified download and requests escalation through `sudo`, `doas`, or `pkexec`, then retries the install there. A failed or unavailable escalation leaves the current executable untouched.
+5. After a successful replacement, if the updated executable path is referenced by an existing host service, HookD restarts that service in its original context: the matching systemd user or system unit, launchd `gui` or `system` domain, or Windows service. User-space services restart without elevation; system services run directly when already root, use passwordless `sudo -n` when available, and otherwise explain why administrator privileges are needed before requesting elevation through `sudo`, `doas`, `pkexec`, macOS administrator authorization, or Windows UAC. No service is restarted when HookD was already up to date or the upgrade failed. A restart failure reports `HOOKD-UPG005` after the binary has been updated.
 6. A failed download or checksum mismatch leaves the current executable untouched. Errors print a `HOOKD-UPG*` diagnostic and exit `1`; invalid options or arguments exit `2`.
 
 `hookd upgrade` takes no options or arguments (use `-h` for help) and needs `curl` on `PATH`. After a successful replacement it automatically detects and restarts a matching host service; if no service references the updated executable, start or restart the service manually, for example `systemctl --user restart hookd`.
@@ -376,7 +376,7 @@ The self-update rule written by `hookd init` runs plain `hookd upgrade` when a r
 
 ## Build from source
 
-From the hookd source directory:
+From the HookD source directory:
 
 ```sh
 make check
@@ -425,7 +425,7 @@ hookd init
 
 `hookd init` writes a fully annotated `hookd.yaml` that showcases the whole feature set, including an active self-update rule for `"[github]:SansarWork/hookd"`; optional entries are included as comments. The self-update rule selects the host's shell (`ps:` or `cmd:` on Windows, `sh:` elsewhere) and runs plain `hookd upgrade`; service restarts happen inside `hookd upgrade` when the replaced executable matches an existing host service.
 
-`hookd init -s` / `--start[=METHOD]` also installs and starts (or restarts) hookd as a host service using the resolved absolute config and executable paths: `systemd-user` or `systemd-system` on Linux, `launchd-user` or `launchd-system` on macOS, or `windows-service` for an existing Windows service. Without `=METHOD`, hookd uses the only available mechanism, reports `HOOKD-SVC001` if none is available, and requires a method (`HOOKD-CLI001`) when several are available. System-level installation explains the privileged files and commands and asks `[y/N]` consent before escalating; declining or lacking an escalation helper exits with `HOOKD-SVC003`, and manager failures report `HOOKD-SVC002`. With `--start`, the self-update rule uses the absolute executable path and `secret_env` is commented out because host services do not inherit the invoking shell's environment.
+`hookd init -s` / `--start[=METHOD]` also installs and starts (or restarts) HookD as a host service using the resolved absolute config and executable paths: `systemd-user` or `systemd-system` on Linux, `launchd-user` or `launchd-system` on macOS, or `windows-service` for an existing Windows service. Without `=METHOD`, HookD uses the only available mechanism, reports `HOOKD-SVC001` if none is available, and requires a method (`HOOKD-CLI001`) when several are available. System-level installation explains the privileged files and commands and asks `[y/N]` consent before escalating; declining or lacking an escalation helper exits with `HOOKD-SVC003`, and manager failures report `HOOKD-SVC002`. With `--start`, the self-update rule uses the absolute executable path and `secret_env` is commented out because host services do not inherit the invoking shell's environment.
 
 Pass a path to write somewhere else, or `-f` / `--force` to overwrite an existing file or service definition. Without `--force`, an existing config target fails with `HOOKD-IO003`. See the [CLI reference](/docs/cli/#hookd-init) for the full per-method behavior.
 
@@ -480,22 +480,22 @@ An unsupported or missing shell argument prints a `HOOKD-CLI*` diagnostic and ex
 
 ## Run it as a service
 
-For a laptop demo, `hookd serve` in a terminal is enough. For a real deployment behind a reverse proxy, run hookd as a host service, keep it on loopback, store the webhook secret in an environment file, and follow [Deploy behind a reverse proxy](/docs/deployment/). For a new host, `hookd init --start[=METHOD]` can generate the config and install/start a systemd user or system unit on Linux, launchd service on macOS, or restart an existing Windows service; the manual systemd unit and service-hardening notes are in the deployment guide. Podman Quadlet commands need particular attention: hookd chooses `systemctl --user` for non-root users and the system manager for root, so the service account and Quadlet settings must agree.
+For a laptop demo, `hookd serve` in a terminal is enough. For a real deployment behind a reverse proxy, run HookD as a host service, keep it on loopback, store the webhook secret in an environment file, and follow [Deploy behind a reverse proxy](/docs/deployment/). For a new host, `hookd init --start[=METHOD]` can generate the config and install/start a systemd user or system unit on Linux, launchd service on macOS, or restart an existing Windows service; the manual systemd unit and service-hardening notes are in the deployment guide. Podman Quadlet commands need particular attention: HookD chooses `systemctl --user` for non-root users and the system manager for root, so the service account and Quadlet settings must agree.
 "###,
         ),
         page(
             "concepts",
-            "How hookd works",
-            "Understand hookd as bare-metal GitOps: the delivery lifecycle, 202-then-run model, matching layers, and the boundaries hookd deliberately keeps.",
+            "How HookD works",
+            "Understand HookD as bare-metal GitOps: the delivery lifecycle, 202-then-run model, matching layers, and the boundaries HookD deliberately keeps.",
             "Start here",
             r###"## GitOps without the cluster
 
-hookd is the event-driven runner that makes GitOps work on a plain machine. Git is the source of truth; a deploy script checks out the desired commit or a Quadlet declares the container, and hookd makes sure the work is triggered safely. There is no Kubernetes control plane to install and no polling reconciler:
+HookD is the event-driven runner that makes GitOps work on a plain machine. Git is the source of truth; a deploy script checks out the desired commit or a Quadlet declares the container, and HookD makes sure the work is triggered safely. There is no Kubernetes control plane to install and no polling reconciler:
 
 - **Declarative state lives in Git.** Put `hookd.yaml`, scripts, and `quadlets/*.container` in the repository.
 - **Git events are the trigger.** A signed push, release, tag, or package webhook from GitHub, GitLab, Gitea, Bitbucket, or a generic sender starts the matching command.
 - **The command applies desired state.** Typically a small idempotent script runs `git fetch` and `git checkout`, then builds, migrates, or restarts a systemd service; or a Quadlet writes the unit and restarts Podman through systemd.
-- **hookd guards the path.** It verifies, deduplicates, spools to SQLite, serializes related deploys, bounds timeouts, and makes failures visible. One executable under 5 MB does all of that on bare metal, VMs, edge boxes, or laptops.
+- **HookD guards the path.** It verifies, deduplicates, spools to SQLite, serializes related deploys, bounds timeouts, and makes failures visible. One executable under 5 MB does all of that on bare metal, VMs, edge boxes, or laptops.
 
 ## The delivery lifecycle
 
@@ -524,7 +524,7 @@ Steps 1–7 happen while accepting the request, so the provider gets a fast answ
 
 ## The pieces of a delivery
 
-hookd turns each request into normalized fields:
+HookD turns each request into normalized fields:
 
 | Field | Source | Passed to commands as |
 | --- | --- | --- |
@@ -559,7 +559,7 @@ The operational guarantees are short enough to keep in your head:
 - **Asynchronous commands.** Up to `server.workers` background workers execute deliveries concurrently. Commands within one delivery are sequential. The `concurrency` field serializes commands that share a named group across deliveries and repositories.
 - **Recover deliberately.** Accepted work that has not started when the process stops stays pending. On the next start, each matching command follows its effective `pending_strategy`: `skip` (the default) logs and ignores it; `run` executes it. `run` can repeat a command that already ran if the previous process crashed mid-delivery, so write idempotent scripts.
 - **Observable by default.** Health probes are enabled by default, logs go to stderr, OTLP export turns on only when `OTEL_*` variables are set, and Prometheus metrics and capture/replay are opt-in.
-- **Plain HTTP listener.** hookd does not terminate TLS. Bind it to loopback and put Caddy, nginx, or another TLS proxy in front.
+- **Plain HTTP listener.** HookD does not terminate TLS. Bind it to loopback and put Caddy, nginx, or another TLS proxy in front.
 
 ## One running example: `acme/storefront`
 
@@ -574,16 +574,16 @@ Every guide in this documentation extends the same repository:
 
 The exercise is realistic on purpose: it mixes a payload filter, a per-event list, a container-package condition, a lock shared by two commands, and a Quadlet. Each feature is introduced where it solves a real need, then collected in the [complete storefront example](/docs/recipes/).
 
-## What hookd is not
+## What HookD is not
 
-hookd is a small, local, dependable webhook runner. It is **not** a general CI system, a DAG workflow engine, a multi-tenant SaaS product, or a secrets manager. There is no expression language in `when`: conditions compare payload fields and nothing else. For anything complex, put the logic in a script, make it idempotent, and let hookd handle verification, durability, matching, concurrency, and observation.
+HookD is a small, local, dependable webhook runner. It is **not** a general CI system, a DAG workflow engine, a multi-tenant SaaS product, or a secrets manager. There is no expression language in `when`: conditions compare payload fields and nothing else. For anything complex, put the logic in a script, make it idempotent, and let HookD handle verification, durability, matching, concurrency, and observation.
 
-For GitOps that means hookd is not a Kubernetes controller and does not poll for drift: it reacts to signed Git events, runs your declarative checkout or Quadlet rollout, and records what happened. The constraints are features. A hookd config fits on one screen, a delivery can be reasoned about from the SQLite log, and a failure can be reproduced with `hookd test` or `hookd replay`.
+For GitOps that means HookD is not a Kubernetes controller and does not poll for drift: it reacts to signed Git events, runs your declarative checkout or Quadlet rollout, and records what happened. The constraints are features. A HookD config fits on one screen, a delivery can be reasoned about from the SQLite log, and a failure can be reproduced with `hookd test` or `hookd replay`.
 
 ## Next steps
 
 - Follow the [Quick start](/docs/quickstart/) to build your first listener.
-- Read [Configure hookd](/docs/configuration/) to learn the config file in depth.
+- Read [Configure HookD](/docs/configuration/) to learn the config file in depth.
 - Keep [Operations](/docs/operations/) nearby when you move past local testing.
 "###,
         ),
