@@ -428,6 +428,13 @@ test "Markdown, API, LLM exports, and search pages follow the request origin" {
         let api_bad: http.Response = http.call(.Get, "/api/search?q=zzzzzzzzqqqqqqqq")
         assert api_bad.status == 200u16
         assert body_text(api_bad).contains("\"count\":0")
+        let api_malformed: http.Response = http.call(.Get, "/api/search?q=quadlet&bad=%FF")
+        assert api_malformed.status == 200u16
+        assert body_text(api_malformed).contains("\"count\":0")
+        let api_repeated: http.Response = http.call(.Get, "/api/search?q=quadlet&q=replay")
+        assert api_repeated.status == 200u16
+        assert body_text(api_repeated).contains("\"q\":\"quadlet\"")
+        assert body_text(api_repeated).contains("/docs/quadlets/")
         let api_llm: http.Response = http.call(.Get, "/api/search?q=prompt%20works", DOCS_HEADERS)
         let api_llm_body: str = body_text(api_llm)
         assert api_llm_body.contains("https://docs.example.test")

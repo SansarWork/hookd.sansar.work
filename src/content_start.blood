@@ -216,7 +216,7 @@ If you would rather read before building, start with [How hookd works](/docs/con
 
 `hookd` ships as a single self-contained executable under 5 MB. Prebuilt release assets cover Linux (x64 and arm64, glibc or static musl) and Windows (x64 and arm64). It runs on bare metal, VMs, edge devices, and laptops with no runtime, Node/Bun, or Kubernetes; macOS is supported by building from source.
 
-Installing a release needs a shell (`sh` or PowerShell) and `curl`/`wget`, or [mise](https://mise.jdx.dev/) on Linux or Windows. Building from source needs Blood 0.0.28 and Clang 16+. `hookd upgrade` and OpenTelemetry export use the system `curl` program.
+Installing a release needs a shell (`sh` or PowerShell) and `curl`/`wget`, or [mise](https://mise.jdx.dev/) on Linux or Windows. Building from source needs Blood 0.0.29 and Clang 16+. `hookd upgrade` and OpenTelemetry export use the system `curl` program.
 
 | Component | Needed for |
 | --- | --- |
@@ -225,7 +225,7 @@ Installing a release needs a shell (`sh` or PowerShell) and `curl`/`wget`, or [m
 | `sh` and `curl` or `wget` | The Linux installer. |
 | PowerShell 5.1+ | The Windows installer. |
 | [mise](https://mise.jdx.dev/) | Optional tool manager for Linux and Windows release assets. |
-| Blood 0.0.28, Clang 16+ | Building `hookd` from source. |
+| Blood 0.0.29, Clang 16+ | Building `hookd` from source. |
 | Linux with healthy systemd + Podman | Quadlet commands only. |
 | `curl` | `hookd upgrade` and OpenTelemetry OTLP/HTTP export. |
 | `jq` | Convenience in the shell examples in these docs. |
@@ -337,7 +337,7 @@ If `mise` is new to you, run `mise activate` for your shell or use `mise x -- ho
 | Windows | arm64 | `hookd-windows-arm64.exe` | `install.ps1`, mise, or `hookd upgrade` |
 | macOS | arm64 or x86_64 | build from source | [Build from source](#build-from-source) |
 
-CI does not publish macOS release assets because GitHub-hosted macOS runners are limited. The source supports macOS (without Quadlets): on Apple silicon or Intel, install Xcode Command Line Tools, Blood 0.0.28, and Clang 16+, then build locally. `hookd upgrade` reports `HOOKD-UPG001` on macOS because no release asset exists for that platform.
+CI does not publish macOS release assets because GitHub-hosted macOS runners are limited. The source supports macOS (without Quadlets): on Apple silicon or Intel, install Xcode Command Line Tools, Blood 0.0.29, and Clang 16+, then build locally. `hookd upgrade` reports `HOOKD-UPG001` on macOS because no release asset exists for that platform.
 
 ## Manual download and checksum verification
 
@@ -386,7 +386,7 @@ install -m 0755 hookd ~/.local/bin/hookd
 hookd --version
 ```
 
-On macOS (Apple silicon or Intel), install Xcode Command Line Tools, Blood 0.0.28, and Clang 16+, then run the same build commands. To cross-compile an Intel binary from Apple silicon, pass `--target macos-x64`.
+On macOS (Apple silicon or Intel), install Xcode Command Line Tools, Blood 0.0.29, and Clang 16+, then run the same build commands. To cross-compile an Intel binary from Apple silicon, pass `--target macos-x64`.
 
 Dependencies come from Blood's first-party packages: `http`, `yaml`, `otel`, `otel.http`, and `bsqlite`.
 

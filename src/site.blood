@@ -458,9 +458,12 @@ fn query_value(req: http.Request, name: str) -> Option<str> {
         return .None
     }
     try {
-        .Some(std.url.query_param(raw, name)?)
+        let params: std.url.QueryParams = std.url.QueryParams.parse(raw)?
+        match params.get(name) {
+            .Some(value) => .Some(value.to_owned()),
+            .None => .None,
+        }
     } catch {
-        std.NotFound {} => .None,
         std.Malformed { .. } => .None,
     }
 }

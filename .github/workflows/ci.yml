@@ -14,7 +14,7 @@ concurrency:
 
 env:
   # Compiler version used to check, test, and build every release artifact.
-  BLOOD_VERSION: "0.0.28"
+  BLOOD_VERSION: "0.0.29"
 
 jobs:
   prepare:

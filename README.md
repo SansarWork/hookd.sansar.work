@@ -82,7 +82,7 @@ This is the source for hookd's server-rendered reference documentation at `https
 
 ## Run the site
 
-Requirements: Blood 0.0.28 and Clang 16+ for the server and tests. Rebuilding CSS from source needs Bun (or Node with the same Tailwind CLI package), and rebuilding the Mermaid flow diagrams needs the `pele` dev dependency. The committed `src/assets.blood` and `src/diagrams.blood` already contain the built output, and the compiled binary has no Node/Bun dependency at runtime.
+Requirements: Blood 0.0.29 and Clang 16+ for the server and tests. Rebuilding CSS from source needs Bun (or Node with the same Tailwind CLI package), and rebuilding the Mermaid flow diagrams needs the `pele` dev dependency. The committed `src/assets.blood` and `src/diagrams.blood` already contain the built output, and the compiled binary has no Node/Bun dependency at runtime.
 
 `src/site_version.blood` is generated from the `version` field in `package.blood` by `scripts/sync_version.py`. `make version` regenerates it, and `make check`, `make test`, and `make build` do so automatically. The documented hookd version is not compiled in: at runtime the server reads the latest release tag from the public GitHub `SansarWork/hookd` API and caches the lookup — including failures — for 60 seconds.
 
@@ -157,7 +157,7 @@ Pushes to `main` run `make check`, `make test`, and a Linux x64 build, then publ
 
 Download an asset from `https://github.com/<owner>/<repo>/releases/latest/download/<asset>`. Every asset has a matching `<asset>.sha256` file, and `SHA256SUMS.txt` lists all asset hashes.
 
-There are no prebuilt macOS assets: GitHub-hosted macOS runners are limited. To build the docs server locally on an Apple Silicon Mac with macOS 15+, Xcode Command Line Tools, and Blood 0.0.28 installed, clone the repository and run:
+There are no prebuilt macOS assets: GitHub-hosted macOS runners are limited. To build the docs server locally on an Apple Silicon Mac with macOS 15+, Xcode Command Line Tools, and Blood 0.0.29 installed, clone the repository and run:
 
 ```sh
 blood build hookd.docs.main --target macos-arm64 --release --opt z --strip-blame -o hookdw-macos-arm64
