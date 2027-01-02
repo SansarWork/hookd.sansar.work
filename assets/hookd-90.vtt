@@ -1,0 +1,52 @@
+WEBVTT
+
+1
+00:00:00.000 --> 00:00:08.000
+Your repo already sends events.
+Stop polling. Stop burning context.
+
+2
+00:00:08.000 --> 00:00:16.000
+Meet HookD: webhooks in. GitOps out.
+One small binary. No cluster. No agent in the middle.
+
+3
+00:00:16.000 --> 00:00:26.000
+One signed POST. Verified. deduplicated.
+spooled to SQLite. Answered in milliseconds.
+
+4
+00:00:26.000 --> 00:00:36.000
+Match repo. event. and payload fields in YAML.
+Skip the noise before any script or model runs.
+
+5
+00:00:36.000 --> 00:00:46.000
+No agent in the middle. The matching event
+wakes one script. and the host updates from Git.
+
+6
+00:00:46.000 --> 00:00:56.000
+HookD filters in deterministic code — zero tokens.
+Only a matching /ai triage wakes the AI.
+
+7
+00:00:56.000 --> 00:01:10.000
+Small payload in. one fresh AI call out.
+Replay it later with a new model — zero copied context.
+
+8
+00:01:10.000 --> 00:01:18.000
+One 4 MB binary. No Kubernetes. no control plane.
+Signed webhooks. durable spool. locks. Quadlets. replay. metrics.
+
+9
+00:01:18.000 --> 00:01:25.000
+Install in one line. Run in seconds.
+Linux. macOS. Windows. or mise — one binary. no cluster.
+
+10
+00:01:25.000 --> 00:01:30.000
+HookD — Webhooks in. GitOps out.
+Verify. Remember. Run. One small binary.
+Install: curl -fsSL https://hookd.sansar.work/install.sh | sh

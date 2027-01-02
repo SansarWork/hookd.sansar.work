@@ -38,6 +38,11 @@ pub struct Site {
     /// Installer scripts served at /install.sh and /install.ps1.
     pub install_sh: Encoded
     pub install_ps1: Encoded
+    /// Home-page launch film: embedded MP4 metadata, poster image, and WebVTT captions.
+    pub film_mp4_etag: str
+    pub film_poster: Vec<u8>
+    pub film_poster_etag: str
+    pub film_captions: Encoded
 }
 
 pub fn short_hash_bytes(raw: [u8]) -> str {
@@ -68,20 +73,22 @@ pub fn csp_hash(script: str) -> str {
 }
 
 pub fn csp_for_json_ld(json_ld: str, js_integrity: str) -> str {
-    csp_with_connect(json_ld, js_integrity, "'self'")
+    csp_with_policy(json_ld, js_integrity, false)
 }
 
 pub fn csp_for_home(json_ld: str, js_integrity: str) -> str {
-    csp_with_connect(json_ld, js_integrity, "'self' https://api.github.com")
+    csp_with_policy(json_ld, js_integrity, true)
 }
 
-priv fn csp_with_connect(json_ld: str, js_integrity: str, connect_src: str) -> str {
+priv fn csp_with_policy(json_ld: str, js_integrity: str, is_home: bool) -> str {
     let scripts: str = if json_ld.is_empty() {
         "'$js_integrity' 'strict-dynamic'"
     } else {
         "'$js_integrity' '${csp_hash(json_ld)}' 'strict-dynamic'"
     }
-    "default-src 'none'; script-src $scripts; script-src-attr 'none'; style-src 'self'; style-src-attr 'none'; img-src 'self'; font-src 'self'; connect-src $connect_src; manifest-src 'self'; media-src 'none'; object-src 'none'; frame-src 'none'; worker-src 'none'; child-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; require-trusted-types-for 'script'; trusted-types 'none'"
+    let connect_src: str = if is_home { "'self' https://api.github.com" } else { "'self'" }
+    let media_src: str = if is_home { "'self'" } else { "'none'" }
+    "default-src 'none'; script-src $scripts; script-src-attr 'none'; style-src 'self'; style-src-attr 'none'; img-src 'self'; font-src 'self'; connect-src $connect_src; manifest-src 'self'; media-src $media_src; object-src 'none'; frame-src 'none'; worker-src 'none'; child-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; require-trusted-types-for 'script'; trusted-types 'none'"
 }
 
 priv fn build_search_records(pages: Vec<BuiltPage>, locale: LocaleDef) -> Vec<SearchRecord> {
@@ -322,6 +329,7 @@ pub fn build_site() -> Site {
     let og_png: Vec<u8> = og_png_bytes()
     let icon_180: Vec<u8> = icon_180_bytes()
     let icon_512: Vec<u8> = icon_512_bytes()
+    let film_poster: Vec<u8> = film_poster_bytes()
 
     let font_anton_ver: str = short_hash_bytes(font_anton.view_of())
     let font_plex_400_ver: str = short_hash_bytes(font_plex_400.view_of())
@@ -330,6 +338,13 @@ pub fn build_site() -> Site {
     let icon_180_ver: str = short_hash_bytes(icon_180.view_of())
     let icon_512_ver: str = short_hash_bytes(icon_512.view_of())
     let favicon_ver: str = short_hash_text(FAVICON_SVG)
+    let film_poster_digest: str = std.enc.hex_str(std.crypto.sha256(film_poster.view_of()))
+    let film_poster_ver: str = film_poster_digest[0..10].clone()
+    let film_mp4_ver: str = FILM_MP4_VERSION
+    let film_poster_etag: str = "\"${film_poster_digest[0..16]}\""
+    let film_mp4_etag: str = FILM_MP4_ETAG
+    let film_captions_text: str = FILM_CAPTIONS_VTT
+    let film_captions_ver: str = short_hash_text(film_captions_text)
 
     let css_text: str = SITE_CSS
         .replace("__FONT_ANTON__", font_anton_ver)
@@ -353,6 +368,9 @@ pub fn build_site() -> Site {
         icon_180: "/assets/icon-180.png?v=$icon_180_ver",
         icon_512: "/assets/icon-512.png?v=$icon_512_ver",
         favicon: "/favicon.svg?v=$favicon_ver",
+        film_mp4: "/assets/hookd-90.mp4?v=$film_mp4_ver",
+        film_poster: "/assets/hookd-90-poster.webp?v=$film_poster_ver",
+        film_captions: "/assets/hookd-90.vtt?v=$film_captions_ver",
     }
 
     let en_pages: Vec<BuiltPage> = build_pages_for_locale(
@@ -430,6 +448,10 @@ pub fn build_site() -> Site {
         icon_512,
         install_sh: encode_text(INSTALL_SH),
         install_ps1: encode_text(INSTALL_PS1),
+        film_mp4_etag,
+        film_poster,
+        film_poster_etag,
+        film_captions: encode_text(film_captions_text),
     }
 }
 
@@ -589,6 +611,72 @@ pub fn respond_binary(
     apply_security_headers(r, "")
 }
 
+/// Serves an embedded binary asset with a precomputed strong ETag and RFC 9110 single byte
+/// ranges (needed for video playback and seeking). The 56 MB film is not re-hashed per request.
+pub fn respond_media(
+    req: http.Request,
+    body: Vec<u8>,
+    etag: str,
+    content_type: str,
+    cache_control: str,
+) -> http.Response {
+    let raw: [u8] = body.view_of()
+    let total: u64 = raw.len
+    if etag_matches(req, etag) {
+        let r: http.Response = http.Response.empty(304u16)
+            .with_header("ETag", etag)
+            .with_header("Cache-Control", cache_control)
+            .with_header("Accept-Ranges", "bytes")
+        return apply_security_headers(r, "")
+    }
+    let range_opt: Option<http.ByteRange> = .None
+    let unsatisfiable: bool = false
+    match req.header("Range") {
+        .Some(range_header) => {
+            let apply_range: bool = match req.header("If-Range") {
+                .Some(if_range) => http.if_range_matches(if_range, .None, .Some(etag.clone())),
+                .None => true,
+            }
+            if apply_range {
+                match http.parse_byte_range(range_header, total) {
+                    .Satisfied(br) => range_opt = .Some(br),
+                    .Unsatisfiable => unsatisfiable = true,
+                    .None | .Ignore => {},
+                }
+            }
+        },
+        .None => {},
+    }
+    if unsatisfiable {
+        let r: http.Response = http.Response.empty(416u16)
+            .with_content_type(content_type)
+            .with_header("Accept-Ranges", "bytes")
+            .with_header("Content-Range", "bytes */${total}")
+            .with_header("ETag", etag)
+            .with_header("Cache-Control", cache_control)
+        return apply_security_headers(r, "")
+    }
+    match range_opt {
+        .Some(br) => {
+            let r: http.Response = http.Response.bytes(206u16, body.slice(br.start, br.end))
+                .with_content_type(content_type)
+                .with_header("Accept-Ranges", "bytes")
+                .with_header("Content-Range", "bytes ${br.start}-${br.end - 1u64}/${total}")
+                .with_header("ETag", etag)
+                .with_header("Cache-Control", cache_control)
+            apply_security_headers(r, "")
+        },
+        .None => {
+            let r: http.Response = http.Response.bytes(200u16, body.clone())
+                .with_content_type(content_type)
+                .with_header("Accept-Ranges", "bytes")
+                .with_header("ETag", etag)
+                .with_header("Cache-Control", cache_control)
+            apply_security_headers(r, "")
+        },
+    }
+}
+
 priv fn respond_redirect(location: str) -> http.Response {
     let r: http.Response = http.Response.status(308u16).with_header("Location", location)
     apply_security_headers(r, "")
@@ -677,6 +765,9 @@ priv const R_NOT_FOUND_DELETE: u32 = 30u32
 priv const R_NOT_FOUND_OPTIONS: u32 = 31u32
 priv const R_INSTALL_SH: u32 = 32u32
 priv const R_INSTALL_PS1: u32 = 33u32
+priv const R_FILM_MP4: u32 = 34u32
+priv const R_FILM_POSTER: u32 = 35u32
+priv const R_FILM_CAPTIONS: u32 = 36u32
 
 priv const LOCALE_ROUTE_BASE: u32 = 1000u32
 priv const LK_HOME: u32 = 1u32
@@ -784,6 +875,7 @@ priv fn api_search_response(
 pub layer DocsSite(move origin_override: str): http.App needs { HookdVersion } {
     let site: Site = build_site()
     let cache: std.sync.Shared<std.sync.Mutex<Map<str, OriginCache>>> = std.sync.Shared.new_mutex<Map<str, OriginCache>>(Map.new())
+    let film_cache: std.sync.Shared<std.sync.Mutex<FilmCache>> = std.sync.Shared.new_mutex<FilmCache>(FilmCache { data: [] })
 
     fn routes(mut b: http.RouterBuilder) fails { http.RouteConflict } {
         b.add(.Get, "/", R_HOME)?
@@ -810,6 +902,9 @@ pub layer DocsSite(move origin_override: str): http.App needs { HookdVersion } {
         b.add(.Get, "/assets/fonts/ibm-plex-mono-500.woff2", R_FONT_500)?
         b.add(.Get, "/assets/icon-180.png", R_ICON_180)?
         b.add(.Get, "/assets/icon-512.png", R_ICON_512)?
+        b.add(.Get, "/assets/hookd-90.mp4", R_FILM_MP4)?
+        b.add(.Get, "/assets/hookd-90-poster.webp", R_FILM_POSTER)?
+        b.add(.Get, "/assets/hookd-90.vtt", R_FILM_CAPTIONS)?
         b.add(.Get, "/healthz", R_HEALTHZ)?
         b.add(.Get, "/readyz", R_READYZ)?
         b.add(.Get, "/install.sh", R_INSTALL_SH)?
@@ -895,6 +990,21 @@ pub layer DocsSite(move origin_override: str): http.App needs { HookdVersion } {
         }
         if id == R_ICON_512 {
             return respond_binary(req, site.icon_512, "image/png", CACHE_IMMUTABLE)
+        }
+        if id == R_FILM_MP4 {
+            let answer: http.Response = std.sync.Shared.with_mutex<FilmCache, http.Response>(film_cache, { mut fc =>
+                if fc.data.is_empty() {
+                    fc.data = film_mp4_bytes()
+                }
+                respond_media(req, fc.data, site.film_mp4_etag, "video/mp4", CACHE_IMMUTABLE)
+            })
+            return answer
+        }
+        if id == R_FILM_POSTER {
+            return respond_media(req, site.film_poster, site.film_poster_etag, "image/webp", CACHE_IMMUTABLE)
+        }
+        if id == R_FILM_CAPTIONS {
+            return respond_encoded(req, site.film_captions, "text/vtt; charset=utf-8", CACHE_IMMUTABLE, "", false)
         }
         if id == R_HEALTHZ {
             return health_response("ok")

@@ -142,6 +142,11 @@ pub struct BinaryAsset {
     pub cache: bool,
 }
 
+/// Lazily decoded home-page film bytes, held once per DocsSite server instance.
+pub struct FilmCache {
+    pub data: Vec<u8>,
+}
+
 pub struct AssetUrls {
     pub css: str
     pub js: str
@@ -154,4 +159,7 @@ pub struct AssetUrls {
     pub icon_180: str
     pub icon_512: str
     pub favicon: str
+    pub film_mp4: str
+    pub film_poster: str
+    pub film_captions: str
 }

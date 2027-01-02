@@ -6,7 +6,7 @@ HookD is a self-hosted, event-driven GitOps runner for machines that do not need
 curl -fsSL https://hookd.sansar.work/install.sh | sh
 ```
 
-- **One executable, under 5 MB.** Release builds target Linux (glibc or static musl, x64/arm64), macOS (x64/arm64), and Windows (x64/arm64), built with `--opt z --strip-blame` to minimize code size. No runtime, Node, Bun, or Kubernetes is needed. This repository's documentation server is likewise about 4.4 MB, including eight complete documentation translations.
+- **One executable, under 5 MB.** Release builds target Linux (glibc or static musl, x64/arm64), macOS (x64/arm64), and Windows (x64/arm64), built with `--opt z --strip-blame` to minimize code size. No runtime, Node, Bun, or Kubernetes is needed. This repository's documentation server is likewise one executable — about 76 MB because it embeds the 90-second launch film alongside eight complete documentation translations.
 - **Safe at the edge.** Constant-time signature verification over the raw body happens before JSON is parsed. Provider delivery IDs are deduplicated in SQLite for 30 days, and accepted deliveries are spooled to disk before HookD answers `202`.
 - **Calm deployments.** Repository scopes, event patterns, and `when` payload filters decide what runs; named concurrency locks serialize deploys; timeouts and queue backpressure keep the host responsive; `skip` or `run` policies control restart recovery.
 - **Day-two tools included.** Health probes, structured logs, Prometheus metrics, OTLP traces, opt-in payload capture and replay, and verified in-place self-upgrade (`hookd upgrade`) ship in the same binary.
@@ -75,6 +75,7 @@ This is the source for HookD's server-rendered reference documentation at `https
 - **Tailwind CSS v4, production-built.** Layout and color are Tailwind utilities over an OKLCH `@theme`. The CLI scans the Blood templates and JS, purges unused rules, and emits a minified stylesheet embedded in the binary. No Node/Bun runtime is needed to serve the site.
 - **Blood crimson in OKLCH.** The palette is authored entirely in OKLCH: a pure high-chroma crimson, `oklch(0.58 0.242 23)`, with an electric ember, `oklch(0.665 0.242 21)`, for display type — Blood's signature rather than a soft coral.
 - **Animated flow diagram, zero runtime cost.** The landing-page delivery flow is written in Mermaid, rendered at build time by [Pele](https://pele.run/), and embedded as accessible inline SVG. SMIL packets animate the edges; `prefers-reduced-motion` hides them. No diagram library ships to browsers.
+- **Embedded launch film.** Every home page, in all nine languages, embeds the 90-second HookD launch film with localized headings and controls, a WebP poster, optional WebVTT captions, `preload="none"`, and byte-range streaming from the single binary. The MP4 is decoded lazily on the first film request; no third-party video host is contacted.
 - **Accessible and fast.** Semantic landmarks, skip link, a keyboard-complete search combobox in a native `<dialog>` (`Ctrl+K`, `⌘K`, or `/`), visible focus styles, high-contrast OKLCH text, generous section spacing, reduced-motion support, zero framework JS, self-hosted fonts, hashed/immutable assets, subresource integrity on CSS/JS, gzip and ETag/304 responses, and a hash-locked CSP with Trusted Types.
 - **One running example.** Every guide extends `acme/storefront`: push-to-deploy, issue triage, stable releases, and a Podman Quadlet rollout.
 - **One-command installers.** `/install.sh` and `/install.ps1` serve checksum-verified release installers for Linux, macOS, and Windows. The home page and installation guide also cover mise (mise en place), `hookd init --start` host services, source builds, and `hookd upgrade`.
@@ -227,6 +228,7 @@ Behind TLS termination, either let the proxy set `X-Forwarded-Proto` and `X-Forw
 | `/llms-full.txt` | Every page as one Markdown document. |
 | `/sitemap.xml`, `/robots.txt`, `/site.webmanifest` | Multilingual sitemap with `xhtml:link` alternates, crawler policy, and browser metadata. |
 | `/favicon.svg`, `/assets/*` | Embedded icons, fonts, stylesheet, script, and OG image. |
+| `/assets/hookd-90.mp4`, `/assets/hookd-90-poster.webp`, `/assets/hookd-90.vtt` | Embedded home-page launch film (with byte-range support), poster, and captions. |
 | `/install.sh`, `/install.ps1` | Checksum-verified HookD installers for Linux, macOS, and Windows. |
 | `/healthz`, `/readyz` | `{"ok":true,"status":"ok"|"ready"}` probes. |
 
@@ -250,7 +252,8 @@ src/i18n.blood             Locale metadata, translated slug tables, URL rewritin
 src/i18n_strings.blood     Generated localized UI and JavaScript strings for all locales
 src/content_<locale>.blood Generated translated page bodies and navigation groups per locale
 src/assets.blood           Generated from the built Tailwind CSS, assets/app.js, and favicon.svg
-src/binary_assets.blood    Generated from fonts and PNGs under assets/
+src/binary_assets.blood    Generated from fonts, PNGs, and the film poster under assets/
+src/film_mp4_chunk_*.blood Generated base64 chunks of the embedded home-page film (each under 16 MiB)
 src/site_tests.blood       Catalog, Markdown, search, origin resolution, CSP, cache, export tests
 package.json, bun.lock     Tailwind CSS v4, @tailwindcss/cli, and Pele dev tooling
 assets/tailwind.css        Tailwind source: @theme OKLCH palette, base, prose/code, flow-diagram animation
@@ -259,12 +262,15 @@ assets/app.js              Progressive enhancement: Ctrl+K search dialog + copy 
 assets/favicon.svg         Favicon source in OKLCH (served directly)
 assets/og.svg, og.png      Social card source (sRGB equivalents) and render (1200x630)
 assets/icon-180.png, icon-512.png  Raster touch/PWA icons rendered from the sRGB-equivalent crimson mark
+assets/hookd-90.mp4        Home-page launch film (H.264/AAC, fast-start)
+assets/hookd-90-poster.webp  Film poster still (1280x720)
+assets/hookd-90.vtt        WebVTT captions for the film
 assets/fonts/              Anton + IBM Plex Mono (SIL OFL, licence files included)
 install.sh, install.ps1    Installer scripts served at /install.sh and /install.ps1
 scripts/render_diagrams.mjs  Renders Mermaid flowcharts with Pele and adds SMIL packets -> src/diagrams.blood
 scripts/render_brand_assets.py  Renders brand PNG icons + OG card from the OKLCH/sRGB SVG sources
-scripts/sync_assets.py     Embeds built CSS/JS/SVG and both installers into src/assets.blood
-scripts/sync_binary_assets.py  Embeds fonts/PNGs into src/binary_assets.blood
+scripts/sync_assets.py     Embeds built CSS/JS/SVG, film captions, and both installers into src/assets.blood
+scripts/sync_binary_assets.py  Embeds fonts/PNGs/poster and generates the film chunk modules
 scripts/sync_version.py    Generates src/site_version.blood from package.blood
 ```
 
@@ -350,13 +356,13 @@ If you change the mark geometry in `favicon.svg`, mirror the same geometry in `a
 
 - **HTML, Markdown, and LLM exports:** rendered templates carry an origin placeholder. The first request for a given origin and locale builds its gzipped, strongly ETagged bundle (about 45 ms in release builds) and caches it (up to 72 bundles); later responses take about a millisecond. `If-None-Match` returns `304`. `Cache-Control: public, max-age=0, must-revalidate`, or `no-store` for search and 404.
 - **Search pages:** rendered per request, substitute the request origin, and compress/gzip on the fly.
-- **Static assets:** production CSS is content-scanned and minified by Tailwind, gzip-compressed once by the server, and embedded in the binary. The animated flow diagram is inline SVG in the home page (no extra request). Hashed CSS/JS/font/PNG URLs use `Cache-Control: public, max-age=31536000, immutable`; fonts and PNGs also carry ETags.
+- **Static assets:** production CSS is content-scanned and minified by Tailwind, gzip-compressed once by the server, and embedded in the binary. The animated flow diagram is inline SVG in the home page (no extra request). Hashed CSS/JS/font/PNG/WebP/MP4/VTT URLs use `Cache-Control: public, max-age=31536000, immutable`; binary assets carry ETags. The film MP4 is kept as chunked base64 constants for Blood's 16 MiB source/declaration limits, decoded lazily once per server instance on its first request, and served with `Accept-Ranges: bytes`, single byte-range `206` responses, and `416` for unsatisfiable ranges.
 - **Vary:** `Vary: Accept-Encoding` on static resources. Origin-dependent responses also send `Vary: Accept-Encoding, Host, X-Forwarded-Host, X-Forwarded-Proto` alongside origin-keyed ETags and CSP headers, so shared caches never mix per-host variants.
 - **Baseline headers:** every response gets `X-Content-Type-Options`, `Referrer-Policy`, `X-Frame-Options`, `Permissions-Policy`, `Cross-Origin-Opener-Policy`, and HSTS.
 - **HTML CSP (strictest practical):**
   - `default-src 'none'` — everything is denied unless explicitly listed.
   - `script-src 'sha256-<site.js>' 'sha256-<page JSON-LD>' 'strict-dynamic'` — no `'self'` host allowlist, no `'unsafe-inline'`, no `'unsafe-eval'`; scripts are locked to exact SHA-256 hashes. Pages without JSON-LD list only the script hash.
-  - `script-src-attr 'none'`, `style-src 'self'`, `style-src-attr 'none'`, `img-src 'self'`, `font-src 'self'`, `connect-src 'self'`, `manifest-src 'self'`, `media-src 'none'`, `object-src 'none'`, `frame-src 'none'`, `worker-src 'none'`, `child-src 'none'`.
+  - `script-src-attr 'none'`, `style-src 'self'`, `style-src-attr 'none'`, `img-src 'self'`, `font-src 'self'`, `connect-src 'self'`, `manifest-src 'self'`, `media-src 'self'` on home pages (`'none'` elsewhere), `object-src 'none'`, `frame-src 'none'`, `worker-src 'none'`, `child-src 'none'`.
   - `base-uri 'none'`, `form-action 'self'`, `frame-ancestors 'none'`.
   - `require-trusted-types-for 'script'` and `trusted-types 'none'` — DOM XSS sinks are enforced and no Trusted Types policy may be created.
   - CSS and JS `<link>`/`<script>` tags carry matching SHA-256 `integrity` attributes generated at startup. The inline `application/ld+json` block is non-executable structured data and is separately hash-locked with the resolved origin.
