@@ -75,7 +75,7 @@ pub fn csp_for_home(json_ld: str, js_integrity: str) -> str {
     csp_with_connect(json_ld, js_integrity, "'self' https://api.github.com")
 }
 
-fn csp_with_connect(json_ld: str, js_integrity: str, connect_src: str) -> str {
+priv fn csp_with_connect(json_ld: str, js_integrity: str, connect_src: str) -> str {
     let scripts: str = if json_ld.is_empty() {
         "'$js_integrity' 'strict-dynamic'"
     } else {
@@ -84,12 +84,12 @@ fn csp_with_connect(json_ld: str, js_integrity: str, connect_src: str) -> str {
     "default-src 'none'; script-src $scripts; script-src-attr 'none'; style-src 'self'; style-src-attr 'none'; img-src 'self'; font-src 'self'; connect-src $connect_src; manifest-src 'self'; media-src 'none'; object-src 'none'; frame-src 'none'; worker-src 'none'; child-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; require-trusted-types-for 'script'; trusted-types 'none'"
 }
 
-fn build_search_records(pages: Vec<BuiltPage>, locale: LocaleDef) -> Vec<SearchRecord> {
+priv fn build_search_records(pages: Vec<BuiltPage>, locale: LocaleDef) -> Vec<SearchRecord> {
     let records: Vec<SearchRecord> = []
     let overview: str = overview_word(locale)
     for pi in 0..pages.len() {
         let p = pages[pi]
-        let kind_label: str = "${p.kicker.clone()} $overview"
+        let kind_label: str = "${p.kicker} $overview"
         let plain: str = markdown_to_plain(p.markdown)
         let heading_words: Vec<str> = []
         for h in p.headings {
@@ -97,7 +97,7 @@ fn build_search_records(pages: Vec<BuiltPage>, locale: LocaleDef) -> Vec<SearchR
         }
         let heads: str = std.text.join(heading_words, " ")
         let hay: str = "${p.title} ${p.kicker} ${p.description} ${p.slug} $heads $plain"
-        let page_url: str = locale_doc_path(locale, p.slug.clone())
+        let page_url: str = locale_doc_path(locale, p.slug)
         records.push(SearchRecord {
             page_slug: p.slug.clone(),
             page_title: p.title.clone(),
@@ -141,7 +141,7 @@ priv struct ScoredHit {
     hit: SearchHit
 }
 
-fn non_negative(score: Option<i64>) -> Option<i64> {
+priv fn non_negative(score: Option<i64>) -> Option<i64> {
     match score {
         .Some(v) if v >= 0i64 => .Some(v),
         _ => .None,
@@ -164,14 +164,12 @@ pub fn search_records(records: Vec<SearchRecord>, query: str, limit: u64) -> Vec
         let title_text: str = if rec.section.is_empty() { rec.page_title.clone() } else { rec.section.clone() }
         let context_text: str = if rec.section.is_empty() { rec.kind.clone() } else { rec.page_title.clone() }
         let total: i64 = 0
-        let all_match: bool = true
-        for term in terms {
+        let all_match: bool = for term in terms {
             let s_title: Option<i64> = non_negative(matcher.score_only(term, title_text))
             let s_context: Option<i64> = non_negative(matcher.score_only(term, context_text))
             let s_hay: Option<i64> = non_negative(matcher.score_only(term, rec.haystack))
             if s_title is .None && s_context is .None && s_hay is .None {
-                all_match = false
-                break
+                break false
             }
             let term_score: i64 = s_hay ?? 0i64
             if s_context is .Some(v) {
@@ -183,7 +181,7 @@ pub fn search_records(records: Vec<SearchRecord>, query: str, limit: u64) -> Vec
                 if weighted > term_score { term_score = weighted }
             }
             total += term_score
-        }
+        } else { true }
         if all_match {
             let hit: SearchHit = SearchHit {
                 title: title_text,
@@ -204,7 +202,7 @@ pub fn search_records(records: Vec<SearchRecord>, query: str, limit: u64) -> Vec
     hits
 }
 
-fn build_pages_for_locale(
+priv fn build_pages_for_locale(
     locale: LocaleDef,
     locales: Vec<LocaleDef>,
     specs: Vec<PageSpec>,
@@ -216,42 +214,53 @@ fn build_pages_for_locale(
     let pages: Vec<BuiltPage> = []
     for i in 0..specs.len() {
         let spec = specs[i]
-        let body: str = localize_internal_links(spec.body.clone(), locale)
+        let body: str = localize_internal_links(spec.body, locale)
         let rendered: Rendered = if use_anchor_source && i < anchor_source.len() {
             render_markdown_localized(
-                body.clone(),
-                anchor_source[i].anchor_ids.clone(),
-                locale.ui.scrollable_table_aria.clone(),
-                locale.ui.heading_anchor_aria.clone(),
+                body,
+                anchor_source[i].anchor_ids,
+                locale.ui.scrollable_table_aria,
+                locale.ui.heading_anchor_aria,
             )
         } else {
-            render_markdown(body.clone())
+            render_markdown(body)
         }
-        let plain: str = markdown_to_plain(body.clone())
+        let plain: str = markdown_to_plain(body)
         let words: u64 = word_count(plain)
         let minutes: u64 = read_minutes(words)
-        let prev_slug: str = if i > 0u64 { specs[i - 1u64].slug.clone() } else { "" }
-        let prev_title: str = if i > 0u64 { specs[i - 1u64].title.clone() } else { "" }
-        let next_slug: str = if i + 1u64 < specs.len() { specs[i + 1u64].slug.clone() } else { "" }
-        let next_title: str = if i + 1u64 < specs.len() { specs[i + 1u64].title.clone() } else { "" }
-        let switcher: Vec<LocaleLink> = switcher_links(locales, locale.code, "page", spec.slug.clone(), "")
+        let pager: Pager = Pager {
+            prev: if i > 0u64 {
+                .Some(PageLink {
+                    slug: specs[i - 1u64].slug.clone(),
+                    title: specs[i - 1u64].title.clone(),
+                })
+            } else {
+                .None
+            },
+            next: if i + 1u64 < specs.len() {
+                .Some(PageLink {
+                    slug: specs[i + 1u64].slug.clone(),
+                    title: specs[i + 1u64].title.clone(),
+                })
+            } else {
+                .None
+            },
+        }
+        let switcher: Vec<LocaleLink> = switcher_links(locales, locale.code, .Page { canonical: spec.slug.clone() })
         let html: str = render_doc_page(
             locale,
             locales,
             switcher,
             spec,
-            rendered.html.clone(),
-            rendered.headings.clone(),
+            rendered.html,
+            rendered.headings,
             minutes,
-            prev_slug.clone(),
-            prev_title.clone(),
-            next_slug.clone(),
-            next_title.clone(),
+            pager,
             specs,
             groups,
             urls,
         )
-        let canonical: str = absolute(locale_doc_path(locale, spec.slug.clone()))
+        let canonical: str = absolute(locale_doc_path(locale, spec.slug))
         let json_ld: str = doc_json_ld(locale, spec, canonical)
         pages.push(BuiltPage {
             slug: spec.slug.clone(),
@@ -264,10 +273,6 @@ fn build_pages_for_locale(
             anchor_ids: rendered.heading_ids,
             read_minutes: minutes,
             words,
-            prev_slug,
-            prev_title,
-            next_slug,
-            next_title,
             html_template: html,
             json_ld_template: json_ld,
         })
@@ -275,7 +280,7 @@ fn build_pages_for_locale(
     pages
 }
 
-fn build_local_site(
+priv fn build_local_site(
     locale: LocaleDef,
     locales: Vec<LocaleDef>,
     specs: Vec<PageSpec>,
@@ -284,14 +289,14 @@ fn build_local_site(
     urls: AssetUrls,
 ) -> LocalizedSite {
     let records: Vec<SearchRecord> = build_search_records(pages, locale)
-    let home_switcher: Vec<LocaleLink> = switcher_links(locales, locale.code, "home", "", "")
-    let home_html: str = render_home(locale, locales, home_switcher, specs, pages, groups, urls)
+    let home_switcher: Vec<LocaleLink> = switcher_links(locales, locale.code, .Home)
+    let home_html: str = render_home(locale, locales, home_switcher, specs, urls)
     let home_ld: str = home_json_ld(locale)
-    let docs_switcher: Vec<LocaleLink> = switcher_links(locales, locale.code, "docs", "", "")
+    let docs_switcher: Vec<LocaleLink> = switcher_links(locales, locale.code, .Docs)
     let docs_html: str = render_docs_index(locale, locales, docs_switcher, specs, pages, groups, urls)
     let docs_ld: str = docs_index_json_ld(locale)
-    let nf_switcher: Vec<LocaleLink> = switcher_links(locales, locale.code, "home", "", "")
-    let nf_html: str = render_not_found(locale, locales, nf_switcher, urls)
+    let nf_switcher: Vec<LocaleLink> = switcher_links(locales, locale.code, .Home)
+    let nf_html: str = render_not_found(locale, nf_switcher, urls)
     LocalizedSite {
         code: locale.code.clone(),
         specs: specs.clone(),
@@ -362,9 +367,9 @@ pub fn build_site() -> Site {
     let en_local: LocalizedSite = build_local_site(
         locales[0],
         locales,
-        en_specs.clone(),
-        en_groups.clone(),
-        en_pages.clone(),
+        en_specs,
+        en_groups,
+        en_pages,
         urls,
     )
     let localized: Vec<LocalizedSite> = []
@@ -377,10 +382,10 @@ pub fn build_site() -> Site {
         let pages: Vec<BuiltPage> = build_pages_for_locale(
             loc,
             locales,
-            specs.clone(),
-            groups.clone(),
+            specs,
+            groups,
             urls,
-            en_pages.clone(),
+            en_pages,
             true,
         )
         localized.push(build_local_site(loc, locales, specs, groups, pages, urls))
@@ -441,36 +446,78 @@ pub fn find_page_index_in(pages: Vec<BuiltPage>, slug: str) -> Option<u64> {
     .None
 }
 
-pub fn find_spec_index(specs: Vec<PageSpec>, slug: str) -> Option<u64> {
-    for i in 0..specs.len() {
-        if specs[i].slug == slug {
-            return .Some(i)
+priv fn gzip_q_zero(params: str) -> bool {
+    for part in std.text.split(params, ";") {
+        let param: str = std.text.trim(part)
+        if param.starts_with("q=") {
+            let raw: str = std.text.trim(param[2..param.len()])
+            let q: f64 = std.num.parse_f64(raw) ?? 0.0
+            return q <= 0.0
         }
     }
-    .None
+    false
 }
 
-fn accepts_gzip(req: http.Request) -> bool {
+priv fn accepts_gzip(req: http.Request) -> bool {
     match req.header("Accept-Encoding") {
         .Some(value) => {
             let lower: str = std.text.lower(value)
-            lower.contains("gzip") && !lower.contains("gzip;q=0")
+            let gzip_seen: bool = false
+            let gzip_ok: bool = false
+            let wildcard_ok: bool = false
+            for part in std.text.split(lower, ",") {
+                let item: str = std.text.trim(part)
+                if item.is_empty() {
+                    continue
+                }
+                let semi: Option<u64> = find_opt(item, ";", 0u64)
+                let coding: str = ""
+                let zero: bool = false
+                match semi {
+                    .Some(at) => {
+                        coding = std.text.trim(item[0..at])
+                        zero = gzip_q_zero(item[at + 1u64..item.len()])
+                    },
+                    .None => coding = item,
+                }
+                if coding == "gzip" {
+                    gzip_seen = true
+                    if !zero {
+                        gzip_ok = true
+                    }
+                } else if coding == "*" {
+                    if !zero {
+                        wildcard_ok = true
+                    }
+                }
+            }
+            if gzip_seen { gzip_ok } else { wildcard_ok }
         },
         .None => false,
     }
 }
 
-fn etag_matches(req: http.Request, etag: str) -> bool {
+priv fn etag_matches(req: http.Request, etag: str) -> bool {
     match req.header("If-None-Match") {
         .Some(value) => {
             let v: str = std.text.trim(value)
-            v == etag || v == "W/$etag"
+            if v == "*" {
+                return true
+            }
+            let weak: str = "W/$etag"
+            for part in std.text.split(v, ",") {
+                let candidate: str = std.text.trim(part)
+                if candidate == etag || candidate == weak {
+                    return true
+                }
+            }
+            false
         },
         .None => false,
     }
 }
 
-fn apply_security_headers(move r: http.Response, csp: str, html: bool) -> http.Response {
+priv fn apply_security_headers(move r: http.Response, csp: str) -> http.Response {
     let a = r
         .with_header("X-Content-Type-Options", "nosniff")
         .with_header("Referrer-Policy", "strict-origin-when-cross-origin")
@@ -478,7 +525,7 @@ fn apply_security_headers(move r: http.Response, csp: str, html: bool) -> http.R
         .with_header("Permissions-Policy", "camera=(), microphone=(), geolocation=(), payment=()")
         .with_header("Cross-Origin-Opener-Policy", "same-origin")
         .with_header("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
-    if html {
+    if !csp.is_empty() {
         a.with_header("Content-Security-Policy", csp)
     } else {
         a
@@ -491,7 +538,6 @@ pub fn respond_encoded(
     content_type: str,
     cache_control: str,
     csp: str,
-    html: bool,
     vary_origin: bool,
 ) -> http.Response {
     let vary: str = if vary_origin {
@@ -504,7 +550,7 @@ pub fn respond_encoded(
             .with_header("ETag", enc.etag)
             .with_header("Cache-Control", cache_control)
             .with_header("Vary", vary)
-        return apply_security_headers(r, csp, false)
+        return apply_security_headers(r, csp)
     }
     let r: http.Response = if accepts_gzip(req) {
         http.Response.bytes(200u16, enc.gz.clone())
@@ -517,7 +563,7 @@ pub fn respond_encoded(
         .with_header("ETag", enc.etag)
         .with_header("Cache-Control", cache_control)
         .with_header("Vary", vary)
-    apply_security_headers(h, csp, html)
+    apply_security_headers(h, csp)
 }
 
 pub fn respond_binary(
@@ -534,21 +580,21 @@ pub fn respond_binary(
         let r: http.Response = http.Response.empty(304)
             .with_header("ETag", etag)
             .with_header("Cache-Control", cache_control)
-        return apply_security_headers(r, "", false)
+        return apply_security_headers(r, "")
     }
     let r: http.Response = http.Response.bytes(200u16, body.clone())
         .with_content_type(content_type)
         .with_header("ETag", etag)
         .with_header("Cache-Control", cache_control)
-    apply_security_headers(r, "", false)
+    apply_security_headers(r, "")
 }
 
-fn respond_redirect(location: str) -> http.Response {
+priv fn respond_redirect(location: str) -> http.Response {
     let r: http.Response = http.Response.status(308u16).with_header("Location", location)
-    apply_security_headers(r, "", false)
+    apply_security_headers(r, "")
 }
 
-fn query_value(req: http.Request, name: str) -> Option<str> {
+priv fn query_value(req: http.Request, name: str) -> Option<str> {
     let raw: str = std.bytes.to_str(req.query()) ?? ""
     if raw.is_empty() {
         return .None
@@ -564,7 +610,7 @@ fn query_value(req: http.Request, name: str) -> Option<str> {
     }
 }
 
-fn clamp_query(raw: str, max_len: u64) -> str {
+priv fn clamp_query(raw: str, max_len: u64) -> str {
     let q: str = std.text.trim(raw)
     if q.len() <= max_len {
         return q
@@ -573,78 +619,78 @@ fn clamp_query(raw: str, max_len: u64) -> str {
     q[0..cut].clone()
 }
 
-fn json_headers(move r: http.Response, cache: str) -> http.Response {
+priv fn json_headers(move r: http.Response, cache: str) -> http.Response {
     let a: http.Response = r
         .with_content_type("application/json; charset=utf-8")
         .with_header("Cache-Control", cache)
-    apply_security_headers(a, "", false)
+    apply_security_headers(a, "")
 }
 
-fn health_response(status_text: str) -> http.Response {
+priv fn health_response(status_text: str) -> http.Response {
     let body: str = "{\"ok\":true,\"status\":\"$status_text\"}"
     json_headers(http.Response.text(200u16, body), "no-store")
 }
 
-fn respond_not_found_locale(req: http.Request, site: Site, locale_index: u64, hookd_version: str) -> http.Response {
-    let html: str = fill_tokens(site.localized[locale_index].not_found.clone(), "", hookd_version)
+priv fn respond_not_found_locale(req: http.Request, site: Site, locale_index: u64, hookd_version: str) -> http.Response {
+    let html: str = fill_tokens(site.localized[locale_index].not_found, "", hookd_version)
     let enc: Encoded = encode_text(html)
-    let r: http.Response = respond_encoded(req, enc, "text/html; charset=utf-8", "no-store", site.not_found_csp, true, false)
+    let r: http.Response = respond_encoded(req, enc, "text/html; charset=utf-8", "no-store", site.not_found_csp, false)
     r.status = 404u16
     r
 }
 
-fn respond_not_found_static(req: http.Request, site: Site, hookd_version: str) -> http.Response {
+priv fn respond_not_found_static(req: http.Request, site: Site, hookd_version: str) -> http.Response {
     respond_not_found_locale(req, site, 0u64, hookd_version)
 }
 
-const R_HOME: u32 = 0u32
-const R_DOCS: u32 = 1u32
-const R_DOCS_REDIRECT: u32 = 2u32
-const R_PAGE: u32 = 3u32
-const R_PAGE_REDIRECT: u32 = 4u32
-const R_MARKDOWN: u32 = 5u32
-const R_SEARCH: u32 = 6u32
-const R_SEARCH_REDIRECT: u32 = 7u32
-const R_API_SEARCH: u32 = 8u32
-const R_LLMS: u32 = 9u32
-const R_LLMS_FULL: u32 = 10u32
-const R_SITEMAP: u32 = 11u32
-const R_ROBOTS: u32 = 12u32
-const R_MANIFEST: u32 = 13u32
-const R_FAVICON: u32 = 14u32
-const R_FAVICON_ICO: u32 = 15u32
-const R_CSS: u32 = 16u32
-const R_JS: u32 = 17u32
-const R_OG: u32 = 18u32
-const R_FONT_ANTON: u32 = 19u32
-const R_FONT_400: u32 = 20u32
-const R_FONT_500: u32 = 21u32
-const R_ICON_180: u32 = 22u32
-const R_ICON_512: u32 = 23u32
-const R_HEALTHZ: u32 = 24u32
-const R_READYZ: u32 = 25u32
-const R_NOT_FOUND: u32 = 26u32
-const R_NOT_FOUND_POST: u32 = 27u32
-const R_NOT_FOUND_PUT: u32 = 28u32
-const R_NOT_FOUND_PATCH: u32 = 29u32
-const R_NOT_FOUND_DELETE: u32 = 30u32
-const R_NOT_FOUND_OPTIONS: u32 = 31u32
-const R_INSTALL_SH: u32 = 32u32
-const R_INSTALL_PS1: u32 = 33u32
+priv const R_HOME: u32 = 0u32
+priv const R_DOCS: u32 = 1u32
+priv const R_DOCS_REDIRECT: u32 = 2u32
+priv const R_PAGE: u32 = 3u32
+priv const R_PAGE_REDIRECT: u32 = 4u32
+priv const R_MARKDOWN: u32 = 5u32
+priv const R_SEARCH: u32 = 6u32
+priv const R_SEARCH_REDIRECT: u32 = 7u32
+priv const R_API_SEARCH: u32 = 8u32
+priv const R_LLMS: u32 = 9u32
+priv const R_LLMS_FULL: u32 = 10u32
+priv const R_SITEMAP: u32 = 11u32
+priv const R_ROBOTS: u32 = 12u32
+priv const R_MANIFEST: u32 = 13u32
+priv const R_FAVICON: u32 = 14u32
+priv const R_FAVICON_ICO: u32 = 15u32
+priv const R_CSS: u32 = 16u32
+priv const R_JS: u32 = 17u32
+priv const R_OG: u32 = 18u32
+priv const R_FONT_ANTON: u32 = 19u32
+priv const R_FONT_400: u32 = 20u32
+priv const R_FONT_500: u32 = 21u32
+priv const R_ICON_180: u32 = 22u32
+priv const R_ICON_512: u32 = 23u32
+priv const R_HEALTHZ: u32 = 24u32
+priv const R_READYZ: u32 = 25u32
+priv const R_NOT_FOUND: u32 = 26u32
+priv const R_NOT_FOUND_POST: u32 = 27u32
+priv const R_NOT_FOUND_PUT: u32 = 28u32
+priv const R_NOT_FOUND_PATCH: u32 = 29u32
+priv const R_NOT_FOUND_DELETE: u32 = 30u32
+priv const R_NOT_FOUND_OPTIONS: u32 = 31u32
+priv const R_INSTALL_SH: u32 = 32u32
+priv const R_INSTALL_PS1: u32 = 33u32
 
-const LOCALE_ROUTE_BASE: u32 = 1000u32
-const LK_HOME: u32 = 1u32
-const LK_HOME_REDIRECT: u32 = 2u32
-const LK_DOCS: u32 = 3u32
-const LK_DOCS_REDIRECT: u32 = 4u32
-const LK_PAGE: u32 = 5u32
-const LK_PAGE_REDIRECT: u32 = 6u32
-const LK_MARKDOWN: u32 = 7u32
-const LK_SEARCH: u32 = 8u32
-const LK_SEARCH_REDIRECT: u32 = 9u32
-const LK_API_SEARCH: u32 = 10u32
+priv const LOCALE_ROUTE_BASE: u32 = 1000u32
+priv const LK_HOME: u32 = 1u32
+priv const LK_HOME_REDIRECT: u32 = 2u32
+priv const LK_DOCS: u32 = 3u32
+priv const LK_DOCS_REDIRECT: u32 = 4u32
+priv const LK_PAGE: u32 = 5u32
+priv const LK_PAGE_REDIRECT: u32 = 6u32
+priv const LK_MARKDOWN: u32 = 7u32
+priv const LK_SEARCH: u32 = 8u32
+priv const LK_SEARCH_REDIRECT: u32 = 9u32
+priv const LK_API_SEARCH: u32 = 10u32
 
-fn locale_route_id(li: u64, kind: u32) -> u32 {
+priv fn locale_route_id(li: u64, kind: u32) -> u32 {
     LOCALE_ROUTE_BASE + (li.to_u32() - 1u32) * 64u32 + kind
 }
 
@@ -652,7 +698,7 @@ priv const CACHE_HTML: str = "public, max-age=0, must-revalidate"
 priv const CACHE_IMMUTABLE: str = "public, max-age=31536000, immutable"
 priv const CACHE_DOC_TEXT: str = "public, max-age=300"
 
-fn dispatch_origin_route(
+priv fn dispatch_origin_route(
     req: http.Request,
     id: u32,
     canonical_slug: str,
@@ -661,10 +707,10 @@ fn dispatch_origin_route(
     site: Site,
 ) -> http.Response {
     if id == R_HOME {
-        return respond_encoded(req, bundle.home.encoded, "text/html; charset=utf-8", CACHE_HTML, bundle.home.csp, true, true)
+        return respond_encoded(req, bundle.home.encoded, "text/html; charset=utf-8", CACHE_HTML, bundle.home.csp, true)
     }
     if id == R_DOCS {
-        return respond_encoded(req, bundle.docs_index.encoded, "text/html; charset=utf-8", CACHE_HTML, bundle.docs_index.csp, true, true)
+        return respond_encoded(req, bundle.docs_index.encoded, "text/html; charset=utf-8", CACHE_HTML, bundle.docs_index.csp, true)
     }
     if id == R_PAGE || id == R_MARKDOWN {
         match find_page_index_in(site.localized[locale_index].pages, canonical_slug) {
@@ -673,33 +719,33 @@ fn dispatch_origin_route(
                     return http.Response.status(500u16)
                 }
                 if id == R_MARKDOWN {
-                    return respond_encoded(req, bundle.markdown[idx], "text/markdown; charset=utf-8", CACHE_DOC_TEXT, "", false, true)
+                    return respond_encoded(req, bundle.markdown[idx], "text/markdown; charset=utf-8", CACHE_DOC_TEXT, "", true)
                 }
-                return respond_encoded(req, bundle.pages[idx].encoded, "text/html; charset=utf-8", CACHE_HTML, bundle.pages[idx].csp, true, true)
+                return respond_encoded(req, bundle.pages[idx].encoded, "text/html; charset=utf-8", CACHE_HTML, bundle.pages[idx].csp, true)
             },
             .None => {},
         }
         return http.Response.status(404u16)
     }
     if id == R_LLMS {
-        return respond_encoded(req, bundle.llms_txt, "text/plain; charset=utf-8", CACHE_DOC_TEXT, "", false, true)
+        return respond_encoded(req, bundle.llms_txt, "text/plain; charset=utf-8", CACHE_DOC_TEXT, "", true)
     }
     if id == R_LLMS_FULL {
-        return respond_encoded(req, bundle.llms_full, "text/plain; charset=utf-8", CACHE_DOC_TEXT, "", false, true)
+        return respond_encoded(req, bundle.llms_full, "text/plain; charset=utf-8", CACHE_DOC_TEXT, "", true)
     }
     if id == R_SITEMAP {
-        return respond_encoded(req, bundle.sitemap, "application/xml; charset=utf-8", CACHE_DOC_TEXT, "", false, true)
+        return respond_encoded(req, bundle.sitemap, "application/xml; charset=utf-8", CACHE_DOC_TEXT, "", true)
     }
     if id == R_ROBOTS {
-        return respond_encoded(req, bundle.robots, "text/plain; charset=utf-8", CACHE_DOC_TEXT, "", false, true)
+        return respond_encoded(req, bundle.robots, "text/plain; charset=utf-8", CACHE_DOC_TEXT, "", true)
     }
     if id == R_MANIFEST {
-        return respond_encoded(req, bundle.manifest, "application/manifest+json; charset=utf-8", CACHE_DOC_TEXT, "", false, true)
+        return respond_encoded(req, bundle.manifest, "application/manifest+json; charset=utf-8", CACHE_DOC_TEXT, "", true)
     }
     http.Response.status(404u16)
 }
 
-fn search_response(
+priv fn search_response(
     req: http.Request,
     site: Site,
     locale_index: u64,
@@ -709,24 +755,22 @@ fn search_response(
     let loc = site.locale_defs[locale_index]
     let ls = site.localized[locale_index]
     let q: str = clamp_query(query_value(req, "q") ?? "", 120u64)
-    let raw_hits: Vec<SearchHit> = search_records(ls.records, q.clone(), 20u64)
+    let raw_hits: Vec<SearchHit> = search_records(ls.records, q, 20u64)
     let hits: Vec<SearchHit> = search_hits_for_origin(raw_hits, origin, hookd_version)
-    let switcher: Vec<LocaleLink> = switcher_links(site.locale_defs, loc.code, "search", "", q.clone())
+    let switcher: Vec<LocaleLink> = switcher_links(site.locale_defs, loc.code, .Search { query: q.clone() })
     let html: str = fill_tokens(render_search_page(loc, site.locale_defs, switcher, q, hits, site.urls, ls.specs), origin, hookd_version)
-    respond_encoded(req, encode_text(html), "text/html; charset=utf-8", "no-store", site.search_csp, true, true)
+    respond_encoded(req, encode_text(html), "text/html; charset=utf-8", "no-store", site.search_csp, true)
 }
 
-fn api_search_response(
+priv fn api_search_response(
     site: Site,
     locale_index: u64,
     origin: str,
     hookd_version: str,
     query: str,
 ) -> http.Response {
-    let loc = site.locale_defs[locale_index]
-    let _ = loc
     let q: str = clamp_query(query, 120u64)
-    let raw_hits: Vec<SearchHit> = search_records(site.localized[locale_index].records, q.clone(), 8u64)
+    let raw_hits: Vec<SearchHit> = search_records(site.localized[locale_index].records, q, 8u64)
     let hits: Vec<SearchHit> = search_hits_for_origin(raw_hits, origin, hookd_version)
     let results: Vec<ApiResult> = []
     for h in hits {
@@ -773,7 +817,7 @@ pub layer DocsSite(move origin_override: str): http.App needs { HookdVersion } {
         for li in 1..site.locale_defs.len() {
             let p: str = site.locale_defs[li].prefix.clone()
             b.add(.Get, "${p}/", locale_route_id(li, LK_HOME))?
-            b.add(.Get, p.clone(), locale_route_id(li, LK_HOME_REDIRECT))?
+            b.add(.Get, p, locale_route_id(li, LK_HOME_REDIRECT))?
             b.add(.Get, "${p}/docs/", locale_route_id(li, LK_DOCS))?
             b.add(.Get, "${p}/docs", locale_route_id(li, LK_DOCS_REDIRECT))?
             b.add(.Get, "${p}/docs/{slug}/", locale_route_id(li, LK_PAGE))?
@@ -793,7 +837,7 @@ pub layer DocsSite(move origin_override: str): http.App needs { HookdVersion } {
 
     fn handle(mut req: http.Request) -> http.Response {
         if http.unmatched_response(req) is .Some(res) {
-            return apply_security_headers(res, site.not_found_csp, true)
+            return apply_security_headers(res, site.not_found_csp)
         }
         let id: u32 = req.route_id()
         if id == R_DOCS_REDIRECT {
@@ -807,7 +851,7 @@ pub layer DocsSite(move origin_override: str): http.App needs { HookdVersion } {
         }
         if id == R_PAGE_REDIRECT || id == R_PAGE || id == R_MARKDOWN {
             let slug: str = req.param(0u64) ?? ""
-            if find_page_index(site, slug.clone()) is .None {
+            if find_page_index(site, slug) is .None {
                 return respond_not_found_static(req, site, HookdVersion.latest())
             }
             if id == R_PAGE_REDIRECT {
@@ -826,13 +870,13 @@ pub layer DocsSite(move origin_override: str): http.App needs { HookdVersion } {
             return api_search_response(site, 0u64, origin, hookd_version, q)
         }
         if id == R_FAVICON {
-            return respond_encoded(req, site.favicon, "image/svg+xml", CACHE_IMMUTABLE, "", false, false)
+            return respond_encoded(req, site.favicon, "image/svg+xml", CACHE_IMMUTABLE, "", false)
         }
         if id == R_CSS {
-            return respond_encoded(req, site.css, "text/css; charset=utf-8", CACHE_IMMUTABLE, "", false, false)
+            return respond_encoded(req, site.css, "text/css; charset=utf-8", CACHE_IMMUTABLE, "", false)
         }
         if id == R_JS {
-            return respond_encoded(req, site.js, "text/javascript; charset=utf-8", CACHE_IMMUTABLE, "", false, false)
+            return respond_encoded(req, site.js, "text/javascript; charset=utf-8", CACHE_IMMUTABLE, "", false)
         }
         if id == R_OG {
             return respond_binary(req, site.og_png, "image/png", CACHE_IMMUTABLE)
@@ -859,10 +903,10 @@ pub layer DocsSite(move origin_override: str): http.App needs { HookdVersion } {
             return health_response("ready")
         }
         if id == R_INSTALL_SH {
-            return respond_encoded(req, site.install_sh, "text/plain; charset=utf-8", CACHE_DOC_TEXT, "", false, false)
+            return respond_encoded(req, site.install_sh, "text/plain; charset=utf-8", CACHE_DOC_TEXT, "", false)
         }
         if id == R_INSTALL_PS1 {
-            return respond_encoded(req, site.install_ps1, "text/plain; charset=utf-8", CACHE_DOC_TEXT, "", false, false)
+            return respond_encoded(req, site.install_ps1, "text/plain; charset=utf-8", CACHE_DOC_TEXT, "", false)
         }
         if id == R_NOT_FOUND || id == R_NOT_FOUND_POST || id == R_NOT_FOUND_PUT
             || id == R_NOT_FOUND_PATCH || id == R_NOT_FOUND_DELETE || id == R_NOT_FOUND_OPTIONS
@@ -909,14 +953,14 @@ pub layer DocsSite(move origin_override: str): http.App needs { HookdVersion } {
             }
             if kind_id == LK_PAGE || kind_id == LK_PAGE_REDIRECT || kind_id == LK_MARKDOWN {
                 let slug: str = req.param(0u64) ?? ""
-                let canonical_opt: Option<str> = canonical_for_localized(loc, slug.clone())
+                let canonical_opt: Option<str> = canonical_for_localized(loc, slug)
                 if canonical_opt is .None {
                     // Accept the English canonical slug as a redirect to the translated slug.
-                    if slug_key_index(slug.clone()) is .Some(_) {
+                    if slug_key_index(slug) is .Some(_) {
                         let target: str = if kind_id == LK_MARKDOWN {
-                            locale_doc_md_path(loc, slug.clone())
+                            locale_doc_md_path(loc, slug)
                         } else {
-                            locale_doc_path(loc, slug.clone())
+                            locale_doc_path(loc, slug)
                         }
                         return respond_redirect(target)
                     }
@@ -928,7 +972,7 @@ pub layer DocsSite(move origin_override: str): http.App needs { HookdVersion } {
                 if kind_id == LK_PAGE_REDIRECT {
                     return respond_redirect(locale_doc_path(loc, canonical))
                 }
-                if find_page_index_in(site.localized[locale_index].pages, canonical.clone()) is .None {
+                if find_page_index_in(site.localized[locale_index].pages, canonical) is .None {
                     let hookd_version: str = HookdVersion.latest()
                     return respond_not_found_locale(req, site, locale_index, hookd_version)
                 }
@@ -948,8 +992,7 @@ pub layer DocsSite(move origin_override: str): http.App needs { HookdVersion } {
 
         let origin: str = resolve_request_origin(req, origin_override)
         let hookd_version: str = HookdVersion.latest()
-        let locale_code: str = site.locale_defs[locale_index].code.clone()
-        let cache_key: str = "${origin}|${locale_code}"
+        let cache_key: str = "${origin}|${site.locale_defs[locale_index].code}"
         std.sync.Shared.with_mutex<Map<str, OriginCache>, http.Response>(cache, { mut m =>
             let fresh: bool = match m.get_view(cache_key) {
                 .Some(bundle) => bundle.hookd_version == hookd_version,

@@ -3,12 +3,12 @@ namespace hookd.docs
 
 pub fn pt_pages() -> Vec<PageSpec> {
     [
-        page(
-            r###"quickstart"###,
-            r###"Início rápido"###,
-            r###"Vá de um diretório vazio para uma implantação GitOps bare-metal com hookd: instale, configure acme/storefront, simule eventos e receba um webhook real."###,
-            r###"Comece aqui"###,
-            r###"## O que você vai construir
+        PageSpec {
+            slug: r###"quickstart"###,
+            title: r###"Início rápido"###,
+            description: r###"Vá de um diretório vazio para uma implantação GitOps bare-metal com hookd: instale, configure acme/storefront, simule eventos e receba um webhook real."###,
+            kicker: r###"Comece aqui"###,
+            body: r###"## O que você vai construir
 
 Em cerca de dez minutos, você terá um executor de webhook GitOps funcionando para **`acme/storefront`**, o repositório de loja usado em todos os exemplos nestes documentos. Você instalará `hookd` - um único executável independente com menos de 5 MB - escreverá um `hookd.yaml` curto, simulará dois eventos localmente, iniciará o ouvinte e apontará um webhook de provedor real para ele.
 
@@ -209,17 +209,17 @@ O restante da documentação desenvolve exatamente esta configuração:
 
 Se você preferir ler antes de construir, comece com [Como funciona HookD](/docs/concepts/).
 "###,
-        ),
-        page(
-            r###"installation"###,
-            r###"Instalar e executar"###,
-            r###"Instale HookD em Linux, macOS ou Windows com um comando, inicie-o como um serviço de host, atualize no local com atualização hookd ou construa a partir da origem."###,
-            r###"Comece aqui"###,
-            r###"## Requisitos
+        },
+        PageSpec {
+            slug: r###"installation"###,
+            title: r###"Instalar e executar"###,
+            description: r###"Instale HookD em Linux, macOS ou Windows com um comando, inicie-o como um serviço de host, atualize no local com atualização hookd ou construa a partir da origem."###,
+            kicker: r###"Comece aqui"###,
+            body: r###"## Requisitos
 
 `hookd` é fornecido como um único executável independente com menos de 5 MB. Os ativos de lançamento pré-construídos cobrem Linux (x64 e arm64, glibc ou static musl), macOS (x64 e arm64) e Windows (x64 e arm64). Ele é executado em bare metal, VMs, dispositivos de borda e laptops sem tempo de execução, Node/Bun ou Kubernetes; macOS é compatível com ativos pré-construídos e compilações de origem, e Quadlets permanece apenas para Linux.
 
-A instalação de uma versão precisa de um shell (`sh` ou PowerShell) e `curl`/`wget` ou [mise](https://mise.jdx.dev/) em Linux, macOS ou Windows. A construção a partir da fonte precisa de Blood 0.0.29, Clang 16+ e `make`. A exportação `hookd upgrade` e OpenTelemetry usa o programa do sistema `curl`.
+A instalação de uma versão precisa de um shell (`sh` ou PowerShell) e `curl`/`wget` ou [mise](https://mise.jdx.dev/) em Linux, macOS ou Windows. A construção a partir da fonte precisa de Blood 0.0.30, Clang 16+ (Clang 18+ em Linux arm64 ou Apple Clang 17+ em macOS arm64) e `make`. A exportação `hookd upgrade` e OpenTelemetry usa o programa do sistema `curl`.
 
 | Componente | Necessário para |
 | --- | --- |
@@ -228,7 +228,7 @@ A instalação de uma versão precisa de um shell (`sh` ou PowerShell) e `curl`/
 | `sh` e `curl` ou `wget` | O instalador Linux e macOS. |
 | PowerShell 5.1+ | O instalador Windows. |
 | [mise](https://mise.jdx.dev/) | Gerenciador de ferramentas opcional para ativos de liberação Linux, macOS e Windows. |
-| Blood 0.0.29, Clang 16+, `make` | Construindo `hookd` a partir da fonte. |
+| Blood 0.0.30, Clang 16+ (Clang 18+ em Linux arm64 ou Apple Clang 17+ em macOS arm64), `make` | Construindo `hookd` a partir da fonte. |
 | Linux com systemd + Podman saudável | Somente comandos Quadlet. |
 | `curl` | Exportação OTLP/HTTP `hookd upgrade` e OpenTelemetry. |
 | `cp` (Linux) | Preservando metadados e rótulos executáveis durante `hookd upgrade`. |
@@ -341,7 +341,7 @@ Se `mise` for novo para você, execute `mise activate` para seu shell ou use `mi
 | Windows | x86_64 | `hookd-windows-x64.exe` | `install.ps1`, mise ou `hookd upgrade` |
 | Windows | braço64 | `hookd-windows-arm64.exe` | `install.ps1`, mise ou `hookd upgrade` |
 
-Os ativos de lançamento pré-construídos abrangem Linux, macOS e Windows. macOS suporta os comandos listener e shell, mas não Quadlets; ele também pode ser construído localmente em Apple Silicon ou Intel após a instalação do Xcode Command Line Tools, Blood 0.0.29 e Clang 16+. `hookd upgrade` seleciona `hookd-macos-x64` ou `hookd-macos-arm64` em macOS; apenas plataformas não suportadas relatam `HOOKD-UPG001`.
+Os ativos de lançamento pré-construídos abrangem Linux, macOS e Windows. macOS suporta os comandos listener e shell, mas não Quadlets; ele também pode ser construído localmente em Apple Silicon ou Intel após a instalação do Xcode Command Line Tools, Blood 0.0.30 e Clang 16+ (Clang 18+ em Linux arm64 ou Apple Clang 17+ em macOS arm64). `hookd upgrade` seleciona `hookd-macos-x64` ou `hookd-macos-arm64` em macOS; apenas plataformas não suportadas relatam `HOOKD-UPG001`.
 
 ## Download manual e verificação de soma de verificação
 
@@ -395,7 +395,7 @@ install -m 0755 hookd ~/.local/bin/hookd
 hookd --version
 ```
 
-No macOS (Apple Silicon ou Intel), instale as ferramentas de linha de comando Xcode, Blood 0.0.29 e Clang 16+ e execute os mesmos comandos de compilação. Para compilar cruzado um binário Intel do silício da Apple, execute primeiro `sh scripts/sync-version.sh` e depois `blood build hookd.main --target macos-x64 --release --opt z --strip-blame -o hookd-macos-x64`.
+No macOS (Apple Silicon ou Intel), instale as ferramentas de linha de comando Xcode, Blood 0.0.30 e Clang 16+ (Clang 18+ em Linux arm64 ou Apple Clang 17+ em macOS arm64) e execute os mesmos comandos de compilação. Para compilar cruzado um binário Intel do silício da Apple, execute primeiro `sh scripts/sync-version.sh` e depois `blood build hookd.main --target macos-x64 --release --opt z --strip-blame -o hookd-macos-x64`.
 
 As dependências vêm dos pacotes primários do Blood: `http`, `yaml`, `otel`, `otel.http` e `bsqlite`.
 
@@ -485,13 +485,13 @@ Um argumento de shell não suportado ou ausente imprime um diagnóstico `HOOKD-C
 
 Para uma demonstração de laptop, `hookd serve` em um terminal é suficiente. Para uma implantação real atrás de um proxy reverso, execute HookD como um serviço de host, mantenha-o em loopback, armazene o segredo do webhook em um arquivo de ambiente e siga [Implantar atrás de um proxy reverso](/docs/deployment/). Para um novo host, `hookd init --start[=METHOD]` pode gerar a configuração e instalar/iniciar um usuário systemd ou unidade de sistema em Linux, iniciar o serviço em macOS ou reiniciar um serviço Windows existente; o manual da unidade systemd e as notas de reforço de serviço estão no guia de implantação. Os comandos Podman Quadlet precisam de atenção especial: HookD escolhe `systemctl --user` para usuários não-root e o gerenciador de sistema para root, portanto, a conta de serviço e as configurações de Quadlet devem concordar.
 "###,
-        ),
-        page(
-            r###"concepts"###,
-            r###"Como funciona HookD"###,
-            r###"Entenda HookD como GitOps bare-metal: o ciclo de vida de entrega, o modelo 202-then-run, as camadas correspondentes e os limites que HookD mantém deliberadamente."###,
-            r###"Comece aqui"###,
-            r###"## GitOps sem o cluster
+        },
+        PageSpec {
+            slug: r###"concepts"###,
+            title: r###"Como funciona HookD"###,
+            description: r###"Entenda HookD como GitOps bare-metal: o ciclo de vida de entrega, o modelo 202-then-run, as camadas correspondentes e os limites que HookD mantém deliberadamente."###,
+            kicker: r###"Comece aqui"###,
+            body: r###"## GitOps sem o cluster
 
 HookD é o executor orientado a eventos que faz GitOps funcionar em uma máquina simples. Git é a fonte da verdade; um script de implantação verifica o commit desejado ou um Quadlet declara o contêiner e HookD garante que o trabalho seja acionado com segurança. Não há plano de controle do Kubernetes para instalar e nenhum reconciliador de pesquisa:
 
@@ -593,13 +593,13 @@ Para GitOps, isso significa que HookD não é um controlador Kubernetes e não p
 - Leia [Configurar HookD](/docs/configuration/) para aprender mais sobre o arquivo de configuração.
 - Mantenha [Operações](/docs/operations/) por perto quando você passar pelos testes locais.
 "###,
-        ),
-        page(
-            r###"configuration"###,
-            r###"Configurar HookD"###,
-            r###"Aprenda a forma de hookd.yaml para GitOps bare-metal, como os escopos e comandos do repositório se encaixam e como a validação detecta erros antecipadamente."###,
-            r###"Guias"###,
-            r###"## Política GitOps em um arquivo YAML
+        },
+        PageSpec {
+            slug: r###"configuration"###,
+            title: r###"Configurar HookD"###,
+            description: r###"Aprenda a forma de hookd.yaml para GitOps bare-metal, como os escopos e comandos do repositório se encaixam e como a validação detecta erros antecipadamente."###,
+            kicker: r###"Guias"###,
+            body: r###"## Política GitOps em um arquivo YAML
 
 `hookd.yaml` é a metade declarativa de uma configuração bare metal GitOps. Confirme-o ao lado de seus scripts e unidades Quadlet: ele diz **onde HookD escuta**, **quais eventos de repositório são importantes** e **o que executar** quando eles chegarem. Um comando de implantação típico aplica o restante do estado desejado de Git com um pequeno script idempotente.
 
@@ -760,13 +760,13 @@ A lista completa de códigos está em [Diagnóstico e solução de problemas](/d
 
 `SIGHUP` relê o caminho de configuração com as mesmas substituições CLI, valida-o e troca-o atomicamente sem fechar o ouvinte. A maioria das configurações, incluindo comandos, segredos, tempos limite, configurações de captura, formato de log e rotas, aplicam-se a novas solicitações e trabalhos enfileirados. As configurações de ouvinte e limite de processo (`host`, `port`, `workers`, `queue_depth`, `retry_after_secs`, `drain_secs`, `max_body_bytes`) mantêm seus valores de inicialização e registram um aviso quando alterados. Uma recarga com falha mantém a configuração anterior. Consulte [Recarregar configuração com SIGHUP](/docs/operations/#reload-configuration-with-sighup).
 "###,
-        ),
-        page(
-            r###"events"###,
-            r###"Eventos e filtros"###,
-            r###"Combine eventos do provedor Git por nome, ação, curinga e carga útil quando condições, com receitas práticas para pushes, tags, lançamentos e pacotes."###,
-            r###"Guias"###,
-            r###"## Mudanças Git tornam-se eventos HookD
+        },
+        PageSpec {
+            slug: r###"events"###,
+            title: r###"Eventos e filtros"###,
+            description: r###"Combine eventos do provedor Git por nome, ação, curinga e carga útil quando condições, com receitas práticas para pushes, tags, lançamentos e pacotes."###,
+            kicker: r###"Guias"###,
+            body: r###"## Mudanças Git tornam-se eventos HookD
 
 Os hosts Git anunciam tudo o que importa para GitOps: uma ramificação movida, uma tag foi enviada, uma versão estável foi publicada ou uma imagem de contêiner foi lançada. HookD transforma esses sinais em um evento qualificado e permite que os filtros `when` inspecionem a carga antes da execução dos scripts. O mesmo fluxo é ideal para agentes de IA orientados a eventos em problemas, PRs, MRs, análises e comentários — consulte [Agentes de IA de problemas e PRs](/docs/ai-agents/).
 
@@ -962,13 +962,13 @@ jq '{action, draft: .release.draft, prerelease: .release.prerelease, tag: .relea
 
 > **Dica:** uma folha usando `*` corresponde apenas a valores escalares. `release.body: "*wip*"` verifica um campo de sequência; ele não pesquisa objetos aninhados. Caminhos pontilhados endereçam objetos aninhados diretamente.
 "###,
-        ),
-        page(
-            r###"commands"###,
-            r###"Comandos e cargas úteis"###,
-            r###"Execute scripts de shell com segurança em HookD, leia a carga bruta, controle a simultaneidade e os tempos limite e decida como o trabalho pendente será recuperado após uma reinicialização."###,
-            r###"Guias"###,
-            r###"## Onde a lógica GitOps é executada
+        },
+        PageSpec {
+            slug: r###"commands"###,
+            title: r###"Comandos e cargas úteis"###,
+            description: r###"Execute scripts de shell com segurança em HookD, leia a carga bruta, controle a simultaneidade e os tempos limite e decida como o trabalho pendente será recuperado após uma reinicialização."###,
+            kicker: r###"Guias"###,
+            body: r###"## Onde a lógica GitOps é executada
 
 Em uma configuração GitOps bare-metal, os comandos são pequenos scripts idempotentes que aplicam o estado desejado de Git no host. HookD escolhe o interpretador, injeta metadados de eventos, impõe tempos limite e bloqueios e registra o resultado. Mantenha a lógica específica do aplicativo em scripts, em vez de YAML embutido gigante.
 
@@ -1202,13 +1202,13 @@ printf 'stable release %s (%s) is live\n' "$tag" "$name"
 
 Versões mais completas aparecem no [exemplo completo de vitrine](/docs/recipes/#the-scripts).
 "###,
-        ),
-        page(
-            r###"ai-agents"###,
-            r###"Agentes de IA de problemas e PRs"###,
-            r###"Transforme problemas, pull requests, merge requests, revisões e comentários em execuções de IA focadas, sem manter um modelo ou transcrição no meio."###,
-            r###"Guias"###,
-            r###"## Um ótimo caso de uso: deixe os eventos do repositório despertarem a IA
+        },
+        PageSpec {
+            slug: r###"ai-agents"###,
+            title: r###"Agentes de IA de problemas e PRs"###,
+            description: r###"Transforme problemas, pull requests, merge requests, revisões e comentários em execuções de IA focadas, sem manter um modelo ou transcrição no meio."###,
+            kicker: r###"Guias"###,
+            body: r###"## Um ótimo caso de uso: deixe os eventos do repositório despertarem a IA
 
 Os agentes de IA dão o melhor de si quando recebem uma tarefa concreta com um contexto pequeno e relevante. Eles se tornam caros e frágeis quando mantidos abertos para observar eventos, reler o mesmo tópico ou manter conversas inteiras entre as etapas. HookD faz uma separação clara: o provedor envia um problema, solicitação pull (PR), solicitação de mesclagem (MR), revisão, rótulo, comentário ou evento CI; HookD verifica, desduplica, enfileira, filtra e bloqueia código determinístico; só então um comando de curta duração invoca um processo de IA com os campos de carga útil e verifica que esta tarefa precisa.
 
@@ -1320,13 +1320,13 @@ hookd test --event pull_request --action labeled --payload fixtures/pr-labeled.j
 
 Assim que as correspondências estiverem corretas, execute os mesmos fixtures sem `--dry-run` contra um agente stub que imprime seu prompt e sai. Em seguida, mude o script para a invocação do modelo real. Para obter as regras de correspondência subjacentes, consulte [Eventos e filtros](/docs/events/) e para comportamento de carga, tempo limite, bloqueio e recuperação, consulte [Comandos e cargas](/docs/commands/).
 "###,
-        ),
-        page(
-            r###"quadlets"###,
-            r###"Implantar com Podman Quadlets"###,
-            r###"Use comandos HookD Quadlet para gravar unidades Podman, recarregar systemd e iniciar ou reiniciar serviços a partir de eventos Git no Linux bare-metal."###,
-            r###"Guias"###,
-            r###"## Recipientes declarativos em bare metal
+        },
+        PageSpec {
+            slug: r###"quadlets"###,
+            title: r###"Implantar com Podman Quadlets"###,
+            description: r###"Use comandos HookD Quadlet para gravar unidades Podman, recarregar systemd e iniciar ou reiniciar serviços a partir de eventos Git no Linux bare-metal."###,
+            kicker: r###"Guias"###,
+            body: r###"## Recipientes declarativos em bare metal
 
 Podman Quadlets permite descrever um contêiner como um arquivo de unidade simples, como `storefront.container`. O gerador Quadlet do systemd o transforma em um serviço. Mantenha o arquivo da unidade em Git com o restante do estado desejado e HookD poderá ser o proprietário da implementação: grave a unidade, execute `daemon-reload` e, em seguida, `start` ou `restart` o serviço gerado.
 
@@ -1488,13 +1488,13 @@ acme/storefront:
 
 O usuário do serviço é `deploy`, HookD é executado como um serviço de usuário systemd e ambos os comandos usam `systemctl --user` no gerenciador de usuários do `deploy`. O [exemplo completo](/docs/recipes/) agrupa isso com scripts, ambiente e acessórios de teste.
 "###,
-        ),
-        page(
-            r###"deployment"###,
-            r###"Implantar atrás de um proxy reverso"###,
-            r###"Execute HookD como um serviço de usuário systemd sem privilégios para GitOps bare-metal: encerre o TLS com Caddy ou nginx, aponte GitHub para ele e verifique o caminho."###,
-            r###"Guias"###,
-            r###"## Um host de produção GitOps em bare metal
+        },
+        PageSpec {
+            slug: r###"deployment"###,
+            title: r###"Implantar atrás de um proxy reverso"###,
+            description: r###"Execute HookD como um serviço de usuário systemd sem privilégios para GitOps bare-metal: encerre o TLS com Caddy ou nginx, aponte GitHub para ele e verifique o caminho."###,
+            kicker: r###"Guias"###,
+            body: r###"## Um host de produção GitOps em bare metal
 
 HookD escuta intencionalmente em HTTP simples. Um proxy reverso possui o endpoint TLS público e encaminha para HookD em loopback, enquanto HookD é executado como um serviço de usuário systemd sem privilégios com um log SQLite durável ao lado de sua configuração:
 
@@ -1789,13 +1789,13 @@ A restauração de um banco de dados antigo enquanto HookD está parado é supor
 - A captura e os logs possuem um plano de retenção; as capturas contêm cargas completas.
 - Você sabe quais comandos podem ser repetidos com segurança em `pending_strategy: run`.
 "###,
-        ),
-        page(
-            r###"operations"###,
-            r###"Operar e recuperar HookD"###,
-            r###"Execute HookD como um dispositivo GitOps: leia logs, investigue a integridade, recarregue e drene com segurança, desduplica, capture e reproduza e exporte Prometheus ou OpenTelemetry."###,
-            r###"Guias"###,
-            r###"## Aceito, pendente e concluído
+        },
+        PageSpec {
+            slug: r###"operations"###,
+            title: r###"Operar e recuperar HookD"###,
+            description: r###"Execute HookD como um dispositivo GitOps: leia logs, investigue a integridade, recarregue e drene com segurança, desduplica, capture e reproduza e exporte Prometheus ou OpenTelemetry."###,
+            kicker: r###"Guias"###,
+            body: r###"## Aceito, pendente e concluído
 
 A depuração operacional fica mais fácil quando você separa três estados:
 
@@ -2008,13 +2008,13 @@ Atualize o binário com `hookd upgrade` (consulte [Atualização implementada](/
 
 Faça backup de `~/.config/hookd.yaml`, mantenha `~/.config/hookd.env` em seu gerenciador secreto e faça backup de `~/.config/hookd.deliveries.sqlite3` quando a desduplicação de IDs ou capturas for importante. Use o backup online do SQLite enquanto o HookD é executado ou copie o arquivo enquanto o HookD está parado. Para restaurar, pare HookD, coloque o banco de dados e a configuração no lugar, valide com `hookd check` e comece novamente. Um banco de dados restaurado apenas desduplica os IDs que ainda possui (as reivindicações expiram após 30 dias).
 "###,
-        ),
-        page(
-            r###"recipes"###,
-            r###"Exemplo completo de vitrine"###,
-            r###"A configuração acme/storefront GitOps finalizada em um só lugar: produção hookd.yaml, uma unidade Quadlet, três scripts, acessórios JSON e comandos de teste locais."###,
-            r###"Guias"###,
-            r###"## A imagem finalizada
+        },
+        PageSpec {
+            slug: r###"recipes"###,
+            title: r###"Exemplo completo de vitrine"###,
+            description: r###"A configuração acme/storefront GitOps finalizada em um só lugar: produção hookd.yaml, uma unidade Quadlet, três scripts, acessórios JSON e comandos de teste locais."###,
+            kicker: r###"Guias"###,
+            body: r###"## A imagem finalizada
 
 Esta página coleta cada parte do exemplo em execução em uma configuração GitOps bare-metal completa. Ele assume o layout de produção de [Implementar atrás de um proxy reverso](/docs/deployment/):
 
@@ -2290,13 +2290,13 @@ Você também pode enviar os equipamentos através de um servidor local assinand
 8. Atualize HookD com `hookd upgrade`; ele reinicia automaticamente um serviço de host existente cuja definição executa o executável atualizado e relata `HOOKD-UPG005` se essa reinicialização falhar após a atualização. Consulte [Atualização implementada](/docs/installation/#upgrade-in-place).
 9. Revise [Provedores e segurança](/docs/providers/) e a lista de verificação de segurança em [Implementar atrás de um proxy reverso](/docs/deployment/#security-checklist) antes de expor o ouvinte.
 "###,
-        ),
-        page(
-            r###"cli"###,
-            r###"Referência CLI"###,
-            r###"Cada comando HookD, opção, padrão, código de saída e receita de conclusão de shell, incluindo autoatualização, com exemplos usando a configuração acme/storefront."###,
-            r###"Referência"###,
-            r###"Tudo o que HookD precisa para executar um host GitOps bare-metal está neste executável com menos de 5 MB. Use esta página para procurar um subcomando, opção, código de saída ou receita de conclusão; para um caminho guiado, comece com [Início rápido](/docs/quickstart/).
+        },
+        PageSpec {
+            slug: r###"cli"###,
+            title: r###"Referência CLI"###,
+            description: r###"Cada comando HookD, opção, padrão, código de saída e receita de conclusão de shell, incluindo autoatualização, com exemplos usando a configuração acme/storefront."###,
+            kicker: r###"Referência"###,
+            body: r###"Tudo o que HookD precisa para executar um host GitOps bare-metal está neste executável com menos de 5 MB. Use esta página para procurar um subcomando, opção, código de saída ou receita de conclusão; para um caminho guiado, comece com [Início rápido](/docs/quickstart/).
 
 ## Comandos em resumo
 
@@ -2532,13 +2532,13 @@ hookd upgrade
 
 `hookd test` injeta uma captura instantânea de evento local em ambientes de comando; variáveis herdadas de seu shell são substituídas pelos nomes `HOOKD_*` listados em [Comandos e cargas úteis](/docs/commands/#environment-passed-to-commands).
 "###,
-        ),
-        page(
-            r###"configuration-reference"###,
-            r###"Referência de configuração"###,
-            r###"Pesquisa campo por campo para campos hookd.yaml, comando e Quadlet, variáveis de ambiente, respostas HTTP e configurações OpenTelemetry."###,
-            r###"Referência"###,
-            r###"Esta é a pesquisa exata para `hookd.yaml`, o arquivo que contém sua política bare metal GitOps: configurações do listener, escopos de repositório, filtros de eventos e o shell ou ações Quadlet a serem executadas. Para orientação narrativa, consulte [Configurar HookD](/docs/configuration/).
+        },
+        PageSpec {
+            slug: r###"configuration-reference"###,
+            title: r###"Referência de configuração"###,
+            description: r###"Pesquisa campo por campo para campos hookd.yaml, comando e Quadlet, variáveis de ambiente, respostas HTTP e configurações OpenTelemetry."###,
+            kicker: r###"Referência"###,
+            body: r###"Esta é a pesquisa exata para `hookd.yaml`, o arquivo que contém sua política bare metal GitOps: configurações do listener, escopos de repositório, filtros de eventos e o shell ou ações Quadlet a serem executadas. Para orientação narrativa, consulte [Configurar HookD](/docs/configuration/).
 
 ## Resolução do arquivo de configuração
 
@@ -2705,13 +2705,13 @@ Definir qualquer exportador, amostrador ou variável de recurso habilita a telem
 | `POST <server.path>` | Servidor | Continua o contexto de rastreamento do W3C de entrada. Atributos: `http.request.method`, `http.route`, `url.path`, `http.response.status_code`, `hookd.event`, `hookd.event.name`, `hookd.action`, `hookd.delivery`, `hookd.repository`, `hookd.sender`, `hookd.ref`. Termina na aceitação (`202`/`200`) ou com erro na rejeição. |
 | `hookd.command <name>` | Interno | Atributos: `hookd.command.name`, `.ok`, `.status`, `.timed_out`, `.elapsed_ms`. Comandos com falha configuram status de erro e adicionam um evento de exceção `CommandFailed`. Os spans são exportados após a conclusão dos comandos da entrega ou quando uma execução `test` termina. |
 "###,
-        ),
-        page(
-            r###"providers"###,
-            r###"Provedores e segurança"###,
-            r###"Veja como HookD detecta, autentica e normaliza entregas de webhook GitHub, Gitea, GitLab, Bitbucket e HMAC genérico para GitOps seguro."###,
-            r###"Referência"###,
-            r###"## O limite de confiança para eventos GitOps
+        },
+        PageSpec {
+            slug: r###"providers"###,
+            title: r###"Provedores e segurança"###,
+            description: r###"Veja como HookD detecta, autentica e normaliza entregas de webhook GitHub, Gitea, GitLab, Bitbucket e HMAC genérico para GitOps seguro."###,
+            kicker: r###"Referência"###,
+            body: r###"## O limite de confiança para eventos GitOps
 
 Cada alteração Git que atinge um host bare metal cruza um limite público HTTP. HookD torna esse limite pequeno e explícito: detecte o provedor, verifique o segredo nos bytes brutos, desduplicar a entrega e só então combinar e executar comandos. Esta página lista os cabeçalhos exatos, assinaturas e projeções de carga útil por provedor.
 
@@ -2796,13 +2796,13 @@ Os prefixos suportados são `github`, `gitea`, `gitlab`, `bitbucket` e `generic`
 
 HookD é somente HTTP por design. Execute-o em loopback (`127.0.0.1`), encerre o TLS em um proxy reverso e não publique a porta `8787` diretamente, a menos que uma rede isolada exija isso. O [guia de implementação](/docs/deployment/) inclui configurações Caddy e nginx, uma unidade de usuário systemd, notas de caminho de proxy e uma lista de verificação de segurança.
 "###,
-        ),
-        page(
-            r###"diagnostics"###,
-            r###"Diagnóstico e solução de problemas"###,
-            r###"Decodifique códigos de erro de diagnóstico HookD, incluindo falhas de atualização, leia mensagens localizadas na origem e corrija problemas comuns de webhook, filtro, configuração e tempo de execução."###,
-            r###"Referência"###,
-            r###"HookD relata problemas de configuração, tempo de execução, CLI e atualização com códigos estáveis, uma localização exata e uma dica de correção. Use esta página quando `check`, `serve`, `test`, `replay`, `deliveries` ou `upgrade` reclamar em seu host GitOps.
+        },
+        PageSpec {
+            slug: r###"diagnostics"###,
+            title: r###"Diagnóstico e solução de problemas"###,
+            description: r###"Decodifique códigos de erro de diagnóstico HookD, incluindo falhas de atualização, leia mensagens localizadas na origem e corrija problemas comuns de webhook, filtro, configuração e tempo de execução."###,
+            kicker: r###"Referência"###,
+            body: r###"HookD relata problemas de configuração, tempo de execução, CLI e atualização com códigos estáveis, uma localização exata e uma dica de correção. Use esta página quando `check`, `serve`, `test`, `replay`, `deliveries` ou `upgrade` reclamar em seu host GitOps.
 
 ## Como ler um diagnóstico
 
@@ -2944,13 +2944,13 @@ Os diagnósticos de configuração são compartilhados por `check`, `list`, `ser
 
 Mais detalhes sobre a construção de eventos estão em [Eventos e filtros](/docs/events/#from-headers-and-payload-to-an-event) e sobre o comportamento do tempo de execução em [Operar e recuperar HookD](/docs/operations/).
 "###,
-        ),
-        page(
-            r###"for-llms"###,
-            r###"Para LLMs"###,
-            r###"Como os modelos de linguagem e os agentes de codificação devem buscar, pesquisar, citar e aplicar a documentação HookD sem adivinhar os campos de configuração ou os padrões GitOps."###,
-            r###"Para LLMs"###,
-            r###"## Documentação em dois formatos
+        },
+        PageSpec {
+            slug: r###"for-llms"###,
+            title: r###"Para LLMs"###,
+            description: r###"Como os modelos de linguagem e os agentes de codificação devem buscar, pesquisar, citar e aplicar a documentação HookD sem adivinhar os campos de configuração ou os padrões GitOps."###,
+            kicker: r###"Para LLMs"###,
+            body: r###"## Documentação em dois formatos
 
 Este site foi escrito primeiro para humanos. Cada página é HTML renderizado pelo servidor com títulos reais, URLs canônicos, uma trilha de navegação e metadados JSON-LD. A mesma fonte de página também é publicada como Markdown simples, para que um modelo não precise extrair marcação ou JavaScript.
 
@@ -2998,7 +2998,7 @@ Mantenha esses fatos corretos; eles evitam os erros de configuração mais comun
 - **Produto:** HookD é GitOps orientado a eventos para bare metal, VMs, caixas de borda e laptops. Um executável independente com menos de 5 MB verifica webhooks Git assinados, desduplica e coloca em spool entregas em SQLite e executa comandos shell configurados ou Quadlets Podman. Não é um controlador Kubernetes e não pesquisa desvios; os scripts de implantação devem ser idempotentes e verificar o commit Git desejado.
 - **Caso de uso de IA:** Issue, PR, MR, revisão, comentário e webhooks CI podem ativar uma nova invocação de IA sem cabeça após a filtragem determinística HookD; nenhum modelo pertence ao loop de roteamento. Consulte [Agentes de IA de problemas e PRs](__SITE_ORIGIN__/docs/ai-agents/).
 - **Versão:** esta documentação abrange HookD **__HOOKD_VERSION__**. As chaves de configuração não são adivinhadas; chaves desconhecidas falham com `HOOKD-CFG002`. Se o usuário tiver uma versão diferente, peça para ele executar `hookd --version`.
-- **Instalação:** nenhum compilador é necessário em Linux, macOS ou Windows. Em Linux ou macOS use `curl -fsSL __SITE_ORIGIN__/install.sh | sh`; no Windows PowerShell use `irm __SITE_ORIGIN__/install.ps1 | iex`; com [mise](https://mise.jdx.dev/) em Linux, macOS ou Windows use `mise use -g github:SansarWork/hookd@latest`. Os ativos de lançamento pré-construídos cobrem Linux (glibc ou static musl, x64/arm64), macOS (x64/arm64) e Windows (x64/arm64). Os instaladores buscam a versão estável mais recente e calculam `~/.local/bin` (`$HOME\.local\bin` em Windows) por padrão, verificam a versão SHA-256 e permitem que `--version`/`--dir` (ou `-Version`/`-InstallDir`) substituam a versão ou o diretório. Crie a partir do código-fonte em macOS com Blood, Clang 16+, Xcode Command Line Tools e `make` somente quando necessário.
+- **Instalação:** nenhum compilador é necessário em Linux, macOS ou Windows. Em Linux ou macOS use `curl -fsSL __SITE_ORIGIN__/install.sh | sh`; no Windows PowerShell use `irm __SITE_ORIGIN__/install.ps1 | iex`; com [mise](https://mise.jdx.dev/) em Linux, macOS ou Windows use `mise use -g github:SansarWork/hookd@latest`. Os ativos de lançamento pré-construídos cobrem Linux (glibc ou static musl, x64/arm64), macOS (x64/arm64) e Windows (x64/arm64). Os instaladores buscam a versão estável mais recente e calculam `~/.local/bin` (`$HOME\.local\bin` em Windows) por padrão, verificam a versão SHA-256 e permitem que `--version`/`--dir` (ou `-Version`/`-InstallDir`) substituam a versão ou o diretório. Crie a partir do código-fonte em macOS com Blood, Clang 16+ (Clang 18+ em Linux arm64 ou Apple Clang 17+ em macOS arm64), Xcode Command Line Tools e `make` somente quando necessário.
 - **Atualização:** `hookd upgrade` atualiza o executável em execução a partir da versão mais recente do GitHub após a verificação SHA-256, preservando links simbólicos e os bits de permissão do executável existente, propriedade, carimbos de data/hora e atributos/rótulos estendidos (incluindo contextos SELinux e recursos de arquivo). Ele seleciona ativos Linux, macOS (`hookd-macos-x64`/`hookd-macos-arm64`) ou Windows; plataformas não suportadas falham com `HOOKD-UPG001`. Não requer opções ou argumentos, precisa de `curl` em `PATH` e relatórios já atualizados sem download novo. No Linux, ele prepara o download verificado e solicita o escalonamento de privilégios por meio de `sudo`, `doas` ou `pkexec` quando a substituição de um executável protegido exige isso. Após uma substituição bem-sucedida, ele reinicia um serviço de host existente cuja definição executa o caminho executável atualizado, no usuário/sistema systemd original desse serviço, gui/sistema de inicialização ou contexto de serviço Windows. Os serviços do espaço do usuário são reiniciados sem elevação; os serviços do sistema são executados diretamente como root, usam `sudo -n` sem senha quando disponível e explicam o requisito de privilégio antes de escalar via autorização de administrador `sudo`, `doas`, `pkexec`, macOS ou Windows UAC. Nenhum serviço é reiniciado quando já está atualizado ou a atualização falhou; uma falha de reinicialização relata `HOOKD-UPG005` após a atualização do binário.
 - **Init:** `hookd init` grava um exemplo anotado incluindo um escopo de autoatualização `"[github]:SansarWork/hookd"` ativo que executa `hookd upgrade` simples em `release.published` (reinicializações de serviço acontecem dentro de `hookd upgrade`). A regra usa `ps:` em Windows quando o PowerShell está disponível, `cmd:` em Windows caso contrário, e `sh:` em outros lugares. `hookd init -s`/`--start[=METHOD]` também instala e inicia ou reinicia HookD como um serviço de host: `systemd-user`/`systemd-system` em Linux, `launchd-user`/`launchd-system` em macOS ou `windows-service` para um serviço Windows existente. Sem um método, utiliza o único mecanismo disponível, reporta `HOOKD-SVC001` quando nenhum está disponível ou requer um método (`HOOKD-CLI001`) quando vários estão disponíveis. Com `--start`, a regra de autoatualização usa o caminho executável absoluto e `secret_env` é comentado porque os serviços de host não herdam o ambiente do shell de chamada. A instalação do serviço em nível de sistema explica os arquivos/comandos privilegiados necessários e solicita o consentimento do `[y/N]` antes de escalar; recusar ou não ter um auxiliar de escalonamento sai com `HOOKD-SVC003` e as falhas do gerente relatam `HOOKD-SVC002`.
 - **Forma de nível superior:** a configuração possui `server:` além de escopos de repositório totalmente qualificados (`acme/storefront`, `group/sub/repo`, `"[gitlab]:group/project"`). O antigo `commands:` de nível superior foi rejeitado (`HOOKD-CFG007`).
@@ -3059,7 +3059,7 @@ Não invente:
 
 Quando não tiver certeza, solicite a configuração, a carga útil de entrega recente do provedor, a saída `hookd check` e as linhas de log relevantes. Esses quatro artefatos resolvem quase todos os problemas do HookD.
 "###,
-        ),
+        },
     ]
 }
 

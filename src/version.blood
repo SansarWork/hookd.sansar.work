@@ -19,7 +19,7 @@ pub shareable service HookdVersion {
     fn latest() -> str;
 }
 
-fn release_tag_to_version(tag: str) -> Option<str> {
+priv fn release_tag_to_version(tag: str) -> Option<str> {
     let trimmed: str = std.text.trim(tag)
     if trimmed.is_empty() {
         return .None

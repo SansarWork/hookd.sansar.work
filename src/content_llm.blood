@@ -3,12 +3,12 @@ namespace hookd.docs
 
 pub fn llm_pages() -> Vec<PageSpec> {
     [
-        page(
-            "for-llms",
-            "For LLMs",
-            "How language models and coding agents should fetch, search, cite, and apply HookD documentation without guessing at config fields or GitOps patterns.",
-            "For LLMs",
-            r###"## Documentation in two forms
+        PageSpec {
+            slug: "for-llms",
+            title: "For LLMs",
+            description: "How language models and coding agents should fetch, search, cite, and apply HookD documentation without guessing at config fields or GitOps patterns.",
+            kicker: "For LLMs",
+            body: r###"## Documentation in two forms
 
 This site is written for humans first. Every page is server-rendered HTML with real headings, canonical URLs, a breadcrumb trail, and JSON-LD metadata. The exact same page source is also published as plain Markdown so a model does not need to scrape markup or JavaScript.
 
@@ -56,7 +56,7 @@ Keep these facts straight; they prevent the most common model-generated config m
 - **Product:** HookD is event-driven GitOps for bare metal, VMs, edge boxes, and laptops. One self-contained executable under 5 MB verifies signed Git webhooks, deduplicates and spools deliveries in SQLite, and runs configured shell commands or Podman Quadlets. It is not a Kubernetes controller and does not poll for drift; deploy scripts should be idempotent and check out the desired Git commit.
 - **AI use case:** Issue, PR, MR, review, comment, and CI webhooks can wake a fresh headless AI invocation after deterministic HookD filtering; no model belongs in the routing loop. See [AI agents from issues and PRs](__SITE_ORIGIN__/docs/ai-agents/).
 - **Version:** this documentation covers HookD **__HOOKD_VERSION__**. Config keys are not guessed; unknown keys fail with `HOOKD-CFG002`. If the user has a different version, ask them to run `hookd --version`.
-- **Install:** no compiler is needed on Linux, macOS, or Windows. On Linux or macOS use `curl -fsSL __SITE_ORIGIN__/install.sh | sh`; on Windows PowerShell use `irm __SITE_ORIGIN__/install.ps1 | iex`; with [mise](https://mise.jdx.dev/) on Linux, macOS, or Windows use `mise use -g github:SansarWork/hookd@latest`. Prebuilt release assets cover Linux (glibc or static musl, x64/arm64), macOS (x64/arm64), and Windows (x64/arm64). Installers fetch the latest stable release and compute `~/.local/bin` (`$HOME\.local\bin` on Windows) by default, verify the release SHA-256, and let `--version`/`--dir` (or `-Version`/`-InstallDir`) override the version or directory. Build from source on macOS with Blood, Clang 16+, Xcode Command Line Tools, and `make` only when needed.
+- **Install:** no compiler is needed on Linux, macOS, or Windows. On Linux or macOS use `curl -fsSL __SITE_ORIGIN__/install.sh | sh`; on Windows PowerShell use `irm __SITE_ORIGIN__/install.ps1 | iex`; with [mise](https://mise.jdx.dev/) on Linux, macOS, or Windows use `mise use -g github:SansarWork/hookd@latest`. Prebuilt release assets cover Linux (glibc or static musl, x64/arm64), macOS (x64/arm64), and Windows (x64/arm64). Installers fetch the latest stable release and compute `~/.local/bin` (`$HOME\.local\bin` on Windows) by default, verify the release SHA-256, and let `--version`/`--dir` (or `-Version`/`-InstallDir`) override the version or directory. Build from source on macOS with Blood, Clang 16+ (Clang 18+ on Linux arm64, or Apple Clang 17+ on macOS arm64), Xcode Command Line Tools, and `make` only when needed.
 - **Upgrade:** `hookd upgrade` updates the running executable in place from the latest GitHub release after SHA-256 verification, preserving symlinks and the existing executable's permission bits, ownership, timestamps, and extended attributes/labels (including SELinux contexts and file capabilities). It selects Linux, macOS (`hookd-macos-x64`/`hookd-macos-arm64`), or Windows assets; unsupported platforms fail with `HOOKD-UPG001`. It takes no options or arguments, needs `curl` on `PATH`, and reports already-up-to-date without re-downloading. On Linux it stages the verified download and requests privilege escalation through `sudo`, `doas`, or `pkexec` when replacing a protected executable requires it. After a successful replacement, it restarts an existing host service whose definition runs the updated executable path, in that service's original systemd user/system, launchd gui/system, or Windows service context. User-space services restart without elevation; system services run directly as root, use passwordless `sudo -n` when available, and otherwise explain the privilege requirement before escalating via `sudo`, `doas`, `pkexec`, macOS administrator authorization, or Windows UAC. No service is restarted when already up to date or the upgrade failed; a restart failure reports `HOOKD-UPG005` after the binary was updated.
 - **Init:** `hookd init` writes an annotated example including an active `"[github]:SansarWork/hookd"` self-update scope that runs plain `hookd upgrade` on `release.published` (service restarts happen inside `hookd upgrade`). The rule uses `ps:` on Windows when PowerShell is available, `cmd:` on Windows otherwise, and `sh:` elsewhere. `hookd init -s`/`--start[=METHOD]` also installs and starts or restarts HookD as a host service: `systemd-user`/`systemd-system` on Linux, `launchd-user`/`launchd-system` on macOS, or `windows-service` for an existing Windows service. Without a method it uses the only available mechanism, reports `HOOKD-SVC001` when none is available, or requires a method (`HOOKD-CLI001`) when several are available. With `--start`, the self-upgrade rule uses the absolute executable path and `secret_env` is commented out because host services do not inherit the invoking shell's environment. System-level service installation explains required privileged files/commands and asks `[y/N]` consent before escalating; declining or lacking an escalation helper exits with `HOOKD-SVC003`, and manager failures report `HOOKD-SVC002`.
 - **Top-level shape:** config has `server:` plus fully qualified repository scopes (`acme/storefront`, `group/sub/repo`, `"[gitlab]:group/project"`). The old top-level `commands:` is rejected (`HOOKD-CFG007`).
@@ -117,6 +117,6 @@ Do not invent:
 
 When unsure, ask for the config, the provider's recent delivery payload, `hookd check` output, and the relevant log lines. Those four artifacts resolve almost every HookD issue.
 "###,
-        ),
+        },
     ]
 }

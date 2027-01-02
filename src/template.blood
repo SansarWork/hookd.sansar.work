@@ -230,7 +230,7 @@ pub fn render_footer(locale: LocaleDef) -> str {
     out
 }
 
-fn find_spec(slug: str, specs: Vec<PageSpec>) -> Option<PageSpec> {
+priv fn find_spec(slug: str, specs: Vec<PageSpec>) -> Option<PageSpec> {
     for s in specs {
         if s.slug == slug {
             return .Some(PageSpec {
@@ -322,19 +322,19 @@ pub fn docs_index_json_ld(locale: LocaleDef) -> str {
     "{\"@context\":\"https://schema.org\",\"@graph\":[{\"@type\":\"CollectionPage\",\"name\":\"$site_name\",\"description\":\"$desc\",\"url\":\"$canonical\",\"inLanguage\":\"$lang\",\"isPartOf\":{\"@type\":\"WebSite\",\"name\":\"$site_name\",\"url\":\"$home\"}},{\"@type\":\"BreadcrumbList\",\"itemListElement\":[{\"@type\":\"ListItem\",\"position\":1,\"name\":\"$home_name\",\"item\":\"$home\"},{\"@type\":\"ListItem\",\"position\":2,\"name\":\"$docs_name\",\"item\":\"$canonical\"}]}]}"
 }
 
-pub fn render_pager(locale: LocaleDef, prev_slug: str, prev_title: str, next_slug: str, next_title: str) -> str {
-    if prev_slug.is_empty() && next_slug.is_empty() {
+pub fn render_pager(locale: LocaleDef, pager: Pager) -> str {
+    if pager.prev is .None && pager.next is .None {
         return ""
     }
     let out: str = std.text.with_capacity(1600u64)
     out.push("<nav class=\"mt-12 grid grid-cols-1 gap-4 border-t border-line pt-7 sm:grid-cols-2\" aria-label=\"${escape_html(locale.ui.pager_aria)}\">")
-    if prev_slug.len() > 0u64 {
-        out.push("<a class=\"flex flex-col gap-1.5 rounded-xl border border-line bg-panel px-5 py-4 text-inherit no-underline transition-colors hover:border-blood-bright hover:bg-panel-2 hover:text-inherit\" href=\"${escape_html(locale_doc_path(locale, prev_slug))}\"><span class=\"font-mono text-[11px] tracking-[0.1em] text-blood-ink uppercase\">${escape_html(locale.ui.pager_prev)}</span><span class=\"text-[15.5px] leading-snug font-semibold text-ink\">${escape_html(prev_title)}</span></a>")
+    if pager.prev is .Some(prev) {
+        out.push("<a class=\"flex flex-col gap-1.5 rounded-xl border border-line bg-panel px-5 py-4 text-inherit no-underline transition-colors hover:border-blood-bright hover:bg-panel-2 hover:text-inherit\" href=\"${escape_html(locale_doc_path(locale, prev.slug))}\"><span class=\"font-mono text-[11px] tracking-[0.1em] text-blood-ink uppercase\">${escape_html(locale.ui.pager_prev)}</span><span class=\"text-[15.5px] leading-snug font-semibold text-ink\">${escape_html(prev.title)}</span></a>")
     } else {
         out.push("<span></span>")
     }
-    if next_slug.len() > 0u64 {
-        out.push("<a class=\"flex flex-col gap-1.5 rounded-xl border border-line bg-panel px-5 py-4 text-right text-inherit no-underline transition-colors hover:border-blood-bright hover:bg-panel-2 hover:text-inherit sm:col-start-2\" href=\"${escape_html(locale_doc_path(locale, next_slug))}\"><span class=\"font-mono text-[11px] tracking-[0.1em] text-blood-ink uppercase\">${escape_html(locale.ui.pager_next)}</span><span class=\"text-[15.5px] leading-snug font-semibold text-ink\">${escape_html(next_title)}</span></a>")
+    if pager.next is .Some(next) {
+        out.push("<a class=\"flex flex-col gap-1.5 rounded-xl border border-line bg-panel px-5 py-4 text-right text-inherit no-underline transition-colors hover:border-blood-bright hover:bg-panel-2 hover:text-inherit sm:col-start-2\" href=\"${escape_html(locale_doc_path(locale, next.slug))}\"><span class=\"font-mono text-[11px] tracking-[0.1em] text-blood-ink uppercase\">${escape_html(locale.ui.pager_next)}</span><span class=\"text-[15.5px] leading-snug font-semibold text-ink\">${escape_html(next.title)}</span></a>")
     }
     out.push("</nav>\n")
     out
@@ -348,17 +348,14 @@ pub fn render_doc_page(
     body_html: str,
     headings: Vec<Heading>,
     minutes: u64,
-    prev_slug: str,
-    prev_title: str,
-    next_slug: str,
-    next_title: str,
+    pager: Pager,
     specs: Vec<PageSpec>,
     groups: Vec<NavGroup>,
     urls: AssetUrls,
 ) -> str {
     let canonical: str = absolute(locale_doc_path(locale, spec.slug))
     let ld: str = doc_json_ld(locale, spec, canonical)
-    let title: str = locale.ui.page_title_pattern.replace("{{title}}", spec.title.clone())
+    let title: str = locale.ui.page_title_pattern.replace("{{title}}", spec.title)
     let info: HeadInfo = HeadInfo {
         title,
         description: spec.description.clone(),
@@ -390,7 +387,7 @@ pub fn render_doc_page(
     out.push("<div class=\"prose\">")
     out.push(body_html)
     out.push("</div></article>")
-    out.push(render_pager(locale, prev_slug, prev_title, next_slug, next_title))
+    out.push(render_pager(locale, pager))
     out.push("<div class=\"mt-7 text-[13.5px] leading-[1.65] text-muted print:hidden\"><p class=\"m-0\">$llms</p></div>")
     out.push("</main></div>")
     out.push(render_toc(locale, headings, spec.slug))
@@ -400,39 +397,30 @@ pub fn render_doc_page(
     out
 }
 
-fn find_built(slug: str, pages: Vec<BuiltPage>) -> Option<BuiltPage> {
+priv fn read_minutes_for(slug: str, pages: Vec<BuiltPage>) -> Option<u64> {
     for p in pages {
         if p.slug == slug {
-            return .Some(BuiltPage {
-                slug: p.slug.clone(),
-                title: p.title.clone(),
-                description: p.description.clone(),
-                kicker: p.kicker.clone(),
-                body_html: "",
-                markdown: "",
-                headings: [],
-                anchor_ids: [],
-                read_minutes: p.read_minutes,
-                words: p.words,
-                prev_slug: "",
-                prev_title: "",
-                next_slug: "",
-                next_title: "",
-                html_template: "",
-                json_ld_template: "",
-            })
+            return .Some(p.read_minutes)
         }
     }
     .None
 }
 
-fn doc_card(locale: LocaleDef, slug: str, title: str, description: str, kicker: str, mins: str) -> str {
+priv struct DocCard {
+    pub slug: str
+    pub title: str
+    pub description: str
+    pub kicker: str
+    pub mins: str
+}
+
+priv fn doc_card(locale: LocaleDef, card: DocCard) -> str {
     let out: str = std.text.with_capacity(1400u64)
-    let href: str = locale_doc_path(locale, slug)
+    let href: str = locale_doc_path(locale, card.slug)
     out.push("<a class=\"flex min-h-[210px] flex-col gap-3 rounded-2xl border border-line bg-panel p-6 text-inherit no-underline transition-colors hover:border-blood-bright hover:bg-panel-2 hover:text-inherit max-sm:min-h-0\" href=\"${escape_html(href)}\">")
-    out.push("<p class=\"m-0 flex justify-between gap-2.5 font-mono text-[11px] tracking-[0.1em] text-blood-ink uppercase\"><span>${escape_html(kicker)}</span><span class=\"text-faint\">$mins</span></p>")
-    out.push("<h3 class=\"m-0 text-[21px] leading-[1.3] font-semibold tracking-[-0.012em] text-ink\">${escape_html(title)}</h3>")
-    out.push("<p class=\"m-0 flex-1 text-[15px] leading-[1.65] text-muted\">${escape_html(description)}</p>")
+    out.push("<p class=\"m-0 flex justify-between gap-2.5 font-mono text-[11px] tracking-[0.1em] text-blood-ink uppercase\"><span>${escape_html(card.kicker)}</span><span class=\"text-faint\">${card.mins}</span></p>")
+    out.push("<h3 class=\"m-0 text-[21px] leading-[1.3] font-semibold tracking-[-0.012em] text-ink\">${escape_html(card.title)}</h3>")
+    out.push("<p class=\"m-0 flex-1 text-[15px] leading-[1.65] text-muted\">${escape_html(card.description)}</p>")
     out.push("<span class=\"mt-1 font-mono text-[12px] text-ink-soft\">${escape_html(locale.ui.docs_card_read)} <span aria-hidden=\"true\">→</span></span></a>")
     out
 }
@@ -477,12 +465,15 @@ pub fn render_docs_index(
             let slug: str = group.slugs[si]
             match find_spec(slug, specs) {
                 .Some(spec) => {
-                    let mins: u64 = match find_built(slug, pages) {
-                        .Some(p) => p.read_minutes,
-                        .None => 1u64,
-                    }
+                    let mins: u64 = read_minutes_for(slug, pages) ?? 1u64
                     let mins_text: str = locale.ui.docs_card_minutes.replace("{{minutes}}", std.text.show(mins))
-                    out.push(doc_card(locale, slug, spec.title, spec.description, group.label, mins_text))
+                    out.push(doc_card(locale, DocCard {
+                        slug: slug.clone(),
+                        title: spec.title,
+                        description: spec.description,
+                        kicker: group.label.clone(),
+                        mins: mins_text,
+                    }))
                 },
                 .None => {},
             }
@@ -496,15 +487,14 @@ pub fn render_docs_index(
     out
 }
 
-fn page_search_form(locale: LocaleDef, input_id: str, q: str, urls: AssetUrls) -> str {
+priv fn page_search_form(locale: LocaleDef, input_id: str, q: str) -> str {
     let value: str = escape_html(q)
     let placeholder: str = if q.len() > 0u64 {
-        locale.ui.search_placeholder.clone()
+        locale.ui.search_placeholder
     } else {
-        locale.ui.search_placeholder_examples.clone()
+        locale.ui.search_placeholder_examples
     }
     let out: str = std.text.with_capacity(1400u64)
-    let _ = urls
     out.push("<form class=\"my-7 flex gap-2.5 max-sm:flex-col\" action=\"${escape_html(locale_search_path(locale))}\" method=\"get\" role=\"search\"><label class=\"sr-only\" for=\"$input_id\">${escape_html(locale.ui.search_title)}</label><input class=\"h-12 min-w-0 flex-1 rounded-xl border border-line-strong bg-panel px-4 text-[16px] text-ink outline-none placeholder:text-faint focus:border-blood-bright focus:shadow-[0_0_0_3px_oklch(0.58_0.242_23/0.25)]\" id=\"$input_id\" name=\"q\" type=\"search\" value=\"$value\" placeholder=\"${escape_html(placeholder)}\" autocomplete=\"off\" spellcheck=\"false\"><button class=\"btn btn-primary min-h-12 px-6 max-sm:w-full\" type=\"submit\">${escape_html(locale.ui.search_button)}</button></form>")
     out
 }
@@ -534,7 +524,7 @@ pub fn render_search_page(
     out.push(render_search_dialog(locale))
     out.push("<main id=\"main\" class=\"mx-auto max-w-[920px] px-6 pt-16 pb-24 md:px-8\" tabindex=\"-1\">")
     out.push("<p class=\"eyebrow\">${escape_html(locale.ui.search_page_eyebrow)}</p><h1 class=\"m-0 mb-5 font-display text-[clamp(44px,5.8vw,72px)] leading-[0.94] tracking-[0.004em] text-ink uppercase text-balance\">${escape_html(locale.ui.search_page_h1)}</h1>")
-    out.push(page_search_form(locale, "page-search-input", q, urls))
+    out.push(page_search_form(locale, "page-search-input", q))
     if q.len() > 0u64 {
         let count_text: str = locale.ui.search_result_count
             .replace("{{count}}", std.text.show(hits.len()))
@@ -559,7 +549,13 @@ pub fn render_search_page(
         let popular: Vec<str> = ["quickstart", "configuration", "events", "recipes"]
         for slug in popular {
             match find_spec(slug, specs) {
-                .Some(spec) => out.push(doc_card(locale, slug, spec.title, spec.description, spec.kicker, "")),
+                .Some(spec) => out.push(doc_card(locale, DocCard {
+                    slug: slug.clone(),
+                    title: spec.title,
+                    description: spec.description,
+                    kicker: spec.kicker,
+                    mins: "",
+                })),
                 .None => {},
             }
         }
@@ -573,11 +569,9 @@ pub fn render_search_page(
 
 pub fn render_not_found(
     locale: LocaleDef,
-    locales: Vec<LocaleDef>,
     switcher: Vec<LocaleLink>,
     urls: AssetUrls,
 ) -> str {
-    let _ = locales
     let info: HeadInfo = HeadInfo {
         title: locale.ui.not_found_title.clone(),
         description: locale.ui.not_found_description.clone(),
@@ -594,7 +588,7 @@ pub fn render_not_found(
     out.push(render_search_dialog(locale))
     out.push("<main id=\"main\" class=\"mx-auto max-w-[920px] px-6 pt-16 pb-24 md:px-8\" tabindex=\"-1\">")
     out.push("<p class=\"eyebrow\">${escape_html(locale.ui.not_found_eyebrow)}</p><h1 class=\"m-0 mb-5 font-display text-[clamp(44px,5.8vw,72px)] leading-[0.94] tracking-[0.004em] text-ink uppercase text-balance\">${escape_html(locale.ui.not_found_h1)}</h1><p class=\"m-0 mb-7 max-w-[68ch] text-[clamp(17.5px,1.55vw,20.5px)] leading-[1.6] text-ink-soft\">${escape_html(locale.ui.not_found_body)}</p>")
-    out.push(page_search_form(locale, "nf-search", "", urls))
+    out.push(page_search_form(locale, "nf-search", ""))
     out.push("<div class=\"mt-7 flex flex-wrap gap-3\"><a class=\"btn btn-ghost\" href=\"${escape_html(locale_docs_path(locale))}\">${escape_html(locale.ui.not_found_docs)}</a><a class=\"btn btn-ghost\" href=\"${escape_html(locale_home_path(locale))}\">${escape_html(locale.ui.not_found_home)}</a><a class=\"btn btn-ghost\" href=\"${escape_html(locale_doc_path(locale, "quickstart"))}\">${escape_html(locale.ui.not_found_quickstart)}</a></div></main>\n")
     out.push(render_footer(locale))
     out.push("</body>\n</html>\n")

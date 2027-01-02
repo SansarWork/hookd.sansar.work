@@ -14,7 +14,7 @@ concurrency:
 
 env:
   # Compiler version used to check, test, and build every release artifact.
-  BLOOD_VERSION: "0.0.29"
+  BLOOD_VERSION: "0.0.30"
 
 jobs:
   prepare:
@@ -101,6 +101,10 @@ jobs:
       - name: Check
         shell: bash
         run: make check
+
+      - name: Lint
+        shell: bash
+        run: make lint
 
       - name: Test
         shell: bash

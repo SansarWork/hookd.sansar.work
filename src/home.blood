@@ -18,7 +18,7 @@ pub fn home_json_ld(locale: LocaleDef) -> str {
     "{\"@context\":\"https://schema.org\",\"@graph\":[{\"@type\":\"WebSite\",\"name\":\"$site_name\",\"url\":\"$home\",\"description\":\"$desc\",\"inLanguage\":\"$lang\",\"potentialAction\":{\"@type\":\"SearchAction\",\"target\":{\"@type\":\"EntryPoint\",\"urlTemplate\":\"$search\"},\"query-input\":\"required name=search_term_string\"}},{\"@type\":\"SoftwareApplication\",\"name\":\"HookD\",\"applicationCategory\":\"DeveloperApplication\",\"operatingSystem\":\"Linux, macOS, Windows\",\"softwareVersion\":\"$HOOKD_VERSION_TOKEN\",\"url\":\"$home\",\"description\":\"$desc\",\"featureList\":$features_json,\"offers\":{\"@type\":\"Offer\",\"price\":\"0\",\"priceCurrency\":\"USD\"}}]}"
 }
 
-fn localize_flow_svg(svg: str, locale: LocaleDef) -> str {
+priv fn localize_flow_svg(svg: str, locale: LocaleDef) -> str {
     let ui = locale.ui
     let out: str = svg
         .replace("hookd GitOps delivery flow: provider event, verify, remember, run, Git checkout script or Podman Quadlet", escape_html(ui.diagram_aria))
@@ -54,51 +54,84 @@ fn localize_flow_svg(svg: str, locale: LocaleDef) -> str {
     localized
 }
 
-fn home_feature(icon: str, title: str, body: str, href: str, more: str) -> str {
+priv struct HomeFeature {
+    pub icon: str
+    pub title: str
+    pub body: str
+    pub href: str
+    pub more: str
+}
+
+priv fn home_feature(card: HomeFeature) -> str {
     let out: str = std.text.with_capacity(1800u64)
     out.push("<article class=\"feature-card\">")
-    out.push("<span class=\"feature-icon\" aria-hidden=\"true\">$icon</span>")
-    out.push("<h3 class=\"m-0 mb-3 text-[20px] leading-[1.3] font-semibold tracking-[-0.012em] text-ink\">$title</h3>")
-    out.push("<p class=\"m-0 mb-6 flex-1 text-[15px] leading-[1.7] text-ink-soft\">$body</p>")
-    out.push("<a class=\"text-link mt-auto\" href=\"${escape_html(href)}\">$more <span aria-hidden=\"true\">→</span></a>")
+    out.push("<span class=\"feature-icon\" aria-hidden=\"true\">${card.icon}</span>")
+    out.push("<h3 class=\"m-0 mb-3 text-[20px] leading-[1.3] font-semibold tracking-[-0.012em] text-ink\">${card.title}</h3>")
+    out.push("<p class=\"m-0 mb-6 flex-1 text-[15px] leading-[1.7] text-ink-soft\">${card.body}</p>")
+    out.push("<a class=\"text-link mt-auto\" href=\"${escape_html(card.href)}\">${card.more} <span aria-hidden=\"true\">→</span></a>")
     out.push("</article>")
     out
 }
 
-fn home_step(num: str, title: str, body: str, outcome: str, href: str, more: str) -> str {
+priv struct HomeStep {
+    pub num: str
+    pub title: str
+    pub body: str
+    pub outcome: str
+    pub href: str
+    pub more: str
+}
+
+priv fn home_step(card: HomeStep) -> str {
     let out: str = std.text.with_capacity(1600u64)
     out.push("<li class=\"step-card\">")
-    out.push("<span class=\"font-display text-[42px] leading-none tracking-[0.02em] text-blood-bright\" aria-hidden=\"true\">$num</span>")
-    out.push("<h3 class=\"mt-5 mb-3 text-[22px] leading-[1.25] font-semibold tracking-[-0.015em] text-ink\">${escape_html(title)}</h3>")
-    out.push("<p class=\"m-0 text-[15.5px] leading-[1.7] text-ink-soft\">$body</p>")
-    out.push("<p class=\"mt-5 mb-6 border-l-2 border-blood-bright pl-4 text-[14.5px] leading-[1.6] font-medium text-ink\">${escape_html(outcome)}</p>")
-    out.push("<a class=\"text-link mt-auto\" href=\"${escape_html(href)}\">$more <span aria-hidden=\"true\">→</span></a>")
+    out.push("<span class=\"font-display text-[42px] leading-none tracking-[0.02em] text-blood-bright\" aria-hidden=\"true\">${card.num}</span>")
+    out.push("<h3 class=\"mt-5 mb-3 text-[22px] leading-[1.25] font-semibold tracking-[-0.015em] text-ink\">${escape_html(card.title)}</h3>")
+    out.push("<p class=\"m-0 text-[15.5px] leading-[1.7] text-ink-soft\">${card.body}</p>")
+    out.push("<p class=\"mt-5 mb-6 border-l-2 border-blood-bright pl-4 text-[14.5px] leading-[1.6] font-medium text-ink\">${escape_html(card.outcome)}</p>")
+    out.push("<a class=\"text-link mt-auto\" href=\"${escape_html(card.href)}\">${card.more} <span aria-hidden=\"true\">→</span></a>")
     out.push("</li>")
     out
 }
 
-fn home_path(num: str, title: str, blurb: str, links_html: str, href: str, more: str) -> str {
+priv struct HomePath {
+    pub num: str
+    pub title: str
+    pub blurb: str
+    pub links_html: str
+    pub href: str
+    pub more: str
+}
+
+priv fn home_path(card: HomePath) -> str {
     let out: str = std.text.with_capacity(2000u64)
     out.push("<article class=\"path-card\">")
-    out.push("<span class=\"font-display text-[34px] leading-none tracking-[0.02em] text-blood-bright\" aria-hidden=\"true\">$num</span>")
-    out.push("<h3 class=\"mt-4 mb-2 text-[21px] leading-[1.25] font-semibold tracking-[-0.012em] text-ink\">${escape_html(title)}</h3>")
-    out.push("<p class=\"m-0 mb-5 text-[15px] leading-[1.65] text-muted\">${escape_html(blurb)}</p>")
-    out.push("<ul class=\"m-0 mb-6 grid list-none p-0\">$links_html</ul>")
-    out.push("<a class=\"text-link mt-auto\" href=\"${escape_html(href)}\">${escape_html(more)} <span aria-hidden=\"true\">→</span></a>")
+    out.push("<span class=\"font-display text-[34px] leading-none tracking-[0.02em] text-blood-bright\" aria-hidden=\"true\">${card.num}</span>")
+    out.push("<h3 class=\"mt-4 mb-2 text-[21px] leading-[1.25] font-semibold tracking-[-0.012em] text-ink\">${escape_html(card.title)}</h3>")
+    out.push("<p class=\"m-0 mb-5 text-[15px] leading-[1.65] text-muted\">${escape_html(card.blurb)}</p>")
+    out.push("<ul class=\"m-0 mb-6 grid list-none p-0\">${card.links_html}</ul>")
+    out.push("<a class=\"text-link mt-auto\" href=\"${escape_html(card.href)}\">${escape_html(card.more)} <span aria-hidden=\"true\">→</span></a>")
     out.push("</article>")
     out
 }
 
-fn home_install_row(label: str, detail: str, lang: str, command: str) -> str {
+priv struct HomeInstallRow {
+    pub label: str
+    pub detail: str
+    pub lang: str
+    pub command: str
+}
+
+priv fn home_install_row(row: HomeInstallRow) -> str {
     let out: str = std.text.with_capacity(1800u64)
     out.push("<div class=\"grid gap-3 rounded-xl border border-line bg-night-soft/60 p-4 md:grid-cols-[240px_minmax(0,1fr)] md:items-center md:gap-5\">")
-    out.push("<div class=\"min-w-0\"><p class=\"m-0 font-mono text-[11px] leading-[1.4] font-medium tracking-[0.11em] text-blood-ink uppercase\">$label</p><p class=\"m-0 mt-1.5 text-[13px] leading-[1.55] text-muted\">$detail</p></div>")
-    out.push("<div class=\"codeblock m-0 min-w-0\" data-lang=\"$lang\"><pre><code>$command</code></pre></div>")
+    out.push("<div class=\"min-w-0\"><p class=\"m-0 font-mono text-[11px] leading-[1.4] font-medium tracking-[0.11em] text-blood-ink uppercase\">${row.label}</p><p class=\"m-0 mt-1.5 text-[13px] leading-[1.55] text-muted\">${row.detail}</p></div>")
+    out.push("<div class=\"codeblock m-0 min-w-0\" data-lang=\"${row.lang}\"><pre><code>${row.command}</code></pre></div>")
     out.push("</div>")
     out
 }
 
-fn home_path_link(locale: LocaleDef, canonical: str, specs: Vec<PageSpec>) -> str {
+priv fn home_path_link(locale: LocaleDef, canonical: str, specs: Vec<PageSpec>) -> str {
     let label: str = page_title_for(canonical, specs)
     let href: str = locale_doc_path(locale, canonical)
     "<li class=\"border-t border-line last:border-b\"><a class=\"flex items-center justify-between gap-2 py-2.5 text-[14.5px] leading-snug text-ink-soft no-underline transition-colors hover:text-ink\" href=\"${escape_html(href)}\">${escape_html(label)} <span class=\"text-blood-bright\" aria-hidden=\"true\">→</span></a></li>"
@@ -109,8 +142,6 @@ pub fn render_home(
     locales: Vec<LocaleDef>,
     switcher: Vec<LocaleLink>,
     specs: Vec<PageSpec>,
-    pages: Vec<BuiltPage>,
-    groups: Vec<NavGroup>,
     urls: AssetUrls,
 ) -> str {
     let ui = locale.ui
@@ -126,13 +157,10 @@ pub fn render_home(
         robots: "index, follow, max-image-preview:large, max-snippet:-1",
     }
     let sample_rendered: Rendered = render_markdown("```yaml\nacme/storefront:\n  - name: deploy-main\n    event: push\n    when:\n      ref: refs/heads/main\n    concurrency: storefront-deploy\n    sh: ./scripts/deploy.sh\n\n  - name: triage-issue\n    events: [issues.opened, issues.reopened]\n    sh: ./scripts/triage.sh\n```")
-    let _ = pages
-    let _ = groups
     let qs: str = locale_doc_path(locale, "quickstart")
     let docs_path: str = locale_docs_path(locale)
     let install_path: str = locale_doc_path(locale, "installation")
     let quickstart_s: str = escape_html(qs)
-    let docs_s: str = escape_html(docs_path)
 
     let icon_shield: str = r###"<svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 3l7 3v5c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6l7-3Z"/><path d="m9 12 2 2 4-4"/></svg>"###
     let icon_filter: str = r###"<svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg>"###
@@ -159,10 +187,10 @@ pub fn render_home(
     let dir_code: str = "<code class=\"inline-code\">~/.local/bin</code>"
     let exe_code: str = "<code class=\"inline-code\">hookd.exe</code>"
     let mise_code: str = "<code class=\"inline-code\">mise.toml</code>"
-    out.push(home_install_row("Linux", ui.install_linux_detail.replace("{{dir}}", dir_code.clone()), "sh", "curl -fsSL __SITE_ORIGIN__/install.sh | sh"))
-    out.push(home_install_row("macOS", ui.install_macos_detail.replace("{{dir}}", dir_code.clone()), "sh", "curl -fsSL __SITE_ORIGIN__/install.sh | sh"))
-    out.push(home_install_row("Windows", ui.install_windows_detail.replace("{{exe}}", exe_code.clone()), "powershell", "irm __SITE_ORIGIN__/install.ps1 | iex"))
-    out.push(home_install_row("mise (mise en place)", ui.install_mise_detail.replace("{{mise}}", mise_code.clone()), "sh", "mise use -g github:SansarWork/hookd@latest"))
+    out.push(home_install_row(HomeInstallRow { label: "Linux", detail: ui.install_linux_detail.replace("{{dir}}", dir_code), lang: "sh", command: "curl -fsSL __SITE_ORIGIN__/install.sh | sh" }))
+    out.push(home_install_row(HomeInstallRow { label: "macOS", detail: ui.install_macos_detail.replace("{{dir}}", dir_code), lang: "sh", command: "curl -fsSL __SITE_ORIGIN__/install.sh | sh" }))
+    out.push(home_install_row(HomeInstallRow { label: "Windows", detail: ui.install_windows_detail.replace("{{exe}}", exe_code), lang: "powershell", command: "irm __SITE_ORIGIN__/install.ps1 | iex" }))
+    out.push(home_install_row(HomeInstallRow { label: "mise (mise en place)", detail: ui.install_mise_detail.replace("{{mise}}", mise_code), lang: "sh", command: "mise use -g github:SansarWork/hookd@latest" }))
 
     out.push("      </div>\n      <div class=\"mt-5 rounded-xl border border-line bg-night-soft/60 px-4 py-4\">\n        <div class=\"flex flex-wrap items-end justify-between gap-x-5 gap-y-3\">\n          <div class=\"min-w-0\">\n            <p class=\"m-0 font-mono text-[11px] leading-[1.4] font-medium tracking-[0.11em] text-blood-ink uppercase\">${escape_html(ui.adoption_eyebrow)}</p>\n            <p class=\"m-0 mt-1 text-[13px] leading-[1.55] text-muted\">${escape_html(ui.adoption_desc)}</p>\n          </div>\n          <p class=\"m-0 flex flex-none items-baseline gap-2 whitespace-nowrap\">\n            <span class=\"font-display text-[32px] leading-none font-normal tracking-[0.02em] text-ink\" data-hookd-downloads>—</span>\n            <span class=\"font-mono text-[11px] leading-none font-medium tracking-[0.1em] text-muted uppercase\">${escape_html(ui.adoption_downloads)}</span>\n          </p>\n        </div>\n        <figure class=\"m-0 mt-4\">\n          <div data-hookd-downloads-chart>\n            <p class=\"adoption-chart-placeholder\">${escape_html(ui.adoption_loading)}</p>\n          </div>\n          <figcaption class=\"m-0 mt-2 font-mono text-[11px] leading-[1.5] text-faint\">${escape_html(ui.adoption_caption)}</figcaption>\n        </figure>\n      </div>\n    </div>\n  </div>\n\n")
 
@@ -174,19 +202,19 @@ pub fn render_home(
 
     // Three steps
     out.push("<section class=\"section-shell py-16 md:py-20\" aria-labelledby=\"model-title\">\n  <header class=\"mb-10 max-w-[700px]\">\n    <p class=\"eyebrow\">${escape_html(ui.model_eyebrow)}</p>\n    <h2 class=\"section-title\" id=\"model-title\">${escape_html(ui.model_title)}</h2>\n    <p class=\"section-lead mt-4\">${escape_html(ui.model_lead)}</p>\n  </header>\n  <ol class=\"m-0 grid list-none gap-5 p-0 lg:grid-cols-3\">\n")
-    out.push(home_step("01", ui.step1_title, ui.step1_body, ui.step1_outcome, locale_doc_path(locale, "providers"), escape_html(ui.step1_more)))
-    out.push(home_step("02", ui.step2_title, ui.step2_body, ui.step2_outcome, "${locale_doc_path(locale, "operations")}#deduplication-and-the-sqlite-log", escape_html(ui.step2_more)))
-    out.push(home_step("03", ui.step3_title, ui.step3_body, ui.step3_outcome, locale_doc_path(locale, "commands"), escape_html(ui.step3_more)))
+    out.push(home_step(HomeStep { num: "01", title: ui.step1_title.clone(), body: ui.step1_body.clone(), outcome: ui.step1_outcome.clone(), href: locale_doc_path(locale, "providers"), more: escape_html(ui.step1_more) }))
+    out.push(home_step(HomeStep { num: "02", title: ui.step2_title.clone(), body: ui.step2_body.clone(), outcome: ui.step2_outcome.clone(), href: "${locale_doc_path(locale, "operations")}#deduplication-and-the-sqlite-log", more: escape_html(ui.step2_more) }))
+    out.push(home_step(HomeStep { num: "03", title: ui.step3_title.clone(), body: ui.step3_body.clone(), outcome: ui.step3_outcome.clone(), href: locale_doc_path(locale, "commands"), more: escape_html(ui.step3_more) }))
     out.push("</ol>\n  <div class=\"mt-10 rounded-2xl border border-line-strong bg-panel p-6 shadow-[0_24px_70px_oklch(0_0_0/0.32)] md:flex md:items-center md:justify-between md:gap-8 md:p-8\">\n    <div class=\"min-w-0\">\n      <p class=\"eyebrow m-0\">${escape_html(ui.ai_eyebrow)}</p>\n      <h2 class=\"m-0 mt-2 font-display text-[clamp(26px,2.6vw,36px)] leading-[1.04] font-normal tracking-[0.008em] text-ink uppercase\" id=\"ai-use-case-title\">${escape_html(ui.ai_title)}</h2>\n      <p class=\"m-0 mt-3 max-w-[72ch] text-[15px] leading-[1.65] text-ink-soft\">${escape_html(ui.ai_body)}</p>\n    </div>\n    <a class=\"btn btn-primary mt-5 flex-none md:mt-0\" href=\"${escape_html(locale_doc_path(locale, "ai-agents"))}\">${escape_html(ui.ai_cta)} <span class=\"btn-arrow\" aria-hidden=\"true\">→</span></a>\n  </div>\n</section>\n")
 
     // Feature cards
     out.push("<section class=\"border-y border-line bg-night-soft\" aria-labelledby=\"features-title\">\n  <div class=\"section-shell py-16 md:py-20\">\n    <header class=\"mb-10 max-w-[700px]\">\n      <p class=\"eyebrow\">${escape_html(ui.features_eyebrow)}</p>\n      <h2 class=\"section-title\" id=\"features-title\">${escape_html(ui.features_title)}</h2>\n      <p class=\"section-lead mt-4\">${escape_html(ui.features_lead)}</p>\n    </header>\n    <div class=\"grid gap-5 md:grid-cols-2 lg:grid-cols-3\">\n")
-    out.push(home_feature(icon_shield, escape_html(ui.feature1_title), ui.feature1_body, locale_doc_path(locale, "providers"), escape_html(ui.feature1_more)))
-    out.push(home_feature(icon_filter, escape_html(ui.feature2_title), ui.feature2_body, locale_doc_path(locale, "events"), escape_html(ui.feature2_more)))
-    out.push(home_feature(icon_db, escape_html(ui.feature3_title), ui.feature3_body, "${locale_doc_path(locale, "operations")}#recover-pending-deliveries-on-start", escape_html(ui.feature3_more)))
-    out.push(home_feature(icon_lock, escape_html(ui.feature4_title), ui.feature4_body, "${locale_doc_path(locale, "commands")}#control-concurrency", escape_html(ui.feature4_more)))
-    out.push(home_feature(icon_box, escape_html(ui.feature5_title), ui.feature5_body, locale_doc_path(locale, "quadlets"), escape_html(ui.feature5_more)))
-    out.push(home_feature(icon_pulse, escape_html(ui.feature6_title), ui.feature6_body, locale_doc_path(locale, "operations"), escape_html(ui.feature6_more)))
+    out.push(home_feature(HomeFeature { icon: icon_shield, title: escape_html(ui.feature1_title), body: ui.feature1_body.clone(), href: locale_doc_path(locale, "providers"), more: escape_html(ui.feature1_more) }))
+    out.push(home_feature(HomeFeature { icon: icon_filter, title: escape_html(ui.feature2_title), body: ui.feature2_body.clone(), href: locale_doc_path(locale, "events"), more: escape_html(ui.feature2_more) }))
+    out.push(home_feature(HomeFeature { icon: icon_db, title: escape_html(ui.feature3_title), body: ui.feature3_body.clone(), href: "${locale_doc_path(locale, "operations")}#recover-pending-deliveries-on-start", more: escape_html(ui.feature3_more) }))
+    out.push(home_feature(HomeFeature { icon: icon_lock, title: escape_html(ui.feature4_title), body: ui.feature4_body.clone(), href: "${locale_doc_path(locale, "commands")}#control-concurrency", more: escape_html(ui.feature4_more) }))
+    out.push(home_feature(HomeFeature { icon: icon_box, title: escape_html(ui.feature5_title), body: ui.feature5_body.clone(), href: locale_doc_path(locale, "quadlets"), more: escape_html(ui.feature5_more) }))
+    out.push(home_feature(HomeFeature { icon: icon_pulse, title: escape_html(ui.feature6_title), body: ui.feature6_body.clone(), href: locale_doc_path(locale, "operations"), more: escape_html(ui.feature6_more) }))
     out.push("</div>\n</div>\n</section>\n")
 
     // Running example
@@ -205,17 +233,17 @@ pub fn render_home(
     out.push("    </div>\n  </div>\n</section>\n")
 
     // Paths + LLM strip
-    let start_links: str = "${home_path_link(locale, "quickstart", specs.clone())}${home_path_link(locale, "concepts", specs.clone())}${home_path_link(locale, "installation", specs.clone())}"
-    let work_links: str = "${home_path_link(locale, "configuration", specs.clone())}${home_path_link(locale, "events", specs.clone())}${home_path_link(locale, "ai-agents", specs.clone())}${home_path_link(locale, "quadlets", specs.clone())}${home_path_link(locale, "operations", specs.clone())}"
-    let ref_links: str = "${home_path_link(locale, "cli", specs.clone())}${home_path_link(locale, "configuration-reference", specs.clone())}${home_path_link(locale, "providers", specs.clone())}${home_path_link(locale, "diagnostics", specs.clone())}"
+    let start_links: str = "${home_path_link(locale, "quickstart", specs)}${home_path_link(locale, "concepts", specs)}${home_path_link(locale, "installation", specs)}"
+    let work_links: str = "${home_path_link(locale, "configuration", specs)}${home_path_link(locale, "events", specs)}${home_path_link(locale, "ai-agents", specs)}${home_path_link(locale, "quadlets", specs)}${home_path_link(locale, "operations", specs)}"
+    let ref_links: str = "${home_path_link(locale, "cli", specs)}${home_path_link(locale, "configuration-reference", specs)}${home_path_link(locale, "providers", specs)}${home_path_link(locale, "diagnostics", specs)}"
     let llm_body: str = escape_html(ui.llm_strip_body)
         .replace("{{llms}}", "<code class=\"inline-code\">/llms.txt</code>")
         .replace("{{llms_full}}", "<code class=\"inline-code\">/llms-full.txt</code>")
         .replace("{{page_md}}", "<code class=\"inline-code\">${escape_html(locale.prefix)}/docs/&lt;slug&gt;.md</code>")
     out.push("<section class=\"border-t border-line bg-night-soft\" aria-labelledby=\"paths-title\">\n  <div class=\"section-shell py-16 md:py-20\">\n    <header class=\"mb-10 max-w-[700px]\">\n      <p class=\"eyebrow\">${escape_html(ui.paths_eyebrow)}</p>\n      <h2 class=\"section-title\" id=\"paths-title\">${escape_html(ui.paths_title)}</h2>\n      <p class=\"section-lead mt-4\">${escape_html(ui.paths_lead)}</p>\n    </header>\n    <div class=\"grid gap-5 lg:grid-cols-3\">\n")
-    out.push(home_path("01", ui.path1_title, ui.path1_blurb, start_links, docs_path, ui.paths_browse))
-    out.push(home_path("02", ui.path2_title, ui.path2_blurb, work_links, docs_path, ui.paths_browse))
-    out.push(home_path("03", ui.path3_title, ui.path3_blurb, ref_links, docs_path, ui.paths_browse))
+    out.push(home_path(HomePath { num: "01", title: ui.path1_title.clone(), blurb: ui.path1_blurb.clone(), links_html: start_links, href: docs_path.clone(), more: ui.paths_browse.clone() }))
+    out.push(home_path(HomePath { num: "02", title: ui.path2_title.clone(), blurb: ui.path2_blurb.clone(), links_html: work_links, href: docs_path.clone(), more: ui.paths_browse.clone() }))
+    out.push(home_path(HomePath { num: "03", title: ui.path3_title.clone(), blurb: ui.path3_blurb.clone(), links_html: ref_links, href: docs_path, more: ui.paths_browse.clone() }))
     out.push("    </div>\n    <div class=\"mt-6 flex flex-col gap-5 rounded-2xl border border-line bg-panel px-6 py-6 md:flex-row md:items-center md:justify-between md:px-8\">\n      <div class=\"max-w-[64ch]\">\n        <p class=\"m-0 mb-1.5 font-mono text-[11.5px] font-medium tracking-[0.12em] text-blood-ink uppercase\">${escape_html(ui.llm_strip_eyebrow)}</p>\n        <p class=\"m-0 text-[15px] leading-[1.65] text-ink-soft\">$llm_body</p>\n      </div>\n      <div class=\"flex flex-wrap gap-2.5 md:justify-end\">\n        <a class=\"btn btn-ghost\" href=\"${escape_html(locale_doc_path(locale, "for-llms"))}\">${escape_html(ui.llm_strip_cta)}</a>\n        <a class=\"btn btn-ghost\" href=\"/llms.txt\">llms.txt</a>\n        <a class=\"btn btn-ghost\" href=\"/llms-full.txt\">llms-full.txt</a>\n      </div>\n    </div>\n  </div>\n</section>\n</main>\n")
     out.push(render_footer(locale))
     out.push("</body>\n</html>\n")

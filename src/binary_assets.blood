@@ -2419,7 +2419,7 @@ o1+hsQpgsbABk0gkkh3toH+PfYB+pb0ugEuMsUuc84uc80uO41xA/4E7JxzHWW02m+cLHO/M6P8DgAIH
 YII=
 "###
 
-fn decode_b64(raw: str) -> Vec<u8> {
+priv fn decode_b64(raw: str) -> Vec<u8> {
     let compact: str = std.text.join(std.text.split_whitespace(raw), "")
     std.enc.base64_decode_vec(compact, std.enc.Base64.Standard) ?? []
 }

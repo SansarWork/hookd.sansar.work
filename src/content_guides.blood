@@ -3,12 +3,12 @@ namespace hookd.docs
 
 pub fn guide_pages_a() -> Vec<PageSpec> {
     [
-        page(
-            "configuration",
-            "Configure HookD",
-            "Learn the shape of hookd.yaml for bare-metal GitOps, how repository scopes and commands fit together, and how validation catches mistakes early.",
-            "Guides",
-            r###"## GitOps policy in one YAML file
+        PageSpec {
+            slug: "configuration",
+            title: "Configure HookD",
+            description: "Learn the shape of hookd.yaml for bare-metal GitOps, how repository scopes and commands fit together, and how validation catches mistakes early.",
+            kicker: "Guides",
+            body: r###"## GitOps policy in one YAML file
 
 `hookd.yaml` is the declarative half of a bare-metal GitOps setup. Commit it beside your scripts and Quadlet units: it says **where HookD listens**, **which repository events matter**, and **what to run** when they arrive. A typical deploy command then applies the rest of the desired state from Git with a small idempotent script.
 
@@ -169,13 +169,13 @@ The full list of codes lives in [Diagnostics and troubleshooting](/docs/diagnost
 
 `SIGHUP` re-reads the config path with the same CLI overrides, validates it, and atomically swaps it without closing the listener. Most settings, including commands, secrets, timeouts, capture settings, log format, and routes, apply to new requests and queued jobs. Listener and process-limit settings (`host`, `port`, `workers`, `queue_depth`, `retry_after_secs`, `drain_secs`, `max_body_bytes`) keep their startup values and log a warning when changed. A failed reload keeps the previous configuration. See [Reload configuration with SIGHUP](/docs/operations/#reload-configuration-with-sighup).
 "###,
-        ),
-        page(
-            "events",
-            "Events and filters",
-            "Match Git provider events by name, action, wildcard, and payload when conditions, with practical recipes for pushes, tags, releases, and packages.",
-            "Guides",
-            r###"## Git changes become HookD events
+        },
+        PageSpec {
+            slug: "events",
+            title: "Events and filters",
+            description: "Match Git provider events by name, action, wildcard, and payload when conditions, with practical recipes for pushes, tags, releases, and packages.",
+            kicker: "Guides",
+            body: r###"## Git changes become HookD events
 
 Git hosts announce everything that matters for GitOps: a branch moved, a tag was pushed, a stable release was published, or a container image landed. HookD turns those signals into a qualified event and lets `when` filters inspect the payload before your scripts run. The same stream is ideal for event-driven AI agents on issues, PRs, MRs, reviews, and comments — see [AI agents from issues and PRs](/docs/ai-agents/).
 
@@ -371,13 +371,13 @@ jq '{action, draft: .release.draft, prerelease: .release.prerelease, tag: .relea
 
 > **Tip:** a leaf using `*` matches only within scalar values. `release.body: "*wip*"` checks a string field; it does not search nested objects. Dotted paths address nested objects directly.
 "###,
-        ),
-        page(
-            "commands",
-            "Commands and payloads",
-            "Run shell scripts safely from HookD, read the raw payload, control concurrency and timeouts, and decide how pending work recovers after a restart.",
-            "Guides",
-            r###"## Where GitOps logic runs
+        },
+        PageSpec {
+            slug: "commands",
+            title: "Commands and payloads",
+            description: "Run shell scripts safely from HookD, read the raw payload, control concurrency and timeouts, and decide how pending work recovers after a restart.",
+            kicker: "Guides",
+            body: r###"## Where GitOps logic runs
 
 In a bare-metal GitOps setup, commands are the small idempotent scripts that apply Git's desired state on the host. HookD picks the interpreter, injects event metadata, enforces timeouts and locks, and records the result. Keep the application-specific logic in scripts rather than giant inline YAML.
 
@@ -611,13 +611,13 @@ printf 'stable release %s (%s) is live\n' "$tag" "$name"
 
 More complete versions appear in the [complete storefront example](/docs/recipes/#the-scripts).
 "###,
-        ),
-        page(
-            "ai-agents",
-            "AI agents from issues and PRs",
-            "Turn issues, pull requests, merge requests, reviews, and comments into focused AI runs without keeping a model or transcript in the middle.",
-            "Guides",
-            r###"## A great use case: let repository events wake the AI
+        },
+        PageSpec {
+            slug: "ai-agents",
+            title: "AI agents from issues and PRs",
+            description: "Turn issues, pull requests, merge requests, reviews, and comments into focused AI runs without keeping a model or transcript in the middle.",
+            kicker: "Guides",
+            body: r###"## A great use case: let repository events wake the AI
 
 AI agents are at their best when they receive a concrete task with a small, relevant context. They become expensive and brittle when kept open to watch for events, re-read the same thread, or carry entire conversations between steps. HookD makes a clean separation: the provider sends an issue, pull request (PR), merge request (MR), review, label, comment, or CI event; HookD verifies, deduplicates, queues, filters, and locks in deterministic code; only then does a short-lived command invoke an AI process with the payload fields and checkout that this one task needs.
 
@@ -729,6 +729,6 @@ hookd test --event pull_request --action labeled --payload fixtures/pr-labeled.j
 
 Once the matches are right, run the same fixtures without `--dry-run` against a stub agent that prints its prompt and exits. Then switch the script to the real model invocation. For the underlying matching rules see [Events and filters](/docs/events/), and for payload, timeout, lock, and recovery behavior see [Commands and payloads](/docs/commands/).
 "###,
-        ),
+        },
     ]
 }

@@ -1,10 +1,13 @@
-.PHONY: version check test build run assets brand-assets ci
+.PHONY: version check lint test build run assets brand-assets ci
 
 version:
 	python3 scripts/sync_version.py
 
 check: version
 	blood check --all-errors
+
+lint: version
+	blood lint
 
 test: version
 	blood test
@@ -28,5 +31,6 @@ assets:
 ci:
 	make assets
 	make check
+	make lint
 	make test
 	make build

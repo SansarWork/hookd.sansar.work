@@ -3,12 +3,12 @@ namespace hookd.docs
 
 pub fn jp_pages() -> Vec<PageSpec> {
     [
-        page(
-            r###"quickstart"###,
-            r###"クイックスタート"###,
-            r###"空のディレクトリから、hookd を使用したベアメタル GitOps 配置まで: インストール、acme/storefront の設定、イベントのシミュレーション、リアルウェブフックの受信。"###,
-            r###"ここから始めます"###,
-            r###"## 作成するもの
+        PageSpec {
+            slug: r###"quickstart"###,
+            title: r###"クイックスタート"###,
+            description: r###"空のディレクトリから、hookd を使用したベアメタル GitOps 配置まで: インストール、acme/storefront の設定、イベントのシミュレーション、リアルウェブフックの受信。"###,
+            kicker: r###"ここから始めます"###,
+            body: r###"## 作成するもの
 
 約 10 分で、**`acme/storefront`** 用の動作する GitOps ウェブフックランナーを作成できます。これらのドキュメントのすべての例で使用されるストアフロントリポジトリです。`hookd`（5 MB 未満の単一の自己完結型実行ファイル）をインストールし、短い `hookd.yaml` を書き、2 つのイベントをローカルでシミュレートし、リスナーを起動して、実際のプロバイダウェブフックを指すことができます。
 
@@ -209,17 +209,17 @@ echo コマンドは補助学習用でした。`deploy-main` を `./scripts/depl
 
 作成する前に読みたい場合は、まず[HookDの仕組み](/docs/concepts/)を読んでください。
 "###,
-        ),
-        page(
-            r###"installation"###,
-            r###"インストールと実行"###,
-            r###"Linux、macOS、またはWindowsにHookDを1つのコマンドでインストールし、ホストサービスとして起動し、hookdアップグレードでその場でアップグレードするか、ソースからビルドします。"###,
-            r###"ここから始める"###,
-            r###"## 要件
+        },
+        PageSpec {
+            slug: r###"installation"###,
+            title: r###"インストールと実行"###,
+            description: r###"Linux、macOS、またはWindowsにHookDを1つのコマンドでインストールし、ホストサービスとして起動し、hookdアップグレードでその場でアップグレードするか、ソースからビルドします。"###,
+            kicker: r###"ここから始める"###,
+            body: r###"## 要件
 
 `hookd`は5 MB未満の単一の自己完結型実行ファイルとして提供されます。事前ビルド済みリリース資産はLinux（x64およびarm64、glibcまたは静的musl）、macOS（x64およびarm64）、およびWindows（x64およびarm64）をカバーしています。これは、ベアメタル、VM、エッジデバイス、ラップトップ上で、ランタイム、Node/Bun、Kubernetesなしで実行されます。macOSは事前ビルド済み資産とソースビルドでサポートされ、QuadletsはLinuxのみサポートされます。
 
-リリースをインストールするには、シェル（`sh` または PowerShell）と `curl`/`wget`、または Linux、macOS、もしくは Windows 上の [mise](https://mise.jdx.dev/) が必要です。ソースからビルドするには Blood 0.0.29、Clang 16 以上、そして `make` が必要です。`hookd upgrade` と OpenTelemetry のエクスポートはシステムの `curl` プログラムを使用します。
+リリースをインストールするには、シェル（`sh` または PowerShell）と `curl`/`wget`、または Linux、macOS、もしくは Windows 上の [mise](https://mise.jdx.dev/) が必要です。ソースからビルドするには Blood 0.0.30、Clang 16 以上（Linux arm64 は Clang 18+、macOS arm64 は Apple Clang 17+）、そして `make` が必要です。`hookd upgrade` と OpenTelemetry のエクスポートはシステムの `curl` プログラムを使用します。
 
 | コンポーネント | 必要な理由 |
 | --- | --- |
@@ -228,7 +228,7 @@ echo コマンドは補助学習用でした。`deploy-main` を `./scripts/depl
 | `sh` と `curl` または `wget` | Linux と macOS のインストーラー。 |
 | PowerShell 5.1+ | Windows インストーラー。 |
 | [mise](https://mise.jdx.dev/) | Linux、macOS、および Windows リリース資産用のオプションツールマネージャー。 |
-| Blood 0.0.29、Clang 16+、`make` | `hookd` をソースからビルドする。 |
+| Blood 0.0.30、Clang 16+（Linux arm64 は Clang 18+、macOS arm64 は Apple Clang 17+）、`make` | `hookd` をソースからビルドする。 |
 | 健全な systemd + Podman を備えた Linux | Quadlet コマンドのみ。 |
 | `curl` | `hookd upgrade` および OpenTelemetry OTLP/HTTP エクスポート。 |
 | `cp` (Linux) | `hookd upgrade` 実行可能ファイルのメタデータとラベルを保持する。 |
@@ -341,7 +341,7 @@ mise uninstall github:SansarWork/hookd
 | Windows | x86_64 | `hookd-windows-x64.exe` | `install.ps1`、mise、または `hookd upgrade` |
 | Windows | arm64 | `hookd-windows-arm64.exe` | `install.ps1`、mise、または `hookd upgrade` |
 
-事前ビルドされたリリースアセットは Linux、macOS、および Windows をカバーしています。macOS はリスナーおよびシェルコマンドをサポートしますが Quadlets はサポートしていません。また、Xcode Command Line Tools、Blood 0.0.29、および Clang 16+ がインストールされた後、Apple シリコンまたは Intel 上でローカルにビルドすることも可能です。`hookd upgrade` は macOS 上で `hookd-macos-x64` または `hookd-macos-arm64` を選択します。サポートされていないプラットフォームのみが `HOOKD-UPG001` を報告します。
+事前ビルドされたリリースアセットは Linux、macOS、および Windows をカバーしています。macOS はリスナーおよびシェルコマンドをサポートしますが Quadlets はサポートしていません。また、Xcode Command Line Tools、Blood 0.0.30、および Clang 16+（Linux arm64 は Clang 18+、macOS arm64 は Apple Clang 17+） がインストールされた後、Apple シリコンまたは Intel 上でローカルにビルドすることも可能です。`hookd upgrade` は macOS 上で `hookd-macos-x64` または `hookd-macos-arm64` を選択します。サポートされていないプラットフォームのみが `HOOKD-UPG001` を報告します。
 
 ## 手動でのダウンロードおよびチェックサム検証
 
@@ -395,7 +395,7 @@ install -m 0755 hookd ~/.local/bin/hookd
 hookd --version
 ```
 
-macOS（Apple シリコンまたは Intel）では、Xcode Command Line Tools、Blood 0.0.29、および Clang 16+ をインストールし、同じビルドコマンドを実行してください。Apple シリコンから Intel 用バイナリをクロスコンパイルするには、まず `sh scripts/sync-version.sh` を実行し、その後 `blood build hookd.main --target macos-x64 --release --opt z --strip-blame -o hookd-macos-x64` を実行します。
+macOS（Apple シリコンまたは Intel）では、Xcode Command Line Tools、Blood 0.0.30、および Clang 16+（Linux arm64 は Clang 18+、macOS arm64 は Apple Clang 17+） をインストールし、同じビルドコマンドを実行してください。Apple シリコンから Intel 用バイナリをクロスコンパイルするには、まず `sh scripts/sync-version.sh` を実行し、その後 `blood build hookd.main --target macos-x64 --release --opt z --strip-blame -o hookd-macos-x64` を実行します。
 
 依存関係は Blood のファーストパーティパッケージから来ます：`http`、`yaml`、`otel`、`otel.http`、および `bsqlite`。
 
@@ -485,13 +485,13 @@ hookd completions fish > ~/.config/fish/completions/hookd.fish
 
 ノートパソコンでのデモの場合、ターミナルで `hookd serve` を実行するだけで十分です。リバースプロキシの背後で本番展開する場合は、HookD をホストサービスとして実行し、ループバックに保持し、ウェブフックのシークレットを環境ファイルに保存し、[リバースプロキシの背後にデプロイする](/docs/deployment/) を参照してください。新しいホストの場合、`hookd init --start[=METHOD]` は設定を生成し、Linux で systemd ユーザーまたはシステムユニットをインストール/開始したり、macOS で launchd サービスを開始したり、既存の Windows サービスを再起動したりできます。手動の systemd ユニットおよびサービス強化に関する注意事項はデプロイガイドに記載されています。Podman Quadlet コマンドには特に注意が必要です：HookD は非 root ユーザーには `systemctl --user` を、root にはシステムマネージャーを選択するため、サービスアカウントと Quadlet の設定が一致している必要があります。
 "###,
-        ),
-        page(
-            r###"concepts"###,
-            r###"HookDの仕組み"###,
-            r###"HookDをベアメタルのGitOpsとして理解する：デリバリーライフサイクル、202-then-runモデル、マッチングレイヤー、そしてHookDが意図的に保持する境界。"###,
-            r###"ここから始める"###,
-            r###"## クラスタなしのGitOps
+        },
+        PageSpec {
+            slug: r###"concepts"###,
+            title: r###"HookDの仕組み"###,
+            description: r###"HookDをベアメタルのGitOpsとして理解する：デリバリーライフサイクル、202-then-runモデル、マッチングレイヤー、そしてHookDが意図的に保持する境界。"###,
+            kicker: r###"ここから始める"###,
+            body: r###"## クラスタなしのGitOps
 
 HookDは、GitOpsを普通のマシン上で動作させるイベント駆動型ランナーです。Gitは真実の情報源です；デプロイスクリプトは目的のコミットをチェックアウトするか、Quadletがコンテナを宣言し、HookDが作業が安全にトリガーされることを確認します。インストールするKubernetesのコントロールプレーンも、ポーリング型のリコンシリエータもありません：
 
@@ -593,13 +593,13 @@ GitOps にとって、それは HookD が Kubernetes コントローラーでは
 - [HookD の設定](/docs/configuration/) を読んで、設定ファイルを詳しく学びます。
 - [運用](/docs/operations/) をそばに置いて、ローカルテストを超えたときに役立てます。
 "###,
-        ),
-        page(
-            r###"configuration"###,
-            r###"HookD を設定します"###,
-            r###"ベアメタル GitOps のための hookd.yaml の形状、リポジトリのスコープとコマンドがどのように組み合わさるか、そして検証がどのように早い段階で間違いを発見するかを学びます。"###,
-            r###"ガイド"###,
-            r###"## 1 つの YAML ファイルの GitOps ポリシー
+        },
+        PageSpec {
+            slug: r###"configuration"###,
+            title: r###"HookD を設定します"###,
+            description: r###"ベアメタル GitOps のための hookd.yaml の形状、リポジトリのスコープとコマンドがどのように組み合わさるか、そして検証がどのように早い段階で間違いを発見するかを学びます。"###,
+            kicker: r###"ガイド"###,
+            body: r###"## 1 つの YAML ファイルの GitOps ポリシー
 
 `hookd.yaml` はベアメタル GitOps 設定の宣言的な側面です。スクリプトや Quadlet ユニットの隣にコミットしてください：どこで HookD がリッスンするか、どのリポジトリイベントが重要か、そしてイベントが発生したときに何を実行するかを示します。典型的なデプロイコマンドは、その後、Git から残りの望ましい状態を小さな冪等スクリプトで適用します。
 
@@ -760,13 +760,13 @@ hookd: error [HOOKD-CFG002] hookd.yaml:2:3 (server.prot)
 
 `SIGHUP` は、同じ CLI のオーバーライドを使用して設定パスを再読込みし、それを検証し、リスナーを閉じることなく原子的に置き換えます。コマンド、シークレット、タイムアウト、キャプチャ設定、ログ形式、ルートを含むほとんどの設定は、新しいリクエストやキューに入ったジョブに適用されます。リスナーおよびプロセス制限の設定（`host`、`port`、`workers`、`queue_depth`、`retry_after_secs`、`drain_secs`、`max_body_bytes`）は、起動時の値を保持し、変更されると警告をログに記録します。リロードが失敗した場合は、以前の構成が保持されます。[SIGHUP を使用した構成のリロード](/docs/operations/#reload-configuration-with-sighup) を参照してください。
 "###,
-        ),
-        page(
-            r###"events"###,
-            r###"イベントとフィルター"###,
-            r###"名前、アクション、ワイルドカード、およびペイロードで条件に一致するGitプロバイダーイベントと、プッシュ、タグ、リリース、パッケージの実用的なレシピ。"###,
-            r###"ガイド"###,
-            r###"## Gitの変更はHookDイベントになります
+        },
+        PageSpec {
+            slug: r###"events"###,
+            title: r###"イベントとフィルター"###,
+            description: r###"名前、アクション、ワイルドカード、およびペイロードで条件に一致するGitプロバイダーイベントと、プッシュ、タグ、リリース、パッケージの実用的なレシピ。"###,
+            kicker: r###"ガイド"###,
+            body: r###"## Gitの変更はHookDイベントになります
 
 Gitホストは、GitOpsにとって重要なすべてを通知します：ブランチが移動した、タグがプッシュされた、安定版リリースが公開された、またはコンテナイメージが到着した場合。HookDはそれらの信号を適格なイベントに変換し、スクリプトが実行される前に`when`フィルターがペイロードを検査できるようにします。同じストリームは、課題、PRs、MRs、レビュー、コメントに対するイベント駆動型AIエージェントに理想的です — [課題とPRsからのAIエージェント](/docs/ai-agents/) を参照してください。
 
@@ -962,13 +962,13 @@ jq '{action, draft: .release.draft, prerelease: .release.prerelease, tag: .relea
 
 > **ヒント:** `*` を使用するリーフはスカラー値内でのみ一致します。`release.body: "*wip*"` は文字列フィールドをチェックします。ネストされたオブジェクトは検索しません。ドット付きパスはネストされたオブジェクトに直接アクセスします。
 "###,
-        ),
-        page(
-            r###"commands"###,
-            r###"コマンドとペイロード"###,
-            r###"HookD から安全にシェルスクリプトを実行し、生のペイロードを読み取り、同時実行数やタイムアウトを制御し、再起動後に保留中の作業がどのように回復するかを決定します。"###,
-            r###"ガイド"###,
-            r###"## GitOps ロジックが実行される場所
+        },
+        PageSpec {
+            slug: r###"commands"###,
+            title: r###"コマンドとペイロード"###,
+            description: r###"HookD から安全にシェルスクリプトを実行し、生のペイロードを読み取り、同時実行数やタイムアウトを制御し、再起動後に保留中の作業がどのように回復するかを決定します。"###,
+            kicker: r###"ガイド"###,
+            body: r###"## GitOps ロジックが実行される場所
 
 ベアメタルのGitOpsセットアップでは、コマンドはホスト上でGitの望む状態を適用する小さな冪等スクリプトです。HookDはインタプリタを選択し、イベントメタデータを注入し、タイムアウトとロックを強制し、結果を記録します。アプリケーション固有のロジックは大きなインラインYAMLではなく、スクリプト内に保持してください。
 
@@ -1202,13 +1202,13 @@ printf 'stable release %s (%s) is live\n' "$tag" "$name"
 
 より完全なバージョンは[完全なストアフロント例](/docs/recipes/#the-scripts)に示されています。
 "###,
-        ),
-        page(
-            r###"ai-agents"###,
-            r###"問題およびPRsからのAIエージェント"###,
-            r###"イシュー、プルリクエスト、マージリクエスト、レビュー、コメントを、中間にモデルやトランスクリプトを保持することなく、焦点を絞ったAI実行に変換します。"###,
-            r###"ガイド"###,
-            r###"## 優れたユースケース: リポジトリのイベントがAIを起動させる
+        },
+        PageSpec {
+            slug: r###"ai-agents"###,
+            title: r###"問題およびPRsからのAIエージェント"###,
+            description: r###"イシュー、プルリクエスト、マージリクエスト、レビュー、コメントを、中間にモデルやトランスクリプトを保持することなく、焦点を絞ったAI実行に変換します。"###,
+            kicker: r###"ガイド"###,
+            body: r###"## 優れたユースケース: リポジトリのイベントがAIを起動させる
 
 AIエージェントは、具体的なタスクと小さく関連するコンテキストを与えられたときに最も能力を発揮します。イベントの監視のために常に開いたままにしたり、同じスレッドを何度も読み直したり、ステップ間で会話全体を保持したりすると、コストが高く不安定になります。HookDは明確な分離を行います：プロバイダーは問題、プルリクエスト（PR）、マージリクエスト（MR）、レビュー、ラベル、コメント、またはCIイベントを送信します；HookDは検証、重複排除、キューイング、フィルタリング、決定的なコードでのロックを行います；その後でのみ、短命のコマンドがペイロードフィールドとこの一つのタスクに必要なチェックアウトを使ってAIプロセスを呼び出します。
 
@@ -1320,13 +1320,13 @@ hookd test --event pull_request --action labeled --payload fixtures/pr-labeled.j
 
 マッチが正しくなったら、`--dry-run` なしで同じフィクスチャを、プロンプトを表示して終了するスタブエージェントに対して実行します。その後、スクリプトを実際のモデル呼び出しに切り替えます。基本のマッチングルールについては [イベントとフィルター](/docs/events/) を、ペイロード、タイムアウト、ロック、およびリカバリ動作については [コマンドとペイロード](/docs/commands/) を参照してください。
 "###,
-        ),
-        page(
-            r###"quadlets"###,
-            r###"Podman Quadlets でデプロイします"###,
-            r###"HookD Quadlet コマンドを使用して Podman ユニットを書き、systemd をリロードし、ベアメタル Linux の Git イベントからサービスを開始または再起動します。"###,
-            r###"ガイド"###,
-            r###"## ベアメタルでの宣言型コンテナ
+        },
+        PageSpec {
+            slug: r###"quadlets"###,
+            title: r###"Podman Quadlets でデプロイします"###,
+            description: r###"HookD Quadlet コマンドを使用して Podman ユニットを書き、systemd をリロードし、ベアメタル Linux の Git イベントからサービスを開始または再起動します。"###,
+            kicker: r###"ガイド"###,
+            body: r###"## ベアメタルでの宣言型コンテナ
 
 Podman Quadlets は、`storefront.container` のようなプレーンなユニットファイルとしてコンテナを記述することを可能にします。systemd の Quadlet ジェネレーターは、それをサービスに変換します。ユニットファイルは Git に他の望ましい状態と一緒に保持し、HookD がロールアウトを所有できます: ユニットを書き、`daemon-reload` を実行し、その後 `start` または `restart` で生成されたサービスを操作します。
 
@@ -1488,13 +1488,13 @@ acme/storefront:
 
 サービス利用者は `deploy` であり、HookD は systemd ユーザーサービスとして実行され、両方のコマンドは `deploy` のユーザーマネージャーに対して `systemctl --user` を使用します。[完全な例](/docs/recipes/) はこれをスクリプト、環境、テストフィクスチャと一緒にまとめています。
 "###,
-        ),
-        page(
-            r###"deployment"###,
-            r###"リバースプロキシの背後にデプロイする"###,
-            r###"HookD を特権のない systemd ユーザーサービスとしてベアメタル GitOps 向けに実行します: Caddy または nginx で TLS を終了させ、GitHub を指し示し、パスを検証します。"###,
-            r###"ガイド"###,
-            r###"## ベアメタル上の本番用 GitOps ホスト
+        },
+        PageSpec {
+            slug: r###"deployment"###,
+            title: r###"リバースプロキシの背後にデプロイする"###,
+            description: r###"HookD を特権のない systemd ユーザーサービスとしてベアメタル GitOps 向けに実行します: Caddy または nginx で TLS を終了させ、GitHub を指し示し、パスを検証します。"###,
+            kicker: r###"ガイド"###,
+            body: r###"## ベアメタル上の本番用 GitOps ホスト
 
 HookD は意図的に平文の HTTP でリスニングします。リバースプロキシは公開 TLS エンドポイントを持ち、ループバック上の HookD に転送します。一方、HookD は特権を持たない systemd ユーザーサービスとして実行され、設定ファイルの隣に耐久性のある SQLite ログを持ちます:
 
@@ -1789,13 +1789,13 @@ HookD が停止している間に古いデータベースを復元すること�
 - キャプチャとログには保持計画があります；キャプチャには完全なペイロードが含まれます。
 - どのコマンドが`pending_strategy: run`の下で安全に繰り返せるかはわかっています。
 "###,
-        ),
-        page(
-            r###"operations"###,
-            r###"HookDを操作し、回復させます"###,
-            r###"GitOpsアプライアンスのようにHookDを実行します：ログを読み、健全性を確認し、安全にリロードとドレインを行い、重複を排除し、キャプチャと再生を行い、PrometheusまたはOpenTelemetryをエクスポートします。"###,
-            r###"ガイド"###,
-            r###"## Accepted、pending、done
+        },
+        PageSpec {
+            slug: r###"operations"###,
+            title: r###"HookDを操作し、回復させます"###,
+            description: r###"GitOpsアプライアンスのようにHookDを実行します：ログを読み、健全性を確認し、安全にリロードとドレインを行い、重複を排除し、キャプチャと再生を行い、PrometheusまたはOpenTelemetryをエクスポートします。"###,
+            kicker: r###"ガイド"###,
+            body: r###"## Accepted、pending、done
 
 運用上のデバッグは、次の3つの状態を分けると簡単になります：
 
@@ -2008,13 +2008,13 @@ hookd serve
 
 `~/.config/hookd.yaml`をバックアップし、`~/.config/hookd.env`をシークレットマネージャーに保持し、IDの重複排除やキャプチャが重要な場合は`~/.config/hookd.deliveries.sqlite3`をバックアップしてください。HookDが稼働中の間はSQLiteのオンラインバックアップを使用するか、HookDが停止している間にファイルをコピーしてください。復元するには、HookDを停止し、データベースと設定を元の場所に戻し、`hookd check`で検証してから再起動します。復元されたデータベースは、保持しているIDのみを重複排除します（クレームは30日で失効します）。
 "###,
-        ),
-        page(
-            r###"recipes"###,
-            r###"完全なストアフロントの例"###,
-            r###"完成したacme/storefront GitOpsセットアップが 1 か所に揃っています：本番のhookd.yaml、Quadletユニット、3 つのスクリプト、JSONフィクスチャ、およびローカルテストコマンド。"###,
-            r###"ガイド"###,
-            r###"## 完成した全体像
+        },
+        PageSpec {
+            slug: r###"recipes"###,
+            title: r###"完全なストアフロントの例"###,
+            description: r###"完成したacme/storefront GitOpsセットアップが 1 か所に揃っています：本番のhookd.yaml、Quadletユニット、3 つのスクリプト、JSONフィクスチャ、およびローカルテストコマンド。"###,
+            kicker: r###"ガイド"###,
+            body: r###"## 完成した全体像
 
 このページは、実行例のすべての部分を収集し、完全なベアメタルGitOpsセットアップにまとめています。[リバースプロキシの背後にデプロイする](/docs/deployment/) の本番レイアウトを前提としています:
 
@@ -2290,13 +2290,13 @@ GitHub の方法でリクエストに署名することで、ローカルサー�
 8. HookD を `hookd upgrade` でアップグレードします。既存のホストサービスが更新された実行可能ファイルを実行している場合、自動的に再起動し、アップデート後の再起動が失敗した場合は `HOOKD-UPG005` を報告します。[アップグレードの方法](/docs/installation/#upgrade-in-place) を参照してください。
 9. リスナーを公開する前に、[プロバイダーとセキュリティ](/docs/providers/) および [リバースプロキシの背後で展開](/docs/deployment/#security-checklist) のセキュリティチェックリストを確認してください。
 "###,
-        ),
-        page(
-            r###"cli"###,
-            r###"CLI の参照"###,
-            r###"すべての HookD コマンド、オプション、デフォルト、終了コード、シェル補完レシピ（自己アップグレードを含む）、acme/storefront セットアップを使った例付き。"###,
-            r###"参考"###,
-            r###"ベアメタル GitOps ホストを実行するために HookD が必要なすべてのものは、この 5MB 未満の単一の実行可能ファイルに含まれています。サブコマンド、オプション、終了コード、補完レシピを調べるにはこのページを使用してください。ガイド付きで進めたい場合は、[クイックスタート](/docs/quickstart/) から始めてください。
+        },
+        PageSpec {
+            slug: r###"cli"###,
+            title: r###"CLI の参照"###,
+            description: r###"すべての HookD コマンド、オプション、デフォルト、終了コード、シェル補完レシピ（自己アップグレードを含む）、acme/storefront セットアップを使った例付き。"###,
+            kicker: r###"参考"###,
+            body: r###"ベアメタル GitOps ホストを実行するために HookD が必要なすべてのものは、この 5MB 未満の単一の実行可能ファイルに含まれています。サブコマンド、オプション、終了コード、補完レシピを調べるにはこのページを使用してください。ガイド付きで進めたい場合は、[クイックスタート](/docs/quickstart/) から始めてください。
 
 ## コマンドの概要
 
@@ -2532,13 +2532,13 @@ hookd upgrade
 
 `hookd test`は、コマンド環境にローカルイベントのスナップショットを注入します。シェルから継承された変数は、[Commands and payloads](/docs/commands/#environment-passed-to-commands) に記載された`HOOKD_*`の名前に置き換えられます。
 "###,
-        ),
-        page(
-            r###"configuration-reference"###,
-            r###"構成参照"###,
-            r###"hookd.yaml、コマンドおよびQuadletフィールド、環境変数、HTTP応答、OpenTelemetry設定のフィールドごとの参照。"###,
-            r###"参考"###,
-            r###"これは`hookd.yaml`の正確な参照であり、あなたのベアメタルGitOpsポリシーを保持するファイルです：リスナー設定、リポジトリのスコープ、イベントフィルター、実行するシェルまたはQuadletアクション。手順の案内については、[Configure HookD](/docs/configuration/) を参照してください。
+        },
+        PageSpec {
+            slug: r###"configuration-reference"###,
+            title: r###"構成参照"###,
+            description: r###"hookd.yaml、コマンドおよびQuadletフィールド、環境変数、HTTP応答、OpenTelemetry設定のフィールドごとの参照。"###,
+            kicker: r###"参考"###,
+            body: r###"これは`hookd.yaml`の正確な参照であり、あなたのベアメタルGitOpsポリシーを保持するファイルです：リスナー設定、リポジトリのスコープ、イベントフィルター、実行するシェルまたはQuadletアクション。手順の案内については、[Configure HookD](/docs/configuration/) を参照してください。
 
 ## 設定ファイルの解決
 
@@ -2705,13 +2705,13 @@ hookd upgrade
 | `POST <server.path>` | サーバー | 受信したW3Cトレースコンテキストを継続します。属性: `http.request.method`、`http.route`、`url.path`、`http.response.status_code`、`hookd.event`、`hookd.event.name`、`hookd.action`、`hookd.delivery`、`hookd.repository`、`hookd.sender`、`hookd.ref`。受け入れ時 (`202`/`200`) または拒否時のエラーで終了します。 |
 | `hookd.command <name>` | 内部 | 属性: `hookd.command.name`、`.ok`、`.status`、`.timed_out`、`.elapsed_ms`。失敗したコマンドはエラー状態を設定し、`CommandFailed`例外イベントを追加します。スパンは、デリバリーのコマンドが終了した後、または`test`ランが終了したときにエクスポートされます。 |
 "###,
-        ),
-        page(
-            r###"providers"###,
-            r###"プロバイダーとセキュリティ"###,
-            r###"HookDがどのようにGitHub、Gitea、GitLab、Bitbucket、および汎用HMACウェブフックデリバリーを検出、認証、正規化して安全なGitOpsを実現するかをご覧ください。"###,
-            r###"参考"###,
-            r###"## GitOpsイベントの信頼境界
+        },
+        PageSpec {
+            slug: r###"providers"###,
+            title: r###"プロバイダーとセキュリティ"###,
+            description: r###"HookDがどのようにGitHub、Gitea、GitLab、Bitbucket、および汎用HMACウェブフックデリバリーを検出、認証、正規化して安全なGitOpsを実現するかをご覧ください。"###,
+            kicker: r###"参考"###,
+            body: r###"## GitOpsイベントの信頼境界
 
 すべての Git の変更がベアメタルホストに到達する際、公開された HTTP の境界を越えます。HookD はその境界を小さく明示的にします：プロバイダーを検出し、生のバイト上で秘密を確認し、配信を重複排除し、その後にコマンドを照合して実行します。このページでは、プロバイダーごとの正確なヘッダー、署名、およびペイロードの投影を一覧にしています。
 
@@ -2796,13 +2796,13 @@ Webhook ごとに一意で高エントロピーのシークレットを使用し
 
 HookDは設計上HTTPのみです。ループバック（`127.0.0.1`）で実行し、TLSはリバースプロキシで終了させ、分離されたネットワークが必要としない限りポート`8787`を直接公開しないでください。[デプロイメントガイド](/docs/deployment/)には、Caddyおよびnginxの構成、systemdユーザー用ユニット、プロキシパスの注意事項、およびセキュリティチェックリストが含まれています。
 "###,
-        ),
-        page(
-            r###"diagnostics"###,
-            r###"診断とトラブルシューティング"###,
-            r###"HookDの診断エラーコードをデコードし、アップグレードの失敗を含め、ソースに配置されたメッセージを読み取り、一般的なWebhook、フィルター、設定、ランタイムの問題を修正します。"###,
-            r###"参考"###,
-            r###"HookD は、安定したコード、正確な場所、および修正のヒントと共に、構成、実行時、CLI、およびアップグレードの問題を報告します。`check`、`serve`、`test`、`replay`、`deliveries`、または `upgrade` があなたの GitOps ホストで問題を報告した場合、このページを使用してください。
+        },
+        PageSpec {
+            slug: r###"diagnostics"###,
+            title: r###"診断とトラブルシューティング"###,
+            description: r###"HookDの診断エラーコードをデコードし、アップグレードの失敗を含め、ソースに配置されたメッセージを読み取り、一般的なWebhook、フィルター、設定、ランタイムの問題を修正します。"###,
+            kicker: r###"参考"###,
+            body: r###"HookD は、安定したコード、正確な場所、および修正のヒントと共に、構成、実行時、CLI、およびアップグレードの問題を報告します。`check`、`serve`、`test`、`replay`、`deliveries`、または `upgrade` があなたの GitOps ホストで問題を報告した場合、このページを使用してください。
 
 ## 診断を読む方法
 
@@ -2944,13 +2944,13 @@ hookd: error [HOOKD-CLI003] at argument 3 ('abc')
 
 イベント構築の詳細は [Events and filters](/docs/events/#from-headers-and-payload-to-an-event) に、実行時の動作については [Operate and recover HookD](/docs/operations/) に記載されています。
 "###,
-        ),
-        page(
-            r###"for-llms"###,
-            r###"LLMs の場合"###,
-            r###"言語モデルおよびコーディングエージェントが、設定フィールドや GitOps のパターンを推測せずに HookD ドキュメントを取得、検索、引用、適用する方法。"###,
-            r###"LLMs の場合"###,
-            r###"## 二つの形式のドキュメント
+        },
+        PageSpec {
+            slug: r###"for-llms"###,
+            title: r###"LLMs の場合"###,
+            description: r###"言語モデルおよびコーディングエージェントが、設定フィールドや GitOps のパターンを推測せずに HookD ドキュメントを取得、検索、引用、適用する方法。"###,
+            kicker: r###"LLMs の場合"###,
+            body: r###"## 二つの形式のドキュメント
 
 このサイトはまず人間向けに書かれています。すべてのページは、実際の見出し、カノニカルURL、パンくずリスト、JSON-LDメタデータを備えたサーバーサイドレンダリングされたHTMLです。まったく同じページのソースはプレーンなMarkdownとしても公開されているため、モデルはマークアップやJavaScriptをスクレイピングする必要がありません。
 
@@ -2998,7 +2998,7 @@ before suggesting `hookd serve`. Cite the canonical docs URL for each non-obviou
 - **製品:** HookDはベアメタル、VM、エッジボックス、ラップトップ向けのイベント駆動型のGitOpsです。5MB未満の自己完結型実行ファイル1つで、署名されたGitウェブフックを検証し、配信をSQLiteで重複排除およびスプーリングし、設定されたシェルコマンドまたはPodman Quadletsを実行します。Kubernetesコントローラーではなく、ドリフトを監視することもありません。デプロイスクリプトは冪等であり、希望のGitコミットをチェックアウトする必要があります。
 - **AIユースケース:** Issue、PR、MR、レビュー、コメント、およびCIウェブフックは、決定論的なHookDフィルタリング後に新しいヘッドレスAI呼び出しを起動することができます。ルーティングループにはモデルは含まれません。[IssueおよびPRsからのAIエージェント](__SITE_ORIGIN__/docs/ai-agents/)を参照してください。
 - **バージョン:** このドキュメントは HookD **__HOOKD_VERSION__** をカバーしています。設定キーは推測されません；不明なキーは `HOOKD-CFG002` で失敗します。ユーザーが異なるバージョンを使用している場合は、`hookd --version` を実行するように依頼してください。
-- **インストール:** Linux、macOS、またはWindowsではコンパイラは不要です。LinuxまたはmacOSでは`curl -fsSL __SITE_ORIGIN__/install.sh | sh`を使用してください。WindowsのPowerShellでは`irm __SITE_ORIGIN__/install.ps1 | iex`を使用してください。[mise](https://mise.jdx.dev/)をLinux、macOS、またはWindowsで使用する場合は`mise use -g github:SansarWork/hookd@latest`を使用してください。事前構築済みリリースのアセットはLinux（glibcまたは静的musl、x64/arm64）、macOS（x64/arm64）、およびWindows（x64/arm64）をカバーしています。インストーラーはデフォルトで最新の安定版リリースを取得し、`~/.local/bin`（Windowsでは`$HOME\.local\bin`）を計算し、リリースSHA-256を検証し、`--version`/`--dir`（または`-Version`/`-InstallDir`）によってバージョンやディレクトリを上書きできるようにします。macOSでBlood、Clang 16+、Xcode Command Line Tools、および`make`を使用して必要な場合のみソースからビルドしてください。
+- **インストール:** Linux、macOS、またはWindowsではコンパイラは不要です。LinuxまたはmacOSでは`curl -fsSL __SITE_ORIGIN__/install.sh | sh`を使用してください。WindowsのPowerShellでは`irm __SITE_ORIGIN__/install.ps1 | iex`を使用してください。[mise](https://mise.jdx.dev/)をLinux、macOS、またはWindowsで使用する場合は`mise use -g github:SansarWork/hookd@latest`を使用してください。事前構築済みリリースのアセットはLinux（glibcまたは静的musl、x64/arm64）、macOS（x64/arm64）、およびWindows（x64/arm64）をカバーしています。インストーラーはデフォルトで最新の安定版リリースを取得し、`~/.local/bin`（Windowsでは`$HOME\.local\bin`）を計算し、リリースSHA-256を検証し、`--version`/`--dir`（または`-Version`/`-InstallDir`）によってバージョンやディレクトリを上書きできるようにします。macOSでBlood、Clang 16+（Linux arm64 は Clang 18+、macOS arm64 は Apple Clang 17+）、Xcode Command Line Tools、および`make`を使用して必要な場合のみソースからビルドしてください。
 - **アップグレード:** `hookd upgrade`は、SHA-256の検証後に最新のGitHubリリースから実行中の実行ファイルをその場で更新し、シンボリックリンクや既存の実行ファイルの権限ビット、所有権、タイムスタンプ、拡張属性／ラベル（SELinuxコンテキストやファイル機能を含む）を保持します。Linux、macOS（`hookd-macos-x64`／`hookd-macos-arm64`）、またはWindowsのアセットを選択します。サポートされていないプラットフォームでは`HOOKD-UPG001`で失敗します。オプションや引数はなく、`PATH`上で`curl`が必要で、再ダウンロードせずに「すでに最新」と報告します。Linux上では、検証済みダウンロードをステージングし、保護された実行ファイルを置き換える際に必要に応じて`sudo`、`doas`、または`pkexec`を通じて権限昇格を要求します。置き換えが成功した後、既存のホストを再起動します。 定義が更新された実行可能パスを実行するサービスは、そのサービスが元々動作していた systemd ユーザー/システム、launchd gui/システム、または Windows サービスのコンテキストで動作します。ユーザースペースのサービスは昇格なしで再起動されます；システムサービスは直接 root として実行され、`sudo -n` が利用可能な場合はパスワード不要で使用し、そうでない場合は `sudo`、`doas`、`pkexec`、macOS の管理者認証、または Windows UAC を通じて昇格する前に権限が必要であることを説明します。すでに最新の場合やアップグレードに失敗した場合、サービスは再起動されません；再起動の失敗は、バイナリが更新された後に `HOOKD-UPG005` を報告します。
 - **初期化:** `hookd init` は、アクティブな `"[github]:SansarWork/hookd"` の自己更新スコープを含む注釈付きの例を書き、`release.published` 上でプレーンな `hookd upgrade` を実行します（サービスの再起動は `hookd upgrade` 内で行われます）。このルールは、PowerShell が利用可能な場合は Windows 上で `ps:` を使用し、そうでない場合は Windows 上で `cmd:`、その他の場所では `sh:` を使用します。`hookd init -s`/`--start[=METHOD]` はまた、ホストサービスとして HookD をインストールおよび開始または再起動します：Linux 上では `systemd-user`/`systemd-system`、macOS 上では `launchd-user`/`launchd-system`、既存の Windows サービスに対しては `windows-service` です。方法がない場合は、利用可能な唯一のメカニズムを使用し、利用可能なものがない場合は `HOOKD-SVC001` を報告し、複数ある場合は方法（`HOOKD-CLI001`）を要求します。`--start` の場合、自己アップグレードルールは絶対実行可能パスを使用し、`secret_env` はホストのためコメントアウトされます。 サービスは呼び出し元のシェルの環境を継承しません。システムレベルのサービスインストールでは、必要な特権ファイル/コマンドについて説明し、エスカレーションする前に `[y/N]` の同意を求めます。同意を拒否するか、エスカレーションヘルパーがない場合は `HOOKD-SVC003` で終了し、マネージャーの失敗は `HOOKD-SVC002` を報告します。
 - **トップレベルの構造:** config には `server:` と完全修飾されたリポジトリスコープ（`acme/storefront`, `group/sub/repo`, `"[gitlab]:group/project"`）が含まれます。古いトップレベル `commands:` は拒否されます（`HOOKD-CFG007`）。
@@ -3059,7 +3059,7 @@ before suggesting `hookd serve`. Cite the canonical docs URL for each non-obviou
 
 不明な場合は、設定、プロバイダーの最近の配信ペイロード、`hookd check`の出力、および関連するログ行を確認してください。これら四つのアーティファクトは、ほとんどすべてのHookDの問題を解決します。
 "###,
-        ),
+        },
     ]
 }
 

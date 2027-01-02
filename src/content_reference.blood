@@ -3,12 +3,12 @@ namespace hookd.docs
 
 pub fn reference_config_pages() -> Vec<PageSpec> {
     [
-        page(
-            "configuration-reference",
-            "Configuration reference",
-            "Field-by-field lookup for hookd.yaml, command and Quadlet fields, environment variables, HTTP responses, and OpenTelemetry settings.",
-            "Reference",
-            r###"This is the exact lookup for `hookd.yaml`, the file that holds your bare-metal GitOps policy: listener settings, repository scopes, event filters, and the shell or Quadlet actions to run. For narrative guidance, see [Configure HookD](/docs/configuration/).
+        PageSpec {
+            slug: "configuration-reference",
+            title: "Configuration reference",
+            description: "Field-by-field lookup for hookd.yaml, command and Quadlet fields, environment variables, HTTP responses, and OpenTelemetry settings.",
+            kicker: "Reference",
+            body: r###"This is the exact lookup for `hookd.yaml`, the file that holds your bare-metal GitOps policy: listener settings, repository scopes, event filters, and the shell or Quadlet actions to run. For narrative guidance, see [Configure HookD](/docs/configuration/).
 
 ## Config file resolution
 
@@ -175,13 +175,13 @@ Setting any exporter, sampler, or resource variable enables OTLP telemetry. Defa
 | `POST <server.path>` | Server | Continues incoming W3C trace context. Attributes: `http.request.method`, `http.route`, `url.path`, `http.response.status_code`, `hookd.event`, `hookd.event.name`, `hookd.action`, `hookd.delivery`, `hookd.repository`, `hookd.sender`, `hookd.ref`. Ends at acceptance (`202`/`200`) or with error on rejection. |
 | `hookd.command <name>` | Internal | Attributes: `hookd.command.name`, `.ok`, `.status`, `.timed_out`, `.elapsed_ms`. Failed commands set error status and add a `CommandFailed` exception event. Spans are exported after the delivery's commands finish or when a `test` run ends. |
 "###,
-        ),
-        page(
-            "providers",
-            "Providers and security",
-            "See how HookD detects, authenticates, and normalizes GitHub, Gitea, GitLab, Bitbucket, and generic HMAC webhook deliveries for secure GitOps.",
-            "Reference",
-            r###"## The trust boundary for GitOps events
+        },
+        PageSpec {
+            slug: "providers",
+            title: "Providers and security",
+            description: "See how HookD detects, authenticates, and normalizes GitHub, Gitea, GitLab, Bitbucket, and generic HMAC webhook deliveries for secure GitOps.",
+            kicker: "Reference",
+            body: r###"## The trust boundary for GitOps events
 
 Every Git change that reaches a bare-metal host crosses a public HTTP boundary. HookD makes that boundary small and explicit: detect the provider, verify the secret over the raw bytes, deduplicate the delivery, and only then match and run commands. This page lists the exact headers, signatures, and payload projections per provider.
 
@@ -266,6 +266,6 @@ Supported prefixes are `github`, `gitea`, `gitlab`, `bitbucket`, and `generic`. 
 
 HookD is HTTP-only by design. Run it on loopback (`127.0.0.1`), terminate TLS at a reverse proxy, and do not publish port `8787` directly unless an isolated network requires it. The [deployment guide](/docs/deployment/) includes Caddy and nginx configurations, a systemd user unit, proxy path notes, and a security checklist.
 "###,
-        ),
+        },
     ]
 }

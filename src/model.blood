@@ -7,7 +7,7 @@ pub const SITE_NAME: str = "HookD"
 pub const SITE_TAGLINE: str = "Webhooks in. Commands out."
 /// Placeholder filled with the latest hookd release version at response time.
 pub const HOOKD_VERSION_TOKEN: str = "__HOOKD_VERSION__"
-pub const DOCS_DATE: str = "2027-01-01"
+pub const DOCS_DATE: str = "2027-01-02"
 
 pub struct PageSpec {
     pub slug: str
@@ -23,6 +23,16 @@ pub struct NavGroup {
     pub slugs: Vec<str>
 }
 
+pub struct PageLink {
+    pub slug: str
+    pub title: str
+}
+
+pub struct Pager {
+    pub prev: Option<PageLink>
+    pub next: Option<PageLink>
+}
+
 pub struct BuiltPage {
     pub slug: str
     pub title: str
@@ -34,10 +44,6 @@ pub struct BuiltPage {
     pub anchor_ids: Vec<str>
     pub read_minutes: u64
     pub words: u64
-    pub prev_slug: str
-    pub prev_title: str
-    pub next_slug: str
-    pub next_title: str
     /// Full HTML page with ORIGIN_TOKEN placeholders, resolved per request origin.
     pub html_template: str
     /// JSON-LD block with ORIGIN_TOKEN placeholders, hashed into the per-origin CSP.
@@ -148,8 +154,4 @@ pub struct AssetUrls {
     pub icon_180: str
     pub icon_512: str
     pub favicon: str
-}
-
-pub fn page(slug: str, title: str, description: str, kicker: str, body: str) -> PageSpec {
-    PageSpec { slug: slug.clone(), title: title.clone(), description: description.clone(), kicker: kicker.clone(), body: body.clone() }
 }

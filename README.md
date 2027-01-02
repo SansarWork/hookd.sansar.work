@@ -84,21 +84,22 @@ This is the source for HookD's server-rendered reference documentation at `https
 
 ## Run the site
 
-Requirements: Blood 0.0.29 and Clang 16+ for the server and tests. Rebuilding CSS from source needs Bun (or Node with the same Tailwind CLI package), and rebuilding the Mermaid flow diagrams needs the `pele` dev dependency. The committed `src/assets.blood` and `src/diagrams.blood` already contain the built output, and the compiled binary has no Node/Bun dependency at runtime.
+Requirements: Blood 0.0.30 and Clang 16+ (Clang 18+ on Linux arm64, or Apple Clang 17+ on macOS arm64) for the server and tests. Rebuilding CSS from source needs Bun (or Node with the same Tailwind CLI package), and rebuilding the Mermaid flow diagrams needs the `pele` dev dependency. The committed `src/assets.blood` and `src/diagrams.blood` already contain the built output, and the compiled binary has no Node/Bun dependency at runtime.
 
-`src/site_version.blood` is generated from the `version` field in `package.blood` by `scripts/sync_version.py`. `make version` regenerates it, and `make check`, `make test`, and `make build` do so automatically. The documented HookD version is not compiled in: at runtime the server reads the latest release tag from the public GitHub `SansarWork/hookd` API and caches the lookup — including failures — for 60 seconds.
+`src/site_version.blood` is generated from the `version` field in `package.blood` by `scripts/sync_version.py`. `make version` regenerates it, and `make check`, `make lint`, `make test`, and `make build` do so automatically. The documented HookD version is not compiled in: at runtime the server reads the latest release tag from the public GitHub `SansarWork/hookd` API and caches the lookup — including failures — for 60 seconds.
 
 ```sh
 # Only when changing Tailwind classes or assets:
 bun install
 
 blood check --all-errors
+blood lint
 blood test
 blood build hookd.docs.main -o target/hookd-docs --release --opt z --strip-blame
 ./target/hookd-docs --port 8080
 ```
 
-Or use `make check`, `make test`, `make build`, and `./target/hookd-docs`.
+Or use `make check`, `make lint`, `make test`, `make build`, and `./target/hookd-docs`.
 
 ```text
 hookd docs 0.0.2 - reference documentation site
@@ -146,7 +147,7 @@ The binary sends gzip itself when the client accepts it, so proxy compression is
 
 ## Releases
 
-Pushes to `main` run `make check`, `make test`, and release builds for Linux, macOS, and Windows, then publish a GitHub release tagged `v<version>` from `package.blood` unless that release already exists. Release assets use fixed `<prefix>-<platform>-<cpu>[-<libc>][.exe]` names:
+Pushes to `main` run `make check`, `make lint`, `make test`, and release builds for Linux, macOS, and Windows, then publish a GitHub release tagged `v<version>` from `package.blood` unless that release already exists. Release assets use fixed `<prefix>-<platform>-<cpu>[-<libc>][.exe]` names:
 
 | Asset | Platform | CPU |
 |---|---|---|
@@ -161,7 +162,7 @@ Pushes to `main` run `make check`, `make test`, and release builds for Linux, ma
 
 Download an asset from `https://github.com/<owner>/<repo>/releases/latest/download/<asset>`. Every asset has a matching `<asset>.sha256` file, and `SHA256SUMS.txt` lists all asset hashes.
 
-CI builds both macOS targets in one macOS arm64 job: `macos-arm64` natively and `macos-x64` as a cross-compile target. To build locally on an Apple Silicon Mac with macOS 15+, Xcode Command Line Tools, and Blood 0.0.29 installed, clone the repository and run:
+CI builds both macOS targets in one macOS arm64 job: `macos-arm64` natively and `macos-x64` as a cross-compile target. To build locally on an Apple Silicon Mac with macOS 15+, Xcode Command Line Tools, and Blood 0.0.30 installed (Apple Clang 17+), clone the repository and run:
 
 ```sh
 blood build hookd.docs.main --target macos-arm64 --release --opt z --strip-blame -o hookdw-macos-arm64
@@ -193,7 +194,7 @@ Everything below follows the resolved origin automatically:
 - the `canonical:` comment in `/docs/<slug>.md`;
 - absolute URLs inside documentation text, written as `__SITE_ORIGIN__` in page sources and resolved at render time.
 
-The resolved origin is part of the rendered representation: ETags and CSP headers differ per origin, and cached responses are keyed by origin. Up to 8 origins are cached; further valid origins are rendered transiently without growing memory. Unknown paths return a static 404 and never build a cache. Relative search API URLs, hashed assets, CSS/JS integrity hashes, and fonts do not depend on the origin.
+The resolved origin is part of the rendered representation: ETags and CSP headers differ per origin, and cached responses are keyed by origin and locale. Up to 72 origin-locale bundles (eight origins across all nine languages) are cached; further bundles are rendered transiently without growing memory. Unknown paths return a static 404 and never build a cache. Relative search API URLs, hashed assets, CSS/JS integrity hashes, and fonts do not depend on the origin.
 
 ```sh
 # Resolve from Host / X-Forwarded-* on every request (default)
@@ -347,7 +348,7 @@ If you change the mark geometry in `favicon.svg`, mirror the same geometry in `a
 
 ## Caching, compression, and security headers
 
-- **HTML, Markdown, and LLM exports:** rendered templates carry an origin placeholder. The first request for a given origin builds its gzipped, strongly ETagged bundle (about 45 ms in release builds) and caches it (up to 8 origins); later responses take about a millisecond. `If-None-Match` returns `304`. `Cache-Control: public, max-age=0, must-revalidate`, or `no-store` for search and 404.
+- **HTML, Markdown, and LLM exports:** rendered templates carry an origin placeholder. The first request for a given origin and locale builds its gzipped, strongly ETagged bundle (about 45 ms in release builds) and caches it (up to 72 bundles); later responses take about a millisecond. `If-None-Match` returns `304`. `Cache-Control: public, max-age=0, must-revalidate`, or `no-store` for search and 404.
 - **Search pages:** rendered per request, substitute the request origin, and compress/gzip on the fly.
 - **Static assets:** production CSS is content-scanned and minified by Tailwind, gzip-compressed once by the server, and embedded in the binary. The animated flow diagram is inline SVG in the home page (no extra request). Hashed CSS/JS/font/PNG URLs use `Cache-Control: public, max-age=31536000, immutable`; fonts and PNGs also carry ETags.
 - **Vary:** `Vary: Accept-Encoding` on static resources. Origin-dependent responses also send `Vary: Accept-Encoding, Host, X-Forwarded-Host, X-Forwarded-Proto` alongside origin-keyed ETags and CSP headers, so shared caches never mix per-host variants.

@@ -72,7 +72,7 @@ pub fn html_to_text(html: str) -> str {
     html_unescape(out).trim()
 }
 
-fn tone_class(tone: syntax.Tone) -> str {
+priv fn tone_class(tone: syntax.Tone) -> str {
     match tone {
         .Keyword => "tok-kw",
         .StringLit => "tok-str",
@@ -93,7 +93,7 @@ fn tone_class(tone: syntax.Tone) -> str {
     }
 }
 
-fn push_highlighted(mut out: str, lang: str, code: str) {
+priv fn push_highlighted(mut out: str, lang: str, code: str) {
     let lexer = syntax.start(lang)
     let spans: Vec<syntax.Span> = []
     let lines: Vec<str> = std.text.split(code, "\n")
@@ -125,7 +125,7 @@ fn push_highlighted(mut out: str, lang: str, code: str) {
     }
 }
 
-fn extract_code_lang(open_tag: str) -> str {
+priv fn extract_code_lang(open_tag: str) -> str {
     let marker: str = "class=\"language-"
     match find_opt(open_tag, marker, 0) {
         .Some(at) => {
@@ -154,7 +154,7 @@ fn extract_code_lang(open_tag: str) -> str {
     }
 }
 
-fn highlight_code_blocks(html: str) -> str {
+priv fn highlight_code_blocks(html: str) -> str {
     let out: str = std.text.with_capacity(html.len() + html.len() / 3u64)
     let at: u64 = 0
     let pre: str = "<pre><code"
@@ -200,7 +200,7 @@ fn highlight_code_blocks(html: str) -> str {
     out
 }
 
-fn wrap_tables(html: str, aria_label: str) -> str {
+priv fn wrap_tables(html: str, aria_label: str) -> str {
     let a = html.replace(
         "<table>",
         "<div class=\"table-wrap\" role=\"region\" aria-label=\"${escape_html(aria_label)}\" tabindex=\"0\"><table>",
@@ -213,7 +213,7 @@ pub fn preserve_brand_case(html: str) -> str {
     html.replace("HookD", "<span class=\"normal-case\">HookD</span>")
 }
 
-fn add_heading_anchors(html: str, id_overrides: Vec<str>, anchor_prefix: str) -> Rendered {
+priv fn add_heading_anchors(html: str, id_overrides: Vec<str>, anchor_prefix: str) -> Rendered {
     let out: str = std.text.with_capacity(html.len() + 256u64)
     let headings: Vec<Heading> = []
     let heading_ids: Vec<str> = []
@@ -307,11 +307,11 @@ pub fn render_markdown_localized(
     add_heading_anchors(tables, id_overrides, anchor_prefix)
 }
 
-fn is_space_byte(b: u8) -> bool {
+priv fn is_space_byte(b: u8) -> bool {
     b == ' ' || b == '\t' || b == '\n' || b == '\r'
 }
 
-fn strip_line_prefix(line: str) -> str {
+priv fn strip_line_prefix(line: str) -> str {
     let bytes: [u8] = line
     let n: u64 = bytes.len
     let i: u64 = 0
@@ -330,7 +330,7 @@ fn strip_line_prefix(line: str) -> str {
     line[i..n].clone()
 }
 
-fn is_table_separator(t: str) -> bool {
+priv fn is_table_separator(t: str) -> bool {
     if t.is_empty() {
         return false
     }
@@ -346,7 +346,7 @@ fn is_table_separator(t: str) -> bool {
     has_dash
 }
 
-fn strip_link_targets(s: str) -> str {
+priv fn strip_link_targets(s: str) -> str {
     let out: str = std.text.with_capacity(s.len())
     let at: u64 = 0
     loop {
@@ -371,7 +371,7 @@ fn strip_link_targets(s: str) -> str {
     out
 }
 
-fn strip_inline(s: str) -> str {
+priv fn strip_inline(s: str) -> str {
     let no_targets: str = strip_link_targets(s)
     let a = no_targets.replace("`", "")
     let b = a.replace("**", "")
@@ -383,7 +383,7 @@ fn strip_inline(s: str) -> str {
     g.replace("\\", "")
 }
 
-fn collapse_spaces(s: str) -> str {
+priv fn collapse_spaces(s: str) -> str {
     std.text.join(std.text.split_whitespace(s), " ")
 }
 
@@ -497,8 +497,4 @@ pub fn word_count(plain: str) -> u64 {
 pub fn read_minutes(words: u64) -> u64 {
     let minutes: u64 = (words + 189u64) / 190u64
     if minutes < 1u64 { 1u64 } else { minutes }
-}
-
-pub fn plain_from_markdown(src: str) -> str {
-    markdown_to_plain(src)
 }

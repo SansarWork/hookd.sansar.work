@@ -3,12 +3,12 @@ namespace hookd.docs
 
 pub fn start_pages() -> Vec<PageSpec> {
     [
-        page(
-            "quickstart",
-            "Quick start",
-            "Go from an empty directory to a bare-metal GitOps deploy with hookd: install, configure acme/storefront, simulate events, and receive a real webhook.",
-            "Start here",
-            r###"## What you will build
+        PageSpec {
+            slug: "quickstart",
+            title: "Quick start",
+            description: "Go from an empty directory to a bare-metal GitOps deploy with hookd: install, configure acme/storefront, simulate events, and receive a real webhook.",
+            kicker: "Start here",
+            body: r###"## What you will build
 
 In about ten minutes you will have a working GitOps webhook runner for **`acme/storefront`**, the storefront repository used in every example in these docs. You will install `hookd` — a single self-contained executable under 5 MB — write a short `hookd.yaml`, simulate two events locally, start the listener, and point a real provider webhook at it.
 
@@ -209,17 +209,17 @@ The rest of the documentation grows this exact setup:
 
 If you would rather read before building, start with [How HookD works](/docs/concepts/).
 "###,
-        ),
-        page(
-            "installation",
-            "Install and run",
-            "Install HookD on Linux, macOS, or Windows with one command, start it as a host service, upgrade in place with hookd upgrade, or build from source.",
-            "Start here",
-            r###"## Requirements
+        },
+        PageSpec {
+            slug: "installation",
+            title: "Install and run",
+            description: "Install HookD on Linux, macOS, or Windows with one command, start it as a host service, upgrade in place with hookd upgrade, or build from source.",
+            kicker: "Start here",
+            body: r###"## Requirements
 
 `hookd` ships as a single self-contained executable under 5 MB. Prebuilt release assets cover Linux (x64 and arm64, glibc or static musl), macOS (x64 and arm64), and Windows (x64 and arm64). It runs on bare metal, VMs, edge devices, and laptops with no runtime, Node/Bun, or Kubernetes; macOS is supported with prebuilt assets and source builds, and Quadlets remain Linux-only.
 
-Installing a release needs a shell (`sh` or PowerShell) and `curl`/`wget`, or [mise](https://mise.jdx.dev/) on Linux, macOS, or Windows. Building from source needs Blood 0.0.29, Clang 16+, and `make`. `hookd upgrade` and OpenTelemetry export use the system `curl` program.
+Installing a release needs a shell (`sh` or PowerShell) and `curl`/`wget`, or [mise](https://mise.jdx.dev/) on Linux, macOS, or Windows. Building from source needs Blood 0.0.30, Clang 16+ (Clang 18+ on Linux arm64, or Apple Clang 17+ on macOS arm64), and `make`. `hookd upgrade` and OpenTelemetry export use the system `curl` program.
 
 | Component | Needed for |
 | --- | --- |
@@ -228,7 +228,7 @@ Installing a release needs a shell (`sh` or PowerShell) and `curl`/`wget`, or [m
 | `sh` and `curl` or `wget` | The Linux and macOS installer. |
 | PowerShell 5.1+ | The Windows installer. |
 | [mise](https://mise.jdx.dev/) | Optional tool manager for Linux, macOS, and Windows release assets. |
-| Blood 0.0.29, Clang 16+, `make` | Building `hookd` from source. |
+| Blood 0.0.30, Clang 16+ (Clang 18+ on Linux arm64, or Apple Clang 17+ on macOS arm64), `make` | Building `hookd` from source. |
 | Linux with healthy systemd + Podman | Quadlet commands only. |
 | `curl` | `hookd upgrade` and OpenTelemetry OTLP/HTTP export. |
 | `cp` (Linux) | Preserving executable metadata and labels during `hookd upgrade`. |
@@ -341,7 +341,7 @@ If `mise` is new to you, run `mise activate` for your shell or use `mise x -- ho
 | Windows | x86_64 | `hookd-windows-x64.exe` | `install.ps1`, mise, or `hookd upgrade` |
 | Windows | arm64 | `hookd-windows-arm64.exe` | `install.ps1`, mise, or `hookd upgrade` |
 
-Prebuilt release assets cover Linux, macOS, and Windows. macOS supports the listener and shell commands but not Quadlets; it can also be built locally on Apple silicon or Intel after installing Xcode Command Line Tools, Blood 0.0.29, and Clang 16+. `hookd upgrade` selects `hookd-macos-x64` or `hookd-macos-arm64` on macOS; only unsupported platforms report `HOOKD-UPG001`.
+Prebuilt release assets cover Linux, macOS, and Windows. macOS supports the listener and shell commands but not Quadlets; it can also be built locally on Apple silicon or Intel after installing Xcode Command Line Tools, Blood 0.0.30, and Clang 16+ (Clang 18+ on Linux arm64, or Apple Clang 17+ on macOS arm64). `hookd upgrade` selects `hookd-macos-x64` or `hookd-macos-arm64` on macOS; only unsupported platforms report `HOOKD-UPG001`.
 
 ## Manual download and checksum verification
 
@@ -395,7 +395,7 @@ install -m 0755 hookd ~/.local/bin/hookd
 hookd --version
 ```
 
-On macOS (Apple silicon or Intel), install Xcode Command Line Tools, Blood 0.0.29, and Clang 16+, then run the same build commands. To cross-compile an Intel binary from Apple silicon, run `sh scripts/sync-version.sh` first and then `blood build hookd.main --target macos-x64 --release --opt z --strip-blame -o hookd-macos-x64`.
+On macOS (Apple silicon or Intel), install Xcode Command Line Tools, Blood 0.0.30, and Clang 16+ (Clang 18+ on Linux arm64, or Apple Clang 17+ on macOS arm64), then run the same build commands. To cross-compile an Intel binary from Apple silicon, run `sh scripts/sync-version.sh` first and then `blood build hookd.main --target macos-x64 --release --opt z --strip-blame -o hookd-macos-x64`.
 
 Dependencies come from Blood's first-party packages: `http`, `yaml`, `otel`, `otel.http`, and `bsqlite`.
 
@@ -485,13 +485,13 @@ An unsupported or missing shell argument prints a `HOOKD-CLI*` diagnostic and ex
 
 For a laptop demo, `hookd serve` in a terminal is enough. For a real deployment behind a reverse proxy, run HookD as a host service, keep it on loopback, store the webhook secret in an environment file, and follow [Deploy behind a reverse proxy](/docs/deployment/). For a new host, `hookd init --start[=METHOD]` can generate the config and install/start a systemd user or system unit on Linux, launchd service on macOS, or restart an existing Windows service; the manual systemd unit and service-hardening notes are in the deployment guide. Podman Quadlet commands need particular attention: HookD chooses `systemctl --user` for non-root users and the system manager for root, so the service account and Quadlet settings must agree.
 "###,
-        ),
-        page(
-            "concepts",
-            "How HookD works",
-            "Understand HookD as bare-metal GitOps: the delivery lifecycle, 202-then-run model, matching layers, and the boundaries HookD deliberately keeps.",
-            "Start here",
-            r###"## GitOps without the cluster
+        },
+        PageSpec {
+            slug: "concepts",
+            title: "How HookD works",
+            description: "Understand HookD as bare-metal GitOps: the delivery lifecycle, 202-then-run model, matching layers, and the boundaries HookD deliberately keeps.",
+            kicker: "Start here",
+            body: r###"## GitOps without the cluster
 
 HookD is the event-driven runner that makes GitOps work on a plain machine. Git is the source of truth; a deploy script checks out the desired commit or a Quadlet declares the container, and HookD makes sure the work is triggered safely. There is no Kubernetes control plane to install and no polling reconciler:
 
@@ -593,6 +593,6 @@ For GitOps that means HookD is not a Kubernetes controller and does not poll for
 - Read [Configure HookD](/docs/configuration/) to learn the config file in depth.
 - Keep [Operations](/docs/operations/) nearby when you move past local testing.
 "###,
-        ),
+        },
     ]
 }

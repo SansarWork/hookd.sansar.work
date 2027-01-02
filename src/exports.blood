@@ -1,15 +1,6 @@
 /// Machine-readable outputs: per-page Markdown, llms.txt, llms-full.txt, sitemap, robots, webmanifest.
 namespace hookd.docs
 
-pub fn page_markdown(p: BuiltPage) -> str {
-    let out: str = std.text.with_capacity(p.markdown.len() + 256u64)
-    out.push("# ${p.title}\n\n")
-    out.push("> ${p.description}\n\n")
-    out.push("<!-- canonical: ${ORIGIN_TOKEN}/docs/${p.slug}/ · HookD ${HOOKD_VERSION_TOKEN} -->\n\n")
-    out.push(p.markdown)
-    out
-}
-
 pub fn page_markdown_localized(p: BuiltPage, locale: LocaleDef) -> str {
     let out: str = std.text.with_capacity(p.markdown.len() + 256u64)
     out.push("# ${p.title}\n\n")
@@ -81,7 +72,7 @@ pub fn build_llms_full(pages: Vec<BuiltPage>) -> str {
     out
 }
 
-fn sitemap_alternates(mut out: str, locales: Vec<LocaleDef>, kind: str, canonical: str) {
+priv fn sitemap_alternates(mut out: str, locales: Vec<LocaleDef>, kind: str, canonical: str) {
     for i in 0..locales.len() {
         let loc = locales[i]
         let path: str = if kind == "home" {
@@ -103,7 +94,7 @@ fn sitemap_alternates(mut out: str, locales: Vec<LocaleDef>, kind: str, canonica
     out.push("<xhtml:link rel=\"alternate\" hreflang=\"x-default\" href=\"${escape_html("${ORIGIN_TOKEN}${def_path}")}\"/>")
 }
 
-fn sitemap_entry(mut out: str, locales: Vec<LocaleDef>, loc_index: u64, kind: str, canonical: str) {
+priv fn sitemap_entry(mut out: str, locales: Vec<LocaleDef>, loc_index: u64, kind: str, canonical: str) {
     let loc = locales[loc_index]
     let path: str = if kind == "home" {
         locale_home_path(loc)

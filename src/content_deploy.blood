@@ -3,12 +3,12 @@ namespace hookd.docs
 
 pub fn guide_pages_b() -> Vec<PageSpec> {
     [
-        page(
-            "quadlets",
-            "Deploy with Podman Quadlets",
-            "Use HookD Quadlet commands to write Podman units, reload systemd, and start or restart services from Git events on bare-metal Linux.",
-            "Guides",
-            r###"## Declarative containers on bare metal
+        PageSpec {
+            slug: "quadlets",
+            title: "Deploy with Podman Quadlets",
+            description: "Use HookD Quadlet commands to write Podman units, reload systemd, and start or restart services from Git events on bare-metal Linux.",
+            kicker: "Guides",
+            body: r###"## Declarative containers on bare metal
 
 Podman Quadlets let you describe a container as a plain unit file such as `storefront.container`. systemd's Quadlet generator turns it into a service. Keep the unit file in Git with the rest of your desired state, and HookD can own the rollout: write the unit, run `daemon-reload`, then `start` or `restart` the generated service.
 
@@ -170,13 +170,13 @@ acme/storefront:
 
 The service user is `deploy`, HookD runs as a systemd user service, and both commands use `systemctl --user` against `deploy`'s user manager. The [complete example](/docs/recipes/) bundles this with scripts, environment, and test fixtures.
 "###,
-        ),
-        page(
-            "deployment",
-            "Deploy behind a reverse proxy",
-            "Run HookD as an unprivileged systemd user service for bare-metal GitOps: terminate TLS with Caddy or nginx, point GitHub at it, and verify the path.",
-            "Guides",
-            r###"## A production GitOps host on bare metal
+        },
+        PageSpec {
+            slug: "deployment",
+            title: "Deploy behind a reverse proxy",
+            description: "Run HookD as an unprivileged systemd user service for bare-metal GitOps: terminate TLS with Caddy or nginx, point GitHub at it, and verify the path.",
+            kicker: "Guides",
+            body: r###"## A production GitOps host on bare metal
 
 HookD intentionally listens on plain HTTP. A reverse proxy owns the public TLS endpoint and forwards to HookD on loopback, while HookD runs as an unprivileged systemd user service with a durable SQLite log beside its config:
 
@@ -471,13 +471,13 @@ Restoring an old database while HookD is stopped is supported; remember that del
 - Capture and logs have a retention plan; captures contain full payloads.
 - You know which commands are safe to repeat under `pending_strategy: run`.
 "###,
-        ),
-        page(
-            "operations",
-            "Operate and recover HookD",
-            "Run HookD like a GitOps appliance: read logs, probe health, reload and drain safely, dedupe, capture and replay, and export Prometheus or OpenTelemetry.",
-            "Guides",
-            r###"## Accepted, pending, and done
+        },
+        PageSpec {
+            slug: "operations",
+            title: "Operate and recover HookD",
+            description: "Run HookD like a GitOps appliance: read logs, probe health, reload and drain safely, dedupe, capture and replay, and export Prometheus or OpenTelemetry.",
+            kicker: "Guides",
+            body: r###"## Accepted, pending, and done
 
 Operational debugging gets easier when you separate three states:
 
@@ -690,13 +690,13 @@ Upgrade the binary with `hookd upgrade` (see [Upgrade in place](/docs/installati
 
 Back up `~/.config/hookd.yaml`, keep `~/.config/hookd.env` in your secret manager, and back up `~/.config/hookd.deliveries.sqlite3` when dedupe IDs or captures matter. Use SQLite's online backup while HookD runs, or copy the file while HookD is stopped. To restore, stop HookD, put the database and config in place, validate with `hookd check`, and start again. A restored database only deduplicates IDs it still holds (claims expire after 30 days).
 "###,
-        ),
-        page(
-            "recipes",
-            "Complete storefront example",
-            "The finished acme/storefront GitOps setup in one place: production hookd.yaml, a Quadlet unit, three scripts, JSON fixtures, and local test commands.",
-            "Guides",
-            r###"## The finished picture
+        },
+        PageSpec {
+            slug: "recipes",
+            title: "Complete storefront example",
+            description: "The finished acme/storefront GitOps setup in one place: production hookd.yaml, a Quadlet unit, three scripts, JSON fixtures, and local test commands.",
+            kicker: "Guides",
+            body: r###"## The finished picture
 
 This page collects every piece of the running example into a complete bare-metal GitOps setup. It assumes the production layout from [Deploy behind a reverse proxy](/docs/deployment/):
 
@@ -972,6 +972,6 @@ You can also send the fixtures through a local server by signing requests the wa
 8. Upgrade HookD with `hookd upgrade`; it automatically restarts an existing host service whose definition runs the updated executable, and reports `HOOKD-UPG005` if that restart fails after updating. See [Upgrade in place](/docs/installation/#upgrade-in-place).
 9. Review [Providers and security](/docs/providers/) and the security checklist in [Deploy behind a reverse proxy](/docs/deployment/#security-checklist) before exposing the listener.
 "###,
-        ),
+        },
     ]
 }

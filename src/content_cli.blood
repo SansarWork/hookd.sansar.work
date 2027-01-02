@@ -3,12 +3,12 @@ namespace hookd.docs
 
 pub fn reference_cli_pages() -> Vec<PageSpec> {
     [
-        page(
-            "cli",
-            "CLI reference",
-            "Every HookD command, option, default, exit code, and shell completion recipe, including self-upgrade, with examples using the acme/storefront setup.",
-            "Reference",
-            r###"Everything HookD needs to run a bare-metal GitOps host is in this one executable under 5 MB. Use this page to look up a subcommand, option, exit code, or completion recipe; for a guided path, start with the [Quick start](/docs/quickstart/).
+        PageSpec {
+            slug: "cli",
+            title: "CLI reference",
+            description: "Every HookD command, option, default, exit code, and shell completion recipe, including self-upgrade, with examples using the acme/storefront setup.",
+            kicker: "Reference",
+            body: r###"Everything HookD needs to run a bare-metal GitOps host is in this one executable under 5 MB. Use this page to look up a subcommand, option, exit code, or completion recipe; for a guided path, start with the [Quick start](/docs/quickstart/).
 
 ## Commands at a glance
 
@@ -244,13 +244,13 @@ hookd upgrade
 
 `hookd test` injects a local event snapshot into command environments; variables inherited from your shell are replaced for the `HOOKD_*` names listed in [Commands and payloads](/docs/commands/#environment-passed-to-commands).
 "###,
-        ),
-        page(
-            "diagnostics",
-            "Diagnostics and troubleshooting",
-            "Decode HookD diagnostic error codes, including upgrade failures, read source-located messages, and fix common webhook, filter, config, and runtime problems.",
-            "Reference",
-            r###"HookD reports configuration, runtime, CLI, and upgrade problems with stable codes, an exact location, and a fix hint. Use this page when `check`, `serve`, `test`, `replay`, `deliveries`, or `upgrade` complains on your GitOps host.
+        },
+        PageSpec {
+            slug: "diagnostics",
+            title: "Diagnostics and troubleshooting",
+            description: "Decode HookD diagnostic error codes, including upgrade failures, read source-located messages, and fix common webhook, filter, config, and runtime problems.",
+            kicker: "Reference",
+            body: r###"HookD reports configuration, runtime, CLI, and upgrade problems with stable codes, an exact location, and a fix hint. Use this page when `check`, `serve`, `test`, `replay`, `deliveries`, or `upgrade` complains on your GitOps host.
 
 ## How to read a diagnostic
 
@@ -392,6 +392,6 @@ Config diagnostics are shared by `check`, `list`, `serve`, `test`, `deliveries`,
 
 More detail on event construction lives in [Events and filters](/docs/events/#from-headers-and-payload-to-an-event), and on runtime behavior in [Operate and recover HookD](/docs/operations/).
 "###,
-        ),
+        },
     ]
 }

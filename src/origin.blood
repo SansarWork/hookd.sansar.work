@@ -6,7 +6,7 @@ pub fn fill_tokens(template: str, origin: str, hookd_version: str) -> str {
     template.replace(ORIGIN_TOKEN, origin).replace(HOOKD_VERSION_TOKEN, hookd_version)
 }
 
-fn first_csv(value: str) -> str {
+priv fn first_csv(value: str) -> str {
     let trimmed: str = std.text.trim(value)
     match find_opt(trimmed, ",", 0u64) {
         .Some(comma) => std.text.trim(trimmed[0..comma]),
@@ -14,7 +14,7 @@ fn first_csv(value: str) -> str {
     }
 }
 
-fn valid_host(host: str) -> bool {
+priv fn valid_host(host: str) -> bool {
     let raw: [u8] = host
     let n: u64 = raw.len
     if n == 0u64 || n > 255u64 {
@@ -43,7 +43,7 @@ fn valid_host(host: str) -> bool {
     true
 }
 
-fn strip_default_port(host: str, scheme: str) -> str {
+priv fn strip_default_port(host: str, scheme: str) -> str {
     if scheme == "https" && host.ends_with(":443") {
         return host[0..host.len() - 4u64].clone()
     }
@@ -117,11 +117,6 @@ pub fn resolve_request_origin(req: http.Request, origin_override: str) -> str {
         let canonical_host: str = strip_default_port(host, scheme)
         "$scheme://$canonical_host"
     }
-}
-
-/// Builds all origin-dependent rendered representations once for a resolved origin (English).
-pub fn build_origin_cache(site: Site, origin: str, hookd_version: str) -> OriginCache {
-    build_locale_origin_cache(site, 0u64, origin, hookd_version)
 }
 
 /// Builds all origin-dependent rendered representations for one locale and resolved origin.

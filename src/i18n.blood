@@ -259,6 +259,14 @@ pub struct LocaleLink {
     pub current: bool,
 }
 
+/// The page or view a language-switcher link should target.
+pub enum SwitcherTarget {
+    Home,
+    Docs,
+    Page { canonical: str },
+    Search { query: str },
+}
+
 pub fn canonical_slugs() -> Vec<str> {
     [
         "quickstart",
@@ -280,35 +288,35 @@ pub fn canonical_slugs() -> Vec<str> {
     ]
 }
 
-fn slugs_fr() -> Vec<str> {
+priv fn slugs_fr() -> Vec<str> {
     ["demarrage-rapide", "installation", "concepts", "configuration", "evenements", "commandes", "agents-ia", "quadlets", "deploiement", "operations", "recettes", "cli", "reference-configuration", "fournisseurs", "diagnostics", "pour-llm"]
 }
 
-fn slugs_de() -> Vec<str> {
+priv fn slugs_de() -> Vec<str> {
     ["schnellstart", "installation", "konzepte", "konfiguration", "ereignisse", "befehle", "ki-agenten", "quadlets", "bereitstellung", "betrieb", "rezepte", "cli", "konfigurationsreferenz", "anbieter", "diagnostik", "fuer-llms"]
 }
 
-fn slugs_es() -> Vec<str> {
+priv fn slugs_es() -> Vec<str> {
     ["inicio-rapido", "instalacion", "conceptos", "configuracion", "eventos", "comandos", "agentes-ia", "quadlets", "despliegue", "operaciones", "recetas", "cli", "referencia-configuracion", "proveedores", "diagnosticos", "para-llms"]
 }
 
-fn slugs_pt() -> Vec<str> {
+priv fn slugs_pt() -> Vec<str> {
     ["inicio-rapido", "instalacao", "conceitos", "configuracao", "eventos", "comandos", "agentes-ia", "quadlets", "implantacao", "operacoes", "receitas", "cli", "referencia-configuracao", "provedores", "diagnosticos", "para-llms"]
 }
 
-fn slugs_ar() -> Vec<str> {
+priv fn slugs_ar() -> Vec<str> {
     ["bidaya-saria", "tathbit", "mafahim", "iedadat", "ahdath", "awamir", "wukala-dhaka", "quadlets", "nashr", "amaliyat", "wasafat", "cli", "marja-iedadat", "muqaddimu", "tashkhis", "lil-llm"]
 }
 
-fn slugs_cn() -> Vec<str> {
+priv fn slugs_cn() -> Vec<str> {
     ["kuaisu-kaishi", "anzhuang", "gainian", "peizhi", "shijian", "mingling", "ai-daili", "quadlets", "bushu", "yunwei", "shili", "cli", "peizhi-cankao", "tigongshang", "zhenduan", "mianxiang-llm"]
 }
 
-fn slugs_ru() -> Vec<str> {
+priv fn slugs_ru() -> Vec<str> {
     ["bystryy-start", "ustanovka", "koncepcii", "konfiguraciya", "sobytiya", "komandy", "ai-agenty", "quadlets", "razvertyvanie", "ekspluataciya", "recepty", "cli", "spravochnik-konfiguracii", "provaydery", "diagnostika", "dlya-llm"]
 }
 
-fn slugs_jp() -> Vec<str> {
+priv fn slugs_jp() -> Vec<str> {
     ["kuikku-sutato", "insutoru", "gainen", "settei", "ibento", "komando", "ai-ejiento", "quadlets", "deipuroi", "unyo", "reshipi", "cli", "settei-sansho", "purobaida", "shindan", "llm-muke"]
 }
 
@@ -409,11 +417,12 @@ pub fn url_encode_component(raw: str) -> str {
     let out: str = std.text.with_capacity(raw.len() + 16u64)
     let bytes: [u8] = raw
     let hex: str = "0123456789ABCDEF"
-    for b in bytes {
+    for i in 0..bytes.len {
+        let b: u8 = bytes[i]
         let alnum: bool = (b >= 'A' && b <= 'Z') || (b >= 'a' && b <= 'z') || (b >= '0' && b <= '9')
         let unreserved: bool = alnum || b == '-' || b == '.' || b == '_' || b == '~'
         if unreserved {
-            out.push_byte(b)
+            out.push(raw[i..i + 1u64])
         } else {
             out.push("%")
             let hi: u64 = b.to_u64() / 16u64
@@ -452,20 +461,22 @@ pub fn localize_internal_links(md: str, loc: LocaleDef) -> str {
         .replace("/search/", "${loc.prefix}/search/")
 }
 
-pub fn switcher_links(locales: Vec<LocaleDef>, current_code: str, kind: str, canonical: str, query: str) -> Vec<LocaleLink> {
+pub fn switcher_links(locales: Vec<LocaleDef>, current_code: str, target: SwitcherTarget) -> Vec<LocaleLink> {
     let links: Vec<LocaleLink> = []
     for i in 0..locales.len() {
         let loc = locales[i]
-        let href: str = locale_home_path(loc)
-        if kind == "docs" {
-            href = locale_docs_path(loc)
-        } else if kind == "page" {
-            href = locale_doc_path(loc, canonical)
-        } else if kind == "search" {
-            href = locale_search_path(loc)
-            if !query.is_empty() {
-                href = "${href}?q=${url_encode_component(query)}"
-            }
+        let href: str = match target {
+            .Home => locale_home_path(loc),
+            .Docs => locale_docs_path(loc),
+            .Page { canonical } => locale_doc_path(loc, canonical),
+            .Search { query } => {
+                let base: str = locale_search_path(loc)
+                if query.is_empty() {
+                    base
+                } else {
+                    "${base}?q=${url_encode_component(query)}"
+                }
+            },
         }
         links.push(LocaleLink {
             code: loc.code.clone(),

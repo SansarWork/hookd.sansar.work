@@ -685,7 +685,7 @@ test "every origin cache is complete and free of template artifacts" {
 
     let origin: str = "https://docs.example.test"
     let hookd_version: str = "0.0.1"
-    let cache: OriginCache = build_origin_cache(site, origin, hookd_version)
+    let cache: OriginCache = build_locale_origin_cache(site, 0u64, origin, hookd_version)
     assert cache.pages.len() == 16u64
     assert cache.home.encoded.text.contains("<link rel=\"canonical\" href=\"https://docs.example.test/\">")
     assert !cache.home.encoded.text.contains(ORIGIN_TOKEN)
@@ -746,7 +746,7 @@ test "every origin cache is complete and free of template artifacts" {
         assert !md.contains(ORIGIN_TOKEN)
     }
 
-    let alt: OriginCache = build_origin_cache(site, "https://alt.example", hookd_version)
+    let alt: OriginCache = build_locale_origin_cache(site, 0u64, "https://alt.example", hookd_version)
     assert alt.home.encoded.text.contains("<link rel=\"canonical\" href=\"https://alt.example/\">")
     assert alt.home.encoded.etag != cache.home.encoded.etag
     assert alt.pages[0].encoded.text.contains("<link rel=\"canonical\" href=\"https://alt.example/docs/quickstart/\">")
@@ -887,5 +887,38 @@ test "localized redirects, markdown, search, 404, and sitemap use translated URL
         assert sitemap.contains("<xhtml:link rel=\"alternate\" hreflang=\"x-default\" href=\"https://docs.example.test/docs/quickstart/\"/>")
         assert count_occurrences(sitemap, "<url>") == 162u64
         assert count_occurrences(sitemap, "hreflang=\"x-default\"") == 162u64
+    }
+}
+
+test "URL component encoding handles unicode, reserved characters, and switcher queries" {
+    assert url_encode_component("quadlet deploy") == "quadlet%20deploy"
+    assert url_encode_component("café/α?x=1") == "caf%C3%A9%2F%CE%B1%3Fx%3D1"
+    assert url_encode_component("a-b_c.d~e") == "a-b_c.d~e"
+    let links: Vec<LocaleLink> = switcher_links(locale_defs(), "en", .Search { query: "café x" })
+    assert links.len() == 9u64
+    assert links[0].href == "/search/?q=caf%C3%A9%20x"
+    assert links[1].href == "/fr/search/?q=caf%C3%A9%20x"
+}
+
+test "gzip negotiation and ETag matching follow HTTP list semantics" {
+    provide { HookdVersion.Static("0.0.1"), DocsSite("") } {
+        let weighted: http.Response = http.call(.Get, "/assets/site.css", "Accept-Encoding: gzip;q=0.5")
+        assert (weighted.header("Content-Encoding") ?? "") == "gzip"
+
+        let disabled: http.Response = http.call(.Get, "/assets/site.css", "Accept-Encoding: gzip; q=0, br")
+        assert (disabled.header("Content-Encoding") ?? "") == ""
+
+        let wildcard: http.Response = http.call(.Get, "/assets/site.css", "Accept-Encoding: br, *;q=0.5")
+        assert (wildcard.header("Content-Encoding") ?? "") == "gzip"
+
+        let etag: str = (http.call(.Get, "/assets/site.css")).header("ETag") ?? ""
+        let listed: http.Response = http.call(.Get, "/assets/site.css", "If-None-Match: \"other\", W/$etag")
+        assert listed.status == 304u16
+
+        let star: http.Response = http.call(.Get, "/assets/site.css", "If-None-Match: *")
+        assert star.status == 304u16
+
+        let miss: http.Response = http.call(.Get, "/assets/site.css", "If-None-Match: \"nope\"")
+        assert miss.status == 200u16
     }
 }

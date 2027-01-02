@@ -3,12 +3,12 @@ namespace hookd.docs
 
 pub fn cn_pages() -> Vec<PageSpec> {
     [
-        page(
-            r###"quickstart"###,
-            r###"快速启动"###,
-            r###"从空目录到使用 hookd 的裸机 GitOps 部署：安装、配置 acme/storefront、模拟事件并接收真正的 Webhook。"###,
-            r###"从这里开始"###,
-            r###"## 你将构建什么
+        PageSpec {
+            slug: r###"quickstart"###,
+            title: r###"快速启动"###,
+            description: r###"从空目录到使用 hookd 的裸机 GitOps 部署：安装、配置 acme/storefront、模拟事件并接收真正的 Webhook。"###,
+            kicker: r###"从这里开始"###,
+            body: r###"## 你将构建什么
 
 大约十分钟后，您将拥有一个可运行的 **`acme/storefront`** 的 GitOps Webhook 运行程序，这是这些文档中每个示例中使用的店面存储库。您将安装 `hookd` — 一个小于 5 MB 的独立可执行文件 — 编写一个简短的 `hookd.yaml`，在本地模拟两个事件，启动侦听器，并将一个真正的提供程序 Webhook 指向它。
 
@@ -209,17 +209,17 @@ echo 命令是辅助轮。将 `deploy-main` 替换为 `./scripts/deploy.sh`，�
 
 如果您想在构建之前阅读，请从 [HookD 的工作原理](/docs/concepts/) 开始。
 "###,
-        ),
-        page(
-            r###"installation"###,
-            r###"安装并运行"###,
-            r###"使用一个命令在 Linux、macOS 或 Windows 上安装 HookD，将其作为主机服务启动，使用 hookd 升级就地升级，或从源构建。"###,
-            r###"从这里开始"###,
-            r###"## 要求
+        },
+        PageSpec {
+            slug: r###"installation"###,
+            title: r###"安装并运行"###,
+            description: r###"使用一个命令在 Linux、macOS 或 Windows 上安装 HookD，将其作为主机服务启动，使用 hookd 升级就地升级，或从源构建。"###,
+            kicker: r###"从这里开始"###,
+            body: r###"## 要求
 
 `hookd` 作为一个独立的可执行文件提供，大小小于 5 MB。预构建的发布资产涵盖 Linux（x64 和 arm64、glibc 或 static musl）、macOS（x64 和 arm64）和 Windows（x64 和 arm64）。它运行在裸机、虚拟机、边缘设备和笔记本电脑上，没有运行时、Node/Bun 或 Kubernetes； macOS 支持预构建资产和源构建，而 Quadlets 仍然仅适用于 Linux。
 
-安装版本需要 shell（`sh` 或 PowerShell）和 Linux、macOS 或 Windows 上的 `curl`/`wget` 或 [mise](https://mise.jdx.dev/)。从源代码构建需要 Blood 0.0.29、Clang 16+ 和 `make`。 `hookd upgrade`和OpenTelemetry导出使用系统`curl`程序。
+安装版本需要 shell（`sh` 或 PowerShell）和 Linux、macOS 或 Windows 上的 `curl`/`wget` 或 [mise](https://mise.jdx.dev/)。从源代码构建需要 Blood 0.0.30、Clang 16+（Linux arm64 需 Clang 18+，macOS arm64 需 Apple Clang 17+） 和 `make`。 `hookd upgrade`和OpenTelemetry导出使用系统`curl`程序。
 
 | 组件 | 需要用于 |
 | --- | --- |
@@ -228,7 +228,7 @@ echo 命令是辅助轮。将 `deploy-main` 替换为 `./scripts/deploy.sh`，�
 | `sh` 和 `curl` 或 `wget` | Linux 和 macOS 安装程序。 |
 | PowerShell 5.1+ | Windows 安装程序。 |
 | [mise](https://mise.jdx.dev/) | 用于 Linux、macOS 和 Windows 发布资产的可选工具管理器。 |
-| Blood 0.0.29、Clang 16+、`make` | 从源代码构建 `hookd`。 |
+| Blood 0.0.30、Clang 16+（Linux arm64 需 Clang 18+，macOS arm64 需 Apple Clang 17+）、`make` | 从源代码构建 `hookd`。 |
 | Linux 健康 systemd + Podman | 仅 Quadlet 命令。 |
 | `curl` | `hookd upgrade` 和 OpenTelemetry OTLP/HTTP 导出。 |
 | `cp` (Linux) | 在 `hookd upgrade` 期间保留可执行元数据和标签。 |
@@ -341,7 +341,7 @@ mise uninstall github:SansarWork/hookd
 | Windows | x86_64 | `hookd-windows-x64.exe` | `install.ps1`、mise 或 `hookd upgrade` |
 | Windows | ARM64 | `hookd-windows-arm64.exe` | `install.ps1`、mise 或 `hookd upgrade` |
 
-预构建的发布资产涵盖 Linux、macOS 和 Windows。 macOS 支持监听器和 shell 命令，但不支持 Quadlets；安装 Xcode 命令行工具、Blood 0.0.29 和 Clang 16+ 后，它也可以在 Apple 芯片或 Intel 上本地构建。 `hookd upgrade`在macOS上选择`hookd-macos-x64`或`hookd-macos-arm64`；仅不受支持的平台报告 `HOOKD-UPG001`。
+预构建的发布资产涵盖 Linux、macOS 和 Windows。 macOS 支持监听器和 shell 命令，但不支持 Quadlets；安装 Xcode 命令行工具、Blood 0.0.30 和 Clang 16+（Linux arm64 需 Clang 18+，macOS arm64 需 Apple Clang 17+） 后，它也可以在 Apple 芯片或 Intel 上本地构建。 `hookd upgrade`在macOS上选择`hookd-macos-x64`或`hookd-macos-arm64`；仅不受支持的平台报告 `HOOKD-UPG001`。
 
 ## 手动下载和校验和验证
 
@@ -395,7 +395,7 @@ install -m 0755 hookd ~/.local/bin/hookd
 hookd --version
 ```
 
-在 macOS（Apple 芯片或 Intel）上，安装 Xcode 命令行工具、Blood 0.0.29 和 Clang 16+，然后运行相同的构建命令。要从 Apple 芯片交叉编译 Intel 二进制文件，请先运行 `sh scripts/sync-version.sh`，然后运行 `blood build hookd.main --target macos-x64 --release --opt z --strip-blame -o hookd-macos-x64`。
+在 macOS（Apple 芯片或 Intel）上，安装 Xcode 命令行工具、Blood 0.0.30 和 Clang 16+（Linux arm64 需 Clang 18+，macOS arm64 需 Apple Clang 17+），然后运行相同的构建命令。要从 Apple 芯片交叉编译 Intel 二进制文件，请先运行 `sh scripts/sync-version.sh`，然后运行 `blood build hookd.main --target macos-x64 --release --opt z --strip-blame -o hookd-macos-x64`。
 
 依赖项来自 Blood 的第一方包：`http`、`yaml`、`otel`、`otel.http` 和 `bsqlite`。
 
@@ -485,13 +485,13 @@ hookd completions fish > ~/.config/fish/completions/hookd.fish
 
 对于笔记本电脑演示，终端中的 `hookd serve` 就足够了。对于反向代理后面的实际部署，请将 HookD 作为主机服务运行，使其保持环回，将 Webhook 密钥存储在环境文件中，然后按照 [在反向代理后面部署](/docs/deployment/) 进行操作。对于新主机，`hookd init --start[=METHOD]`可以生成配置并在Linux上安装/启动systemd用户或系统单元，在macOS上启动服务，或重新启动现有的Windows服务；手动 systemd 单元和服务强化说明位于部署指南中。 Podman Quadlet 命令需要特别注意：HookD 对于非 root 用户选择 `systemctl --user`，对于 root 用户选择系统管理员，因此服务帐户和 Quadlet 设置必须一致。
 "###,
-        ),
-        page(
-            r###"concepts"###,
-            r###"HookD 的工作原理"###,
-            r###"将 HookD 理解为裸机 GitOps：交付生命周期、202-then-run 模型、匹配层以及 HookD 刻意保留的边界。"###,
-            r###"从这里开始"###,
-            r###"## GitOps 无集群
+        },
+        PageSpec {
+            slug: r###"concepts"###,
+            title: r###"HookD 的工作原理"###,
+            description: r###"将 HookD 理解为裸机 GitOps：交付生命周期、202-then-run 模型、匹配层以及 HookD 刻意保留的边界。"###,
+            kicker: r###"从这里开始"###,
+            body: r###"## GitOps 无集群
 
 HookD 是事件驱动的运行器，使 GitOps 在普通机器上运行。 Git是真理之源；部署脚本检查所需的提交或 Quadlet 声明容器，而 HookD 确保安全触发工作。无需安装 Kubernetes 控制平面，也无需轮询协调器：
 
@@ -593,13 +593,13 @@ HookD 是一个小型、本地、可靠的 webhook 运行程序。它**不是**�
 - 阅读[配置HookD](/docs/configuration/)来深入了解配置文件。
 - 当您通过本地测试时，请将 [Operations](/docs/operations/) 放在附近。
 "###,
-        ),
-        page(
-            r###"configuration"###,
-            r###"配置HookD"###,
-            r###"了解裸机 GitOps 的 hookd.yaml 的形状、存储库范围和命令如何组合在一起，以及验证如何及早发现错误。"###,
-            r###"指南"###,
-            r###"## 一个 YAML 文件中的 GitOps 策略
+        },
+        PageSpec {
+            slug: r###"configuration"###,
+            title: r###"配置HookD"###,
+            description: r###"了解裸机 GitOps 的 hookd.yaml 的形状、存储库范围和命令如何组合在一起，以及验证如何及早发现错误。"###,
+            kicker: r###"指南"###,
+            body: r###"## 一个 YAML 文件中的 GitOps 策略
 
 `hookd.yaml` 是裸机 GitOps 设置的声明性一半。将其提交到您的脚本和 Quadlet 单元旁边：它表示 **HookD 在哪里监听**、**哪些存储库事件重要**以及**当它们到达时要运行什么**。然后，典型的部署命令通过一个小的幂等脚本应用 Git 中所需状态的其余部分。
 
@@ -760,13 +760,13 @@ hookd: error [HOOKD-CFG002] hookd.yaml:2:3 (server.prot)
 
 `SIGHUP` 使用相同的 CLI 覆盖重新读取配置路径，验证它，并自动交换它而不关闭侦听器。大多数设置（包括命令、机密、超时、捕获设置、日志格式和路由）适用于新请求和排队作业。侦听器和进程限制设置（`host`、`port`、`workers`、`queue_depth`、`retry_after_secs`、`drain_secs`、`max_body_bytes`）保留其启动值，并在更改时记录警告。重新加载失败会保留之前的配置。请参阅[使用 SIGHUP 重新加载配置](/docs/operations/#reload-configuration-with-sighup)。
 "###,
-        ),
-        page(
-            r###"events"###,
-            r###"事件和过滤器"###,
-            r###"按名称、操作、通配符和负载条件匹配 Git 提供程序事件，以及推送、标签、发布和包的实用方法。"###,
-            r###"指南"###,
-            r###"## Git 更改成为 HookD 事件
+        },
+        PageSpec {
+            slug: r###"events"###,
+            title: r###"事件和过滤器"###,
+            description: r###"按名称、操作、通配符和负载条件匹配 Git 提供程序事件，以及推送、标签、发布和包的实用方法。"###,
+            kicker: r###"指南"###,
+            body: r###"## Git 更改成为 HookD 事件
 
 Git 主机宣布对 GitOps 重要的所有事情：移动分支、推送标签、发布稳定版本或登陆容器镜像。 HookD 将这些信号转换为合格事件，并让 `when` 过滤器在脚本运行之前检查有效负载。同一流非常适合事件驱动的 AI 代理处理问题、PRs、MRs、评论和评论 — 请参阅[来自问题和 PRs 的 AI 代理](/docs/ai-agents/)。
 
@@ -962,13 +962,13 @@ jq '{action, draft: .release.draft, prerelease: .release.prerelease, tag: .relea
 
 > **提示：** 使用 `*` 的叶子仅在标量值内匹配。 `release.body: "*wip*"` 检查字符串字段；它不搜索嵌套对象。虚线路径直接寻址嵌套对象。
 "###,
-        ),
-        page(
-            r###"commands"###,
-            r###"命令和有效负载"###,
-            r###"从 HookD 安全地运行 shell 脚本，读取原始有效负载，控制并发和超时，并决定重新启动后如何恢复挂起的工作。"###,
-            r###"指南"###,
-            r###"## GitOps 逻辑运行的位置
+        },
+        PageSpec {
+            slug: r###"commands"###,
+            title: r###"命令和有效负载"###,
+            description: r###"从 HookD 安全地运行 shell 脚本，读取原始有效负载，控制并发和超时，并决定重新启动后如何恢复挂起的工作。"###,
+            kicker: r###"指南"###,
+            body: r###"## GitOps 逻辑运行的位置
 
 在裸机 GitOps 设置中，命令是在主机上应用 Git 所需状态的小型幂等脚本。 HookD 选择解释器，注入事件元数据，强制超时和锁定，并记录结果。将特定于应用程序的逻辑保留在脚本中，而不是巨大的内联 YAML。
 
@@ -1202,13 +1202,13 @@ printf 'stable release %s (%s) is live\n' "$tag" "$name"
 
 更完整的版本出现在[完整店面示例](/docs/recipes/#the-scripts)中。
 "###,
-        ),
-        page(
-            r###"ai-agents"###,
-            r###"来自问题和 PRs 的 AI 代理"###,
-            r###"将问题、拉取请求、合并请求、评论和评论转化为有针对性的 AI 运行，而无需在中间保留模型或记录。"###,
-            r###"指南"###,
-            r###"## 一个很好的用例：让存储库事件唤醒人工智能
+        },
+        PageSpec {
+            slug: r###"ai-agents"###,
+            title: r###"来自问题和 PRs 的 AI 代理"###,
+            description: r###"将问题、拉取请求、合并请求、评论和评论转化为有针对性的 AI 运行，而无需在中间保留模型或记录。"###,
+            kicker: r###"指南"###,
+            body: r###"## 一个很好的用例：让存储库事件唤醒人工智能
 
 当人工智能代理收到具有小型相关背景的具体任务时，它们会处于最佳状态。当它们保持开放状态以观察事件、重新读取同一线程或在步骤之间进行整个对话时，它们会变得昂贵且脆弱。 HookD 进行了彻底的分离：提供者发送问题、拉取请求 (PR)、合并请求 (MR)、评论、标签、评论或 CI 事件； HookD 对确定性代码进行验证、去重、队列、过滤和锁定；只有这样，短期命令才会使用有效负载字段调用 AI 进程，并检查该任务所需的内容。
 
@@ -1320,13 +1320,13 @@ hookd test --event pull_request --action labeled --payload fixtures/pr-labeled.j
 
 一旦匹配正确，针对存根代理运行相同的装置而不使用 `--dry-run`，打印其提示并退出。然后将脚本切换到真正的模型调用。有关底层匹配规则，请参阅[事件和过滤器](/docs/events/)，有关负载、超时、锁定和恢复行为，请参阅[命令和负载](/docs/commands/)。
 "###,
-        ),
-        page(
-            r###"quadlets"###,
-            r###"使用 Podman Quadlets 进行部署"###,
-            r###"使用 HookD Quadlet 命令在裸机 Linux 上写入 Podman 单元、重新加载 systemd 以及从 Git 事件启动或重新启动服务。"###,
-            r###"指南"###,
-            r###"## 裸机上的声明式容器
+        },
+        PageSpec {
+            slug: r###"quadlets"###,
+            title: r###"使用 Podman Quadlets 进行部署"###,
+            description: r###"使用 HookD Quadlet 命令在裸机 Linux 上写入 Podman 单元、重新加载 systemd 以及从 Git 事件启动或重新启动服务。"###,
+            kicker: r###"指南"###,
+            body: r###"## 裸机上的声明式容器
 
 Podman Quadlets 允许您将容器描述为普通单元文件，例如 `storefront.container`。 systemd 的 Quadlet 生成器将其变成服务。将单元文件保留在 Git 中，并保留所需状态的其余部分，HookD 可以拥有部署：编写单元，运行 `daemon-reload`，然后运行 `start` 或 `restart` 生成的服务。
 
@@ -1488,13 +1488,13 @@ acme/storefront:
 
 服务用户是 `deploy`，HookD 作为 systemd 用户服务运行，并且这两个命令都针对 `deploy` 的用户管理器使用 `systemctl --user`。 [完整示例](/docs/recipes/) 将其与脚本、环境和测试装置捆绑在一起。
 "###,
-        ),
-        page(
-            r###"deployment"###,
-            r###"在反向代理后面部署"###,
-            r###"将 HookD 作为裸机 GitOps 的非特权 systemd 用户服务运行：使用 Caddy 或 nginx 终止 TLS，将 GitHub 指向它，并验证路径。"###,
-            r###"指南"###,
-            r###"## 裸机上的生产 GitOps 主机
+        },
+        PageSpec {
+            slug: r###"deployment"###,
+            title: r###"在反向代理后面部署"###,
+            description: r###"将 HookD 作为裸机 GitOps 的非特权 systemd 用户服务运行：使用 Caddy 或 nginx 终止 TLS，将 GitHub 指向它，并验证路径。"###,
+            kicker: r###"指南"###,
+            body: r###"## 裸机上的生产 GitOps 主机
 
 HookD 有意侦听纯 HTTP。反向代理拥有公共 TLS 端点，并在环回时转发到 HookD，而 HookD 作为非特权 systemd 用户服务运行，其配置旁边有持久的 SQLite 日志：
 
@@ -1789,13 +1789,13 @@ sqlite3 ~/.config/hookd.deliveries.sqlite3 ".backup 'hookd-deliveries-$(date +%F
 - 捕获和日志有保留计划；捕获包含完整的有效负载。
 - 您知道在 `pending_strategy: run` 下重复哪些命令是安全的。
 "###,
-        ),
-        page(
-            r###"operations"###,
-            r###"操作并恢复HookD"###,
-            r###"像 GitOps 设备一样运行 HookD：读取日志、探测运行状况、安全重新加载和排空、重复数据删除、捕获和重播以及导出 Prometheus 或 OpenTelemetry。"###,
-            r###"指南"###,
-            r###"## 已接受、待处理和已完成
+        },
+        PageSpec {
+            slug: r###"operations"###,
+            title: r###"操作并恢复HookD"###,
+            description: r###"像 GitOps 设备一样运行 HookD：读取日志、探测运行状况、安全重新加载和排空、重复数据删除、捕获和重播以及导出 Prometheus 或 OpenTelemetry。"###,
+            kicker: r###"指南"###,
+            body: r###"## 已接受、待处理和已完成
 
 当您分离三种状态时，操作调试会变得更加容易：
 
@@ -2008,13 +2008,13 @@ hookd serve
 
 备份 `~/.config/hookd.yaml`，将 `~/.config/hookd.env` 保存在您的秘密管理器中，并在重复删除 ID 或捕获内容时备份 `~/.config/hookd.deliveries.sqlite3`。在HookD运行时使用SQLite的在线备份，或在HookD停止时复制文件。要恢复，请停止 HookD，将数据库和配置就位，使用 `hookd check` 进行验证，然后重新启动。恢复的数据库仅删除其仍保留的重复 ID（声明将在 30 天后过期）。
 "###,
-        ),
-        page(
-            r###"recipes"###,
-            r###"完整店面示例"###,
-            r###"完成的 acme/storefront GitOps 设置在一处：生产 hookd.yaml、Quadlet 单元、三个脚本、JSON 夹具和本地测试命令。"###,
-            r###"指南"###,
-            r###"## 成品图
+        },
+        PageSpec {
+            slug: r###"recipes"###,
+            title: r###"完整店面示例"###,
+            description: r###"完成的 acme/storefront GitOps 设置在一处：生产 hookd.yaml、Quadlet 单元、三个脚本、JSON 夹具和本地测试命令。"###,
+            kicker: r###"指南"###,
+            body: r###"## 成品图
 
 此页面将运行示例的每个部分收集到一个完整的裸机 GitOps 设置中。它假定来自[在反向代理后面部署](/docs/deployment/) 的生产布局：
 
@@ -2290,13 +2290,13 @@ hookd test --event package --payload fixtures/package-container.json --dry-run
 8. 将HookD升级为`hookd upgrade`；它会自动重新启动其定义运行更新的可执行文件的现有主机服务，并在更新后重新启动失败时报告 `HOOKD-UPG005`。参见[就地升级](/docs/installation/#upgrade-in-place)。
 9. 在公开侦听器之前，请查看[提供程序和安全](/docs/providers/) 以及[在反向代理后面部署](/docs/deployment/#security-checklist) 中的安全检查表。
 "###,
-        ),
-        page(
-            r###"cli"###,
-            r###"CLI参考"###,
-            r###"每个 HookD 命令、选项、默认值、退出代码和 shell 完成配方，包括自我升级，以及使用 acme/storefront 设置的示例。"###,
-            r###"参考"###,
-            r###"HookD 运行裸机 GitOps 主机所需的一切都在这个小于 5 MB 的可执行文件中。使用此页面查找子命令、选项、退出代码或完成配方；对于引导路径，请从[快速入门](/docs/quickstart/) 开始。
+        },
+        PageSpec {
+            slug: r###"cli"###,
+            title: r###"CLI参考"###,
+            description: r###"每个 HookD 命令、选项、默认值、退出代码和 shell 完成配方，包括自我升级，以及使用 acme/storefront 设置的示例。"###,
+            kicker: r###"参考"###,
+            body: r###"HookD 运行裸机 GitOps 主机所需的一切都在这个小于 5 MB 的可执行文件中。使用此页面查找子命令、选项、退出代码或完成配方；对于引导路径，请从[快速入门](/docs/quickstart/) 开始。
 
 ## 命令一览
 
@@ -2532,13 +2532,13 @@ hookd upgrade
 
 `hookd test` 将本地事件快照注入命令环境；从 shell 继承的变量将替换为 [命令和负载](/docs/commands/#environment-passed-to-commands) 中列出的 `HOOKD_*` 名称。
 "###,
-        ),
-        page(
-            r###"configuration-reference"###,
-            r###"配置参考"###,
-            r###"逐字段查找 hookd.yaml、命令和 Quadlet 字段、环境变量、HTTP 响应和 OpenTelemetry 设置。"###,
-            r###"参考"###,
-            r###"这是 `hookd.yaml` 的精确查找，该文件保存裸机 GitOps 策略：侦听器设置、存储库范围、事件过滤器以及要运行的 shell 或 Quadlet 操作。有关叙述指导，请参阅[配置 HookD](/docs/configuration/)。
+        },
+        PageSpec {
+            slug: r###"configuration-reference"###,
+            title: r###"配置参考"###,
+            description: r###"逐字段查找 hookd.yaml、命令和 Quadlet 字段、环境变量、HTTP 响应和 OpenTelemetry 设置。"###,
+            kicker: r###"参考"###,
+            body: r###"这是 `hookd.yaml` 的精确查找，该文件保存裸机 GitOps 策略：侦听器设置、存储库范围、事件过滤器以及要运行的 shell 或 Quadlet 操作。有关叙述指导，请参阅[配置 HookD](/docs/configuration/)。
 
 ## 配置文件解析
 
@@ -2705,13 +2705,13 @@ hookd upgrade
 | `POST <server.path>` | 服务器 | 继续传入 W3C 跟踪上下文。属性：`http.request.method`、`http.route`、`url.path`、`http.response.status_code`、`hookd.event`、`hookd.event.name`、`hookd.action`、`hookd.delivery`、`hookd.repository`、`hookd.sender`、`hookd.ref`。在接受时结束 (`202`/`200`) 或在拒绝时出现错误。 |
 | `hookd.command <name>` | 内部 | 属性：`hookd.command.name`、`.ok`、`.status`、`.timed_out`、`.elapsed_ms`。失败的命令设置错误状态并添加 `CommandFailed` 异常事件。在交付命令完成后或 `test` 运行结束后导出 Span。 |
 "###,
-        ),
-        page(
-            r###"providers"###,
-            r###"提供商和安全"###,
-            r###"了解 HookD 如何检测、验证和规范化 GitHub、Gitea、GitLab、Bitbucket 和通用 HMAC Webhook 交付以实现安全 GitOps。"###,
-            r###"参考"###,
-            r###"## GitOps 事件的信任边界
+        },
+        PageSpec {
+            slug: r###"providers"###,
+            title: r###"提供商和安全"###,
+            description: r###"了解 HookD 如何检测、验证和规范化 GitHub、Gitea、GitLab、Bitbucket 和通用 HMAC Webhook 交付以实现安全 GitOps。"###,
+            kicker: r###"参考"###,
+            body: r###"## GitOps 事件的信任边界
 
 到达裸机主机的每个 Git 更改都会跨越公共 HTTP 边界。 HookD 使该边界变得小而明确：检测提供者，验证原始字节的秘密，删除重复的传递，然后才匹配和运行命令。此页面列出了每个提供商的确切标头、签名和有效负载预测。
 
@@ -2796,13 +2796,13 @@ server:
 
 HookD 在设计上仅支持 HTTP。在环回 (`127.0.0.1`) 上运行它，在反向代理处终止 TLS，并且不要直接发布端口 `8787`，除非隔离网络需要它。 [部署指南](/docs/deployment/) 包括 Caddy 和 nginx 配置、systemd 用户单元、代理路径注释和安全检查表。
 "###,
-        ),
-        page(
-            r###"diagnostics"###,
-            r###"诊断和故障排除"###,
-            r###"解码 HookD 诊断错误代码，包括升级失败、读取源定位消息以及修复常见的 Webhook、过滤器、配置和运行时问题。"###,
-            r###"参考"###,
-            r###"HookD 报告配置、运行时、CLI 和升级问题，并提供稳定代码、确切位置和修复提示。当 `check`、`serve`、`test`、`replay`、`deliveries` 或 `upgrade` 对您的 GitOps 主机进行投诉时，请使用此页面。
+        },
+        PageSpec {
+            slug: r###"diagnostics"###,
+            title: r###"诊断和故障排除"###,
+            description: r###"解码 HookD 诊断错误代码，包括升级失败、读取源定位消息以及修复常见的 Webhook、过滤器、配置和运行时问题。"###,
+            kicker: r###"参考"###,
+            body: r###"HookD 报告配置、运行时、CLI 和升级问题，并提供稳定代码、确切位置和修复提示。当 `check`、`serve`、`test`、`replay`、`deliveries` 或 `upgrade` 对您的 GitOps 主机进行投诉时，请使用此页面。
 
 ## 如何阅读诊断书
 
@@ -2944,13 +2944,13 @@ hookd: error [HOOKD-CLI003] at argument 3 ('abc')
 
 有关事件构造的更多详细信息请参见[事件和过滤器](/docs/events/#from-headers-and-payload-to-an-event)，有关运行时行为的更多详细信息请参见[操作和恢复 HookD](/docs/operations/)。
 "###,
-        ),
-        page(
-            r###"for-llms"###,
-            r###"对于LLMs"###,
-            r###"语言模型和编码代理应如何获取、搜索、引用和应用 HookD 文档，而无需猜测配置字段或 GitOps 模式。"###,
-            r###"对于LLMs"###,
-            r###"## 两种形式的文档
+        },
+        PageSpec {
+            slug: r###"for-llms"###,
+            title: r###"对于LLMs"###,
+            description: r###"语言模型和编码代理应如何获取、搜索、引用和应用 HookD 文档，而无需猜测配置字段或 GitOps 模式。"###,
+            kicker: r###"对于LLMs"###,
+            body: r###"## 两种形式的文档
 
 该网站首先是为人类编写的。每个页面都是服务器渲染的 HTML，带有真实标题、规范 URL、面包屑路径和 JSON-LD 元数据。完全相同的页面源代码也以纯 Markdown 形式发布，因此模型不需要抓取标记或 JavaScript。
 
@@ -2998,7 +2998,7 @@ before suggesting `hookd serve`. Cite the canonical docs URL for each non-obviou
 - **产品：** HookD 是事件驱动的 GitOps，适用于裸机、虚拟机、边缘盒和笔记本电脑。一个小于 5 MB 的独立可执行文件可验证签名的 Git Webhooks、重复数据删除和假脱机 SQLite 中的交付，并运行配置的 shell 命令或 Podman Quadlet。它不是 Kubernetes 控制器，不会轮询漂移；部署脚本应该是幂等的并检查所需的 Git 提交。
 - **AI 用例：** Issue、PR、MR、review、comment 和 CI webhooks 可以在确定性 HookD 过滤后唤醒新的无头 AI 调用；没有模型属于路由循环。请参阅[问题中的 AI 代理和 PRs](__SITE_ORIGIN__/docs/ai-agents/)。
 - **版本：** 本文档涵盖 HookD **__HOOKD_VERSION__**。配置键不会被猜测；未知密钥失败并显示 `HOOKD-CFG002`。如果用户有不同的版本，请让他们运行 `hookd --version`。
-- **安装：** Linux、macOS 或 Windows 上不需要编译器。在Linux或macOS上使用`curl -fsSL __SITE_ORIGIN__/install.sh | sh`；在 Windows PowerShell 上使用 `irm __SITE_ORIGIN__/install.ps1 | iex`；在 Linux、macOS 或 Windows 上使用 [mise](https://mise.jdx.dev/) 使用 `mise use -g github:SansarWork/hookd@latest`。预构建的发布资产包括 Linux（glibc 或 static musl，x64/arm64）、macOS（x64/arm64）和 Windows（x64/arm64）。安装程序默认获取最新的稳定版本并计算 `~/.local/bin`（Windows 上的 `$HOME\.local\bin`），验证版本 SHA-256，并让 `--version`/`--dir`（或 `-Version`/`-InstallDir`）覆盖版本或目录。仅在需要时使用 Blood、Clang 16+、Xcode 命令行工具和 `make` 在 macOS 上从源代码进行构建。
+- **安装：** Linux、macOS 或 Windows 上不需要编译器。在Linux或macOS上使用`curl -fsSL __SITE_ORIGIN__/install.sh | sh`；在 Windows PowerShell 上使用 `irm __SITE_ORIGIN__/install.ps1 | iex`；在 Linux、macOS 或 Windows 上使用 [mise](https://mise.jdx.dev/) 使用 `mise use -g github:SansarWork/hookd@latest`。预构建的发布资产包括 Linux（glibc 或 static musl，x64/arm64）、macOS（x64/arm64）和 Windows（x64/arm64）。安装程序默认获取最新的稳定版本并计算 `~/.local/bin`（Windows 上的 `$HOME\.local\bin`），验证版本 SHA-256，并让 `--version`/`--dir`（或 `-Version`/`-InstallDir`）覆盖版本或目录。仅在需要时使用 Blood、Clang 16+（Linux arm64 需 Clang 18+，macOS arm64 需 Apple Clang 17+）、Xcode 命令行工具和 `make` 在 macOS 上从源代码进行构建。
 - **升级：** `hookd upgrade` 在 SHA-256 验证后从最新的 GitHub 版本更新正在运行的可执行文件，保留符号链接和现有可执行文件的权限位、所有权、时间戳和扩展属性/标签（包括 SELinux 上下文和文件功能）。选择Linux、macOS（`hookd-macos-x64`/`hookd-macos-arm64`）或Windows资产；不支持的平台会失败并显示 `HOOKD-UPG001`。它不需要任何选项或参数，需要 `PATH` 上的 `curl`，并且报告已经是最新的，无需重新下载。在 Linux 上，当替换受保护的可执行文件需要时，它会暂存经过验证的下载并通过 `sudo`、`doas` 或 `pkexec` 请求权限升级。成功替换后，它将重新启动现有主机服务，该服务的定义在该服务的原始 systemd 用户/系统、launchd gui/系统或 Windows 服务上下文中运行更新的可执行路径。用户空间服务无需提升即可重新启动；系统服务直接以 root 身份运行，使用无密码 `sudo -n`（如果可用），并在通过 `sudo`、`doas`、`pkexec`、macOS 管理员授权或 Windows UAC 升级之前解释权限要求。已更新或升级失败时不重启服务；更新二进制文件后，重新启动失败报告 `HOOKD-UPG005`。
 - **初始化：** `hookd init` 编写了一个带注释的示例，其中包括一个活动的 `"[github]:SansarWork/hookd"` 自更新作用域，该作用域在 `release.published` 上运行普通的 `hookd upgrade`（服务重新启动发生在 `hookd upgrade` 内部）。当 PowerShell 可用时，该规则在 Windows 上使用 `ps:`，否则在 Windows 上使用 `cmd:`，在其他地方使用 `sh:`。 `hookd init -s`/`--start[=METHOD]` 还安装并启动或重新启动 HookD 作为主机服务：Linux 上的 `systemd-user`/`systemd-system`、macOS 上的 `launchd-user`/`launchd-system` 或现有 Windows 服务的 `windows-service`。如果没有方法，它将使用唯一可用的机制，在没有可用的情况下报告 `HOOKD-SVC001`，或者在有多个可用的情况下需要方法 (`HOOKD-CLI001`)。对于 `--start`，自升级规则使用绝对可执行路径，并且 `secret_env` 被注释掉，因为主机服务不继承调用 shell 的环境。系统级服务安装解释了所需的特权文件/命令，并在升级之前征求`[y/N]`的同意；拒绝或缺少升级助手会以 `HOOKD-SVC003` 退出，并且管理器故障报告 `HOOKD-SVC002`。
 - **顶级形状：** 配置具有 `server:` 以及完全限定的存储库范围（`acme/storefront`、`group/sub/repo`、`"[gitlab]:group/project"`）。旧的顶级 `commands:` 被拒绝（`HOOKD-CFG007`）。
@@ -3059,7 +3059,7 @@ before suggesting `hookd serve`. Cite the canonical docs URL for each non-obviou
 
 如果不确定，请询问配置、提供商最近的交付有效负载、`hookd check` 输出以及相关日志行。这四个工件几乎解决了所有 HookD 问题。
 "###,
-        ),
+        },
     ]
 }
 

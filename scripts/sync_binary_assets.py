@@ -30,7 +30,7 @@ def main() -> None:
         wrapped = "\n".join(textwrap.wrap(base64.b64encode(data).decode(), 100))
         out.append(f'priv const {name}: str = r###"\n{wrapped}\n"###\n')
     out.append(
-        '''fn decode_b64(raw: str) -> Vec<u8> {
+        '''priv fn decode_b64(raw: str) -> Vec<u8> {
     let compact: str = std.text.join(std.text.split_whitespace(raw), "")
     std.enc.base64_decode_vec(compact, std.enc.Base64.Standard) ?? []
 }
